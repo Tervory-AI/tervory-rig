@@ -143,24 +143,95 @@ test("neutral theme is not the Custom Nation skin", async ({ page }) => {
   }
 });
 
-test("search is keyboard reachable", async ({ page }) => {
+async function focusedInWidget(page: Page): Promise<{ tag: string; text: string } | null> {
+  return page.locator("tervory-rig").evaluate((el) => {
+    const active = el.shadowRoot?.activeElement as HTMLElement | null | undefined;
+    if (!active) return null;
+    return { tag: active.tagName, text: (active.textContent ?? "").trim() };
+  });
+}
+
+async function expectFocusOnHeading(page: Page): Promise<void> {
+  await expect.poll(async () => (await focusedInWidget(page))?.tag).toBe("H2");
+}
+
+test("search is keyboard reachable and focus never falls out", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await ready(page);
+  // Entering the widget is the only .focus() call; every later landing is asserted.
   await page.getByRole("searchbox").focus();
   await page.keyboard.type("staccato");
   await page.keyboard.press("Enter");
   await expect(page.getByRole("heading", { name: "Staccato C2" })).toBeVisible();
+  await expect(page.getByRole("searchbox")).toBeFocused();
+
+  // Complete my setup: the card's button disappears, so focus lands on the setup heading.
   const complete = page.locator(".card", { hasText: "Staccato P" }).getByRole("button", { name: "Complete my setup" });
-  await complete.focus();
+  await page.keyboard.press("Tab");
+  for (let i = 0; i < 40 && !(await complete.evaluate((el) => el.matches(":focus"))); i += 1) {
+    await page.keyboard.press("Tab");
+  }
+  await expect(complete).toBeFocused();
   await page.keyboard.press("Enter");
   await expect(page.getByText(/Complete your setup/i)).toBeVisible();
+  await expectFocusOnHeading(page);
+
+  // Swap opens the list and keeps focus on the swap button.
   const swap = page.locator(".setup.featured").getByRole("button", { name: /^Swap/ }).first();
-  await swap.focus();
+  for (let i = 0; i < 40 && !(await swap.evaluate((el) => el.matches(":focus"))); i += 1) {
+    await page.keyboard.press("Tab");
+  }
+  await expect(swap).toBeFocused();
   await page.keyboard.press("Enter");
   const option = page.locator(".setup.featured").getByRole("button", { name: "Holosun 507C X2" });
+  await expect(option).toBeVisible();
+  await expect(swap).toBeFocused();
+
+  // Escape on the swap list closes it and returns focus to that swap button.
+  await page.keyboard.press("Tab");
+  await expect(option).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(option).toBeHidden();
+  await expect(swap).toBeFocused();
+
+  // Picking an option returns focus to the swap button for that role.
+  await page.keyboard.press("Enter");
   await expect(option).toBeVisible();
   await page.keyboard.press("Tab");
   await expect(option).toBeFocused();
   await page.keyboard.press("Enter");
   await expect(page.locator(".setup.featured").getByText("R 90 200")).toBeVisible();
+  await expect(swap).toBeFocused();
+
+  // Explore, then Back: focus stays inside the widget each time.
+  const explore = page.getByRole("button", { name: "Explore" }).first();
+  for (let i = 0; i < 60 && !(await explore.evaluate((el) => el.matches(":focus"))); i += 1) {
+    await page.keyboard.press("Tab");
+  }
+  await expect(explore).toBeFocused();
+  await page.keyboard.press("Enter");
+  const back = page.getByRole("button", { name: "Back" });
+  await expect(back).toBeVisible();
+  await expect.poll(async () => (await focusedInWidget(page)) !== null).toBe(true);
+  for (let i = 0; i < 60 && !(await back.evaluate((el) => el.matches(":focus"))); i += 1) {
+    await page.keyboard.press("Tab");
+  }
+  await expect(back).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(back).toBeHidden();
+  await expectFocusOnHeading(page);
+});
+
+test("popular chip keeps focus in the widget", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await ready(page);
+  const chip = page.locator(".chip").first();
+  await page.getByRole("searchbox").focus();
+  for (let i = 0; i < 20 && !(await chip.evaluate((el) => el.matches(":focus"))); i += 1) {
+    await page.keyboard.press("Tab");
+  }
+  await expect(chip).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(page.locator(".card").first()).toBeVisible();
+  await expect.poll(async () => (await focusedInWidget(page)) !== null).toBe(true);
 });

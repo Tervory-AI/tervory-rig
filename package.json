@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "tsc --noEmit && vite build && node scripts/gzip-size.mjs",
+    "build": "tsc --noEmit && vite build && vite build --config vite.umd.config.ts && node scripts/check-bundle.mjs && node scripts/gzip-size.mjs",
     "test": "vitest run && playwright test",
     "lint": "eslint ."
   },
