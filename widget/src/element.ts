@@ -10,7 +10,8 @@ type QuoteTarget = { kind: "product"; productId: string } | { kind: "setup"; tie
 
 type FocusKey =
   | { kind: "id"; id: string; start: number | null; end: number | null }
-  | { kind: "action"; action: string; id: string; tier: string; role: string; category: string; q: string };
+  | { kind: "action"; action: string; id: string; tier: string; role: string; category: string; q: string }
+  | { kind: "fallback" };
 
 export class TervoryRig extends HTMLElement {
   static get observedAttributes(): string[] {
@@ -24,6 +25,9 @@ export class TervoryRig extends HTMLElement {
   private loadGen = 0;
   private pendingFocus: FocusKey | null = null;
   private quoteOpener: FocusKey | null = null;
+  // True when focus was inside the widget but its element is gone and no
+  // fallback could take it yet (e.g. a loading view). The next render settles it.
+  private focusOwed = false;
 
   private query = "";
   private screen: Screen = "home";
@@ -158,11 +162,29 @@ export class TervoryRig extends HTMLElement {
   private render(): void {
     if (!this.root) return;
     const previous = this.captureFocus();
-    this.classList.toggle("is-explore", this.screen === "explore");
-    this.root.innerHTML = renderView(this.view());
     const prefer = this.pendingFocus;
     this.pendingFocus = null;
-    this.restoreFocus(prefer ?? previous);
+    const hadFocus = previous !== null || prefer !== null || this.focusOwed;
+    this.classList.toggle("is-explore", this.screen === "explore");
+    this.root.innerHTML = renderView(this.view());
+    let landed = this.restoreFocus(prefer ?? previous);
+    if (!landed && prefer && previous) landed = this.restoreFocus(previous);
+    if (!landed && hadFocus) landed = this.focusFallback();
+    this.focusOwed = hadFocus && !landed;
+  }
+
+  // The pressed button can vanish when the screen changes. Focus then moves to
+  // the screen's heading (made focusable with tabindex=-1), so keyboard and
+  // screen-reader users stay inside the widget.
+  private focusFallback(): boolean {
+    if (!this.root) return false;
+    const heading =
+      this.root.querySelector<HTMLElement>("[role='dialog'] h2") ?? this.root.querySelector<HTMLElement>("h2");
+    if (!heading) return false;
+    heading.setAttribute("tabindex", "-1");
+    heading.dataset.focusFallback = "";
+    heading.focus();
+    return this.shadowRoot?.activeElement === heading;
   }
 
   private captureFocus(): FocusKey | null {
@@ -184,14 +206,16 @@ export class TervoryRig extends HTMLElement {
       };
     }
     if (active.id) return { kind: "id", id: active.id, start: null, end: null };
+    if (active.hasAttribute("data-focus-fallback")) return { kind: "fallback" };
     return null;
   }
 
-  private restoreFocus(key: FocusKey | null): void {
-    if (!key || !this.root) return;
+  private restoreFocus(key: FocusKey | null): boolean {
+    if (!key || !this.root) return false;
+    if (key.kind === "fallback") return false;
     if (key.kind === "id") {
       const next = this.root.querySelector(`#${CSS.escape(key.id)}`);
-      if (!(next instanceof HTMLElement)) return;
+      if (!(next instanceof HTMLElement)) return false;
       next.focus();
       if (
         (next instanceof HTMLInputElement || next instanceof HTMLTextAreaElement) &&
@@ -200,7 +224,7 @@ export class TervoryRig extends HTMLElement {
       ) {
         next.setSelectionRange(key.start, key.end);
       }
-      return;
+      return true;
     }
     const nodes = this.root.querySelectorAll<HTMLElement>("[data-action]");
     for (const el of nodes) {
@@ -211,8 +235,13 @@ export class TervoryRig extends HTMLElement {
       if ((el.dataset.category ?? "") !== key.category) continue;
       if ((el.dataset.q ?? "") !== key.q) continue;
       el.focus();
-      return;
+      return true;
     }
+    return false;
+  }
+
+  private swapButtonKey(tier: string, role: string): FocusKey {
+    return { kind: "action", action: "swap", id: "", tier, role, category: "", q: "" };
   }
 
   private onClick(event: Event): void {
@@ -315,6 +344,7 @@ export class TervoryRig extends HTMLElement {
     if (this.quote) {
       this.closeQuote();
     } else if (this.swap) {
+      this.pendingFocus = this.swapButtonKey(this.swap.tier, this.swap.role);
       this.swap = null;
       this.render();
     }
@@ -495,6 +525,7 @@ export class TervoryRig extends HTMLElement {
       this.message = this.errorText(error);
     }
     this.swap = null;
+    this.pendingFocus = this.swapButtonKey(tier, role);
     this.render();
   }
 
