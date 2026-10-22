@@ -80,7 +80,7 @@ product/setup quote dialogs remain compatible.
 
 ## Widget navigation and keyboard
 
-Explore's heading links back to setups. Escape closes an open quote/swap first,
+Explore's heading button returns to setups. Escape closes an open quote/swap first,
 then returns from Explore. Browser Back and Forward restore views, setup choices
 and focus. History state contains an opaque per-widget entry number, not queries,
 contacts or catalogue data; view snapshots live only in element memory. The
@@ -91,4 +91,11 @@ In Ask, Enter sends and Shift+Enter adds a line break. IME composition does not
 send a question. The textarea cannot be resized. A More button reveals only
 additional API-returned parts; when all returned parts are already visible, any
 remaining catalogue count is plain text. After a link quote is sent, Request is
-visibly disabled and the receipt is retained when returning through history.
+visibly disabled. Searching replaces the previous search/form state.
+
+Only entering setup or Explore pushes a browser history entry. Home, results
+and not-found replace the current entry, so typeahead cannot trap a shopper in
+search history. The heading control is a native button with a visually hidden,
+themed “Back to setups” label. Its visible heading and layout are unchanged.
+The regression test alternates five result/not-found searches with zero added
+entries, then checks setup/Explore, clearing search, and Back/Forward.

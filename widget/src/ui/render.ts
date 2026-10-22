@@ -313,7 +313,7 @@ function explore(view: View): string {
     : "";
   return `<div class="shell shell-explore"><div class="explore">
     <header class="explore-header">
-      <h1><a href="#" data-action="back-setup">${esc(copy.title)}</a></h1>
+      <h1><button type="button" data-action="back-setup">${esc(copy.title)}<span class="sr"> ${esc(copy.back)}</span></button></h1>
       <form class="explore-search" role="search">
         <label class="sr" for="q">${esc(copy.search)}</label>
         <span aria-hidden="true">⌕</span>

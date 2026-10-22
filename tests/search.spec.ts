@@ -40,6 +40,40 @@ async function typeahead(page: Page, query: string) {
   await expect(page.locator(".meta-row")).toContainText(`“${query}”`);
 }
 
+test("five alternating typeahead searches replace history; only setup and Explore add entries", async ({ page }) => {
+  await prepare(page);
+  const initialLength = await page.evaluate(() => history.length);
+  const url = page.url();
+  await page.route("**/search?**", (route) => route.fulfill({ json: {
+    results: new URL(route.request().url()).searchParams.get("q")?.startsWith("missing") ? [] : [product],
+  } }));
+  for (const query of ["core", "missing one", "core again", "missing two", "core final"]) {
+    await page.getByRole("searchbox").fill(query);
+    await page.clock.runFor(250);
+    if (query.startsWith("missing")) await expect(page.locator(".link-form")).toBeVisible();
+    else await expect(page.locator(".meta-row")).toContainText(`“${query}”`);
+    expect(await page.evaluate(() => history.length)).toBe(initialLength);
+  }
+  await page.locator('[data-action="complete"]').click();
+  await expect(page.locator(".setup")).toHaveCount(1);
+  expect(await page.evaluate(() => history.length)).toBe(initialLength + 1);
+  await page.locator('[data-action="explore"]').click();
+  await expect(page.locator(".graph-canvas")).toBeVisible();
+  expect(await page.evaluate(() => history.length)).toBe(initialLength + 2);
+  // Searching out of Explore replaces it too, including clearing to Home.
+  await page.getByRole("searchbox").fill("missing three");
+  await page.clock.runFor(250);
+  await expect(page.locator(".link-form")).toBeVisible();
+  await page.getByRole("searchbox").fill("");
+  await expect(page.locator(".steps")).toBeVisible();
+  expect(await page.evaluate(() => history.length)).toBe(initialLength + 2);
+  await page.goBack();
+  await expect(page.locator(".setup")).toHaveCount(1);
+  await page.goBack();
+  await expect(page.locator(".meta-row")).toContainText("“core final”");
+  expect(page.url()).toBe(url);
+});
+
 test("HTTP/older Safari fallback, settlement, and edit-back deduplication", async ({ page }) => {
   const { receipts, searches, errors } = await prepare(page);
   await typeahead(page, "core");
@@ -132,7 +166,7 @@ test("Back cancels a pending Explore load; Forward can finish that view", async 
   });
   await page.locator('[data-action="explore"]').click();
   await expect.poll(() => requests).toBe(1);
-  await page.getByRole("link", { name: "Find it. We source it.", exact: true }).click();
+  await page.getByRole("button", { name: "Find it. We source it. Back to setups", exact: true }).click();
   await expect(page.locator(".setup")).toHaveCount(1);
   release();
   await expect(page.locator(".graph-canvas")).toHaveCount(0);
@@ -149,7 +183,7 @@ test("heading and Escape still work when the retailer owns primitive history sta
   await page.locator('[data-action="complete"]').click();
   for (const action of ["heading", "escape"]) {
     await page.locator('[data-action="explore"]').click();
-    const heading = page.getByRole("link", { name: "Find it. We source it.", exact: true });
+    const heading = page.getByRole("button", { name: "Find it. We source it. Back to setups", exact: true });
     if (action === "heading") await heading.click();
     else await heading.press("Escape");
     await expect(page.locator(".setup")).toHaveCount(1);

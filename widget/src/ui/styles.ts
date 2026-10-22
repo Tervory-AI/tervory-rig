@@ -428,7 +428,7 @@ h1.title {
   text-transform: uppercase;
   white-space: nowrap;
 }
-.explore-header h1 a { color: inherit; text-decoration: none; }
+.explore-header h1 button { font: inherit; color: inherit; text-transform: inherit; text-align: inherit; background: none; border: 0; padding: 0; }
 .explore-search {
   margin: 0 auto;
   width: min(420px, 100%);

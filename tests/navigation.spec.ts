@@ -15,10 +15,11 @@ for (const width of [390, 1440]) {
     await featured.getByRole("button", { name: "Holosun 507C X2" }).click();
     await expect(featured.getByText("R 90 200")).toBeVisible();
     const explore = page.getByRole("button", { name: "Explore", exact: true });
-    const back = page.getByRole("link", { name: "Find it. We source it.", exact: true });
+    const back = page.getByRole("button", { name: "Find it. We source it. Back to setups", exact: true });
     await explore.click();
     await expect(page.locator(".graph-canvas")).toBeVisible();
-    await back.click();
+    await expect(back.locator(".sr")).toHaveText("Back to setups");
+    await back.press("Space");
     await expect(featured.getByText("R 90 200")).toBeVisible();
     await expect(explore).toBeFocused();
     expect(page.url()).toBe(url);
@@ -41,9 +42,7 @@ for (const width of [390, 1440]) {
     await expect(featured.getByText("R 90 200")).toBeVisible();
     await page.goBack();
     await expect(page.locator(".card")).toHaveCount(3);
-    await page.goBack();
-    await expect(page.locator(".steps")).toBeVisible();
-    expect(await page.evaluate(() => history.length)).toBe(initialLength + 3);
+    expect(await page.evaluate(() => history.length)).toBe(initialLength + 2);
     expect(await page.evaluate(() => history.state.retailerRoute)).toBe("catalogue");
     // No query, catalogue, contact or embed key is serialized to browser history.
     expect(await page.evaluate(() => Object.entries(history.state)

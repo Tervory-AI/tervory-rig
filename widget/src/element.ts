@@ -227,6 +227,14 @@ export class TervoryRig extends HTMLElement {
       current.view = view;
       return;
     }
+    if (current && view.screen !== "setup" && view.screen !== "explore") {
+      // Typeahead can alternate between results, missing and home. Reuse this
+      // entry so Back leaves search immediately, instead of replaying typing.
+      current.view = view;
+      current.focus = null;
+      this.writeHistory(false);
+      return;
+    }
     if (current) current.focus = this.captureFocus();
     const previous = current ? this.historyEntry : null;
     this.historyEntry = ++this.nextHistoryEntry;

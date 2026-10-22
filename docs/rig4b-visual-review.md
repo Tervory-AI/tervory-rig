@@ -39,8 +39,8 @@ The captures above were refreshed from the packaged UMD after the review fixes.
 Graph branches initially show up to four API-returned parts, with themed fitted
 category copy, expansion buttons when more returned parts are available, red selected connectors and prices
 kept together. On mobile the connector trunk starts below the product details.
-The Ask field wraps its full placeholder without a resize grip. The heading links
-back to setups; Escape and browser Back/Forward navigate between views without
+The Ask field wraps its full placeholder without a resize grip. The heading button returns
+to setups; Escape and browser Back/Forward navigate between views without
 an extra Back control.
 Setup headings have no default h3 margin, the chosen placeholder reads PHOTO,
 fit lines have one checkmark and Explore remains a quiet text link.
@@ -70,12 +70,12 @@ evidence still does not claim an independent pixel-perfect Figma match.
 
 ## Re-review: navigation and controls
 
-The heading link, Escape and browser Back restore setups (including swaps) and
+The heading button, Escape and browser Back restore setups (including swaps) and
 keyboard focus. Forward restores Explore, tiers, expanded branches and answers.
 The browser stores only an opaque entry number; view/contact data stays in
 widget memory. Existing retailer router fields and the page URL are preserved.
 If history is unavailable or the retailer uses primitive router state, the
-heading link and Escape still work inside the widget.
+heading button and Escape still work inside the widget.
 
 Enter sends Ask; Shift+Enter inserts a line break and IME composition is left
 alone. Holding Enter or pressing again while the answer is pending cannot send
@@ -84,15 +84,21 @@ otherwise the remaining count is plain text. Its accessible name is its visible
 text, with expansion communicated through `aria-expanded`.
 
 After a link request is received, its Request button remains disabled and looks
-disabled. Back to a sent request restores that receipt instead of permitting a
-second submission.
+disabled. Repeated submission of a sent request remains blocked.
 
 | Sent request | 390px | 1440px |
 | --- | --- | --- |
 | Disabled Request button | ![Sent request at 390](screenshots/rig4b-04-missing-sent-390.png) | ![Sent request at 1440](screenshots/rig4b-04-missing-sent-1440.png) |
 
-Local cloud checks: build/typecheck and lint, **21 unit + 24 Playwright tests**,
-and **23 Tank API/browser/hosting/quote tests** passed. The real API browser
+Local cloud checks: build/typecheck and lint, **21 unit + 25 Playwright tests**,
+and **44 Tank quote/limiter/Postgres/browser/hosting tests** passed. The real API browser
 journeys use the packaged UMD and capture every frame at both widths. GitHub
 Actions remains paused for organization billing; both PRs stay draft and no CI
 retry or workflow dispatch is requested.
+
+Only entering setup or Explore pushes a browser history entry. Home, results
+and not-found replace the current entry, so typeahead cannot trap a shopper in
+search history. The heading control is a native button with a visually hidden,
+themed “Back to setups” label. Its visible heading and layout are unchanged.
+The regression test alternates five result/not-found searches with zero added
+entries, then checks setup/Explore, clearing search, and Back/Forward.
