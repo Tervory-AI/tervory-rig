@@ -1,6 +1,51 @@
 import { test, expect } from "@playwright/test";
 import { mkdirSync } from "node:fs";
 
+test("embedded textures decode locally without permitting external resource requests", async ({ page }) => {
+  const errors: string[] = [];
+  page.on("console", message => { if (message.type() === "error") errors.push(message.text()); });
+  await page.goto("/3d/");
+  const decoded = await page.evaluate(async () => {
+    const config = await (await fetch("/3d/config")).json();
+    const headers = { "X-Rig-Key": config.publishable_key, "Content-Type": "application/json" };
+    const assembly = await (await fetch("/v1/rig/3d/assembly", { method: "POST", headers,
+      body: JSON.stringify({ product_id: "centre" }) })).json();
+    const model = assembly.models[0];
+    const source = new Uint8Array(await (await fetch(model.url, { headers })).arrayBuffer());
+    const view = new DataView(source.buffer), size = view.getUint32(12, true);
+    const doc = JSON.parse(new TextDecoder().decode(source.slice(20, 20 + size)));
+    const binary = source.slice(28 + size);
+    const pixel = document.createElement("canvas"); pixel.width = pixel.height = 1;
+    pixel.getContext("2d")!.fillRect(0, 0, 1, 1);
+    const png = new Uint8Array(await (await new Promise<Blob>(resolve => pixel.toBlob(blob => resolve(blob!)))) .arrayBuffer());
+    doc.buffers[0].byteLength = binary.length + png.length;
+    doc.images = [{ bufferView: doc.bufferViews.length, mimeType: "image/png" }];
+    doc.bufferViews.push({ buffer: 0, byteOffset: binary.length, byteLength: png.length });
+    doc.textures = [{ source: 0 }]; doc.materials[0].pbrMetallicRoughness.baseColorTexture = { index: 0 };
+    const json = new TextEncoder().encode(JSON.stringify(doc));
+    const jsonSize = Math.ceil(json.length / 4) * 4, binSize = Math.ceil((binary.length + png.length) / 4) * 4;
+    const data = new Uint8Array(28 + jsonSize + binSize), header = new DataView(data.buffer);
+    header.setUint32(0, 0x46546c67, true); header.setUint32(4, 2, true); header.setUint32(8, data.length, true);
+    header.setUint32(12, jsonSize, true); header.setUint32(16, 0x4e4f534a, true);
+    data.fill(32, 20, 20 + jsonSize); data.set(json, 20);
+    header.setUint32(20 + jsonSize, binSize, true); header.setUint32(24 + jsonSize, 0x004e4942, true);
+    data.set(binary, 28 + jsonSize); data.set(png, 28 + jsonSize + binary.length);
+    let count = 0;
+    const original = globalThis.createImageBitmap;
+    globalThis.createImageBitmap = ((...args: Parameters<typeof original>) => {
+      count++; return original(...args);
+    }) as typeof original;
+    const modulePath = "/3d/preview/runtime.js";
+    const { createStage } = await import(/* @vite-ignore */ modulePath);
+    const canvas = document.createElement("canvas"); canvas.style.cssText = "width:400px;height:300px"; document.body.append(canvas);
+    const stage = await createStage(canvas, [model], [data.buffer], true);
+    stage.dispose(); canvas.remove(); globalThis.createImageBitmap = original;
+    return count;
+  });
+  expect(decoded).toBe(1);
+  expect(errors.filter(message => /texture|external resource/i.test(message))).toEqual([]);
+});
+
 test("a shop without the add-on never downloads a 3D chunk or model", async ({ page }) => {
   const urls: string[] = []; page.on("request", (request) => urls.push(request.url()));
   await page.goto("/3d/?photos");

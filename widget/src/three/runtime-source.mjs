@@ -16,7 +16,12 @@ export async function createStage(canvas, models, payloads, reducedMotion) {
   controls.enableDamping = false; controls.minDistance = 0.2; controls.maxDistance = 2;
   const manager = new THREE.LoadingManager();
   // GLBs must be self-contained, even if a future API accidentally admits a URI.
-  manager.setURLModifier(() => { throw new Error("External model resources are not allowed"); });
+  manager.setURLModifier((url) => {
+    // GLTFLoader creates blob URLs for embedded buffer-view images. These are
+    // local decoded bytes, not external resources; the API rejects all GLB URIs.
+    if (url.startsWith("blob:")) return url;
+    throw new Error("External model resources are not allowed");
+  });
   const loader = new GLTFLoader(manager); loader.setMeshoptDecoder(MeshoptDecoder);
   const textures = new KTX2Loader().setTranscoderPath(new globalThis.URL("basis/", import.meta.url).href).detectSupport(renderer);
   loader.setKTX2Loader(textures);
