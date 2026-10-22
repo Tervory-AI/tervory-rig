@@ -201,6 +201,7 @@ export class TervoryRig extends HTMLElement {
     if (!canvas || !svg || !centre) return;
     const bounds = canvas.getBoundingClientRect();
     const paths: string[] = [];
+    const selectedPaths: string[] = [];
     const connect = (from: Element, to: Element, selected: boolean, vertical = false): void => {
       const a = from.getBoundingClientRect();
       const b = to.getBoundingClientRect();
@@ -211,7 +212,7 @@ export class TervoryRig extends HTMLElement {
       const bend = vertical ? (y1 + y2) / 2 : (x1 + x2) / 2;
       const d = vertical ? `M${x1},${y1} V${y1 + 16} H4 V${y2 + b.height / 2} H${x2 - b.width / 2}`
         : `M${x1},${y1} C${bend},${y1} ${bend},${y2} ${x2},${y2}`;
-      paths.push(`<path${selected ? ' class="on"' : ""} d="${d}"/>`);
+      (selected ? selectedPaths : paths).push(`<path${selected ? ' class="on"' : ""} d="${d}"/>`);
     };
     for (const row of canvas.querySelectorAll(".branch-row")) {
       const category = row.querySelector(".branch");
@@ -222,7 +223,8 @@ export class TervoryRig extends HTMLElement {
       for (const part of row.querySelectorAll(".g-chip")) connect(category, part, part.classList.contains("on"));
     }
     svg.setAttribute("viewBox", `0 0 ${bounds.width} ${bounds.height}`);
-    svg.innerHTML = paths.join("");
+    // Shared mobile trunks must keep the chosen path visible over other branches.
+    svg.innerHTML = [...paths, ...selectedPaths].join("");
   }
 
   // The pressed button can vanish when the screen changes. Focus then moves to

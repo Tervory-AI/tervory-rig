@@ -150,6 +150,7 @@ for (const width of [390, 1440]) {
     await expect(page.locator(".g-chip")).toHaveCount(4);
     await expect(more).toBeFocused();
     await expect(page.locator(".connectors path.on")).toHaveCount(2);
+    await expect(page.locator(".connectors path").last()).toHaveClass("on");
     const geometry = await page.locator("tervory-rig").evaluate((host) => {
       const root = host.shadowRoot!;
       const centre = root.querySelector(".centre")!.getBoundingClientRect();
