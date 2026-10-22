@@ -3,7 +3,7 @@ import { ThreeClient } from "./client";
 
 /** Call only on the shopper's Open 3D action. No top-level viewer import. */
 export async function openThreeD(host: HTMLElement, client: ThreeClient, build: BuildRequest,
-                                 kiosk = false): Promise<() => void> {
+                                 kioskId: string | null = null): Promise<() => void> {
   const capabilities = await client.capabilities();
   if (!capabilities.rig_3d) {
     host.textContent = "Photos are available for this product.";
@@ -24,5 +24,5 @@ export async function openThreeD(host: HTMLElement, client: ThreeClient, build: 
   // This import is reached only after entitlement, an explicit user action,
   // and a complete approved assembly. Both base widget builds stay untouched.
   const { mountViewer } = await import("./viewer");
-  return mountViewer(host, client, assembly, build, kiosk);
+  return mountViewer(host, client, assembly, build, kioskId);
 }

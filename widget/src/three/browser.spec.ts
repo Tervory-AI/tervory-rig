@@ -1,0 +1,103 @@
+import { test, expect } from "@playwright/test";
+import { mkdirSync } from "node:fs";
+
+test("a shop without the add-on never downloads a 3D chunk or model", async ({ page }) => {
+  const urls: string[] = []; page.on("request", (request) => urls.push(request.url()));
+  await page.goto("/3d/?photos");
+  await expect(page.getByRole("button", { name: "Open 3D", exact: true })).toBeDisabled();
+  await expect(page.locator("#addon")).toContainText("not included");
+  await page.waitForTimeout(250);
+  expect(urls.some((url) => /viewer-|runtime|basis|\/v1\/rig\/3d\/assets\//.test(url))).toBe(false);
+});
+
+test("entitled shops still download no viewer until they open 3D", async ({ page }) => {
+  const urls: string[] = []; page.on("request", (request) => urls.push(request.url()));
+  await page.goto("/3d/");
+  await expect(page.getByRole("button", { name: "Open 3D", exact: true })).toBeEnabled();
+  expect(urls.some((url) => /viewer-|\/v1\/rig\/3d\/assets\//.test(url))).toBe(false);
+});
+
+test("approved parts snap to both mounts, explode, swap and quote", async ({ page }) => {
+  const errors: string[] = []; page.on("pageerror", (error) => errors.push(error.message));
+  await page.goto("/3d/");
+  await page.getByRole("button", { name: "Open 3D", exact: true }).click();
+  const viewer = page.locator(".rig-3d");
+  await expect(viewer).toHaveAttribute("data-models", "3");
+  const snapped = JSON.parse((await viewer.getAttribute("data-positions"))!);
+  expect(snapped.find((part: { role: string }) => part.role === "module").position[0]).toBeCloseTo(-0.1, 4);
+  expect(snapped.find((part: { role: string }) => part.role === "end").position[0]).toBeCloseTo(0.1, 4);
+  await page.getByRole("button", { name: "Exploded view" }).click();
+  const separated = JSON.parse((await viewer.getAttribute("data-positions"))!);
+  expect(separated.find((part: { role: string }) => part.role === "end").position[0]).toBeCloseTo(0.22, 4);
+  await page.getByLabel("Swap module").selectOption("part-tall");
+  await expect(page.getByText(/Indicative total/)).toContainText("155");
+  await page.getByLabel("Your name").fill("Sample Shopper");
+  await page.getByLabel("Your email").fill("sample@example.test");
+  await page.getByRole("button", { name: "Request a quote by email" }).click();
+  await expect(page.getByRole("status").last()).toContainText(/quote request was saved|quote request was sent/);
+  await expect(page.getByLabel("Your email")).toHaveValue("");
+  expect(errors).toEqual([]);
+});
+
+test("photos are used before loading the viewer if a model is unapproved", async ({ page }) => {
+  const urls: string[] = []; page.on("request", (request) => urls.push(request.url()));
+  await page.route("**/v1/rig/3d/assembly", (route) => route.fulfill({ json: { available: false, photo: "", models: [] } }));
+  await page.goto("/3d/"); await page.getByRole("button", { name: "Open 3D", exact: true }).click();
+  await expect(page.locator("#viewer")).toContainText("photos");
+  expect(urls.some((url) => /viewer-|\/v1\/rig\/3d\/assets\//.test(url))).toBe(false);
+});
+
+test("kiosk remote reset clears contact and build, reduced motion stops attract rotation", async ({ page }) => {
+  let revision = 0;
+  await page.route("**/v1/rig/3d/kiosks/*", (route) => route.fulfill({ json: { revision } }));
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.setViewportSize({ width: 1920, height: 1080 });
+  await page.goto("/3d/"); await page.getByRole("button", { name: "Open terminal" }).click();
+  await expect(page.locator(".rig-3d")).toHaveAttribute("data-models", "3");
+  await expect(page.getByRole("status").last()).toContainText("Touch the product");
+  const canvas = page.locator("canvas");
+  const first = await canvas.screenshot(); await page.waitForTimeout(200);
+  expect(first.equals(await canvas.screenshot())).toBe(true);
+  await page.getByLabel("Your email").fill("sample@example.test");
+  await page.getByLabel("Swap module").selectOption("part-tall");
+  await expect(page.getByText(/Indicative total/)).toContainText("155");
+  revision = 1;
+  await expect(page.getByLabel("Your email")).toHaveValue("", { timeout: 8000 });
+  await expect(page.getByText(/Indicative total/)).toContainText("150");
+});
+
+test("offline kiosk keeps approved view briefly and never claims to send a quote", async ({ page, context }) => {
+  await page.goto("/3d/"); await page.getByRole("button", { name: "Open terminal" }).click();
+  await expect(page.locator(".rig-3d")).toHaveAttribute("data-models", "3");
+  await page.getByLabel("Your name").fill("Sample Shopper"); await page.getByLabel("Your email").fill("sample@example.test");
+  await context.setOffline(true);
+  await page.getByRole("button", { name: "Request a quote by email" }).click();
+  await expect(page.getByRole("status").last()).toContainText("could not be confirmed");
+  await expect(page.locator("canvas")).toBeVisible();
+  // Only approved models/catalogue enter IndexedDB, never contact input.
+  const saved = await page.evaluate(async () => new Promise<string>((resolve) => {
+    const request = indexedDB.open("rig-3d-approved-v1");
+    request.onsuccess = () => {
+      const read = request.result.transaction("models").objectStore("models").getAll();
+      read.onsuccess = () => { resolve(JSON.stringify(read.result)); request.result.close(); };
+    };
+  }));
+  expect(saved).not.toContain("sample@example.test"); expect(saved).not.toContain("Sample Shopper");
+  await context.setOffline(false);
+});
+
+test("keyboard controls and screenshots at phone, desktop and kiosk sizes", async ({ page }) => {
+  mkdirSync("widget/src/three/evidence", { recursive: true });
+  for (const width of [375, 390, 1440, 1920]) {
+    await page.setViewportSize({ width, height: width === 1920 ? 1080 : width < 500 ? 1000 : 1100 });
+    await page.goto("/3d/");
+    await page.getByRole("button", { name: width === 1920 ? "Open terminal" : "Open 3D", exact: true }).click();
+    await expect(page.locator(".rig-3d")).toHaveAttribute("data-models", "3");
+    await page.getByRole("button", { name: "Exploded view" }).focus(); await page.keyboard.press("Enter");
+    await expect(page.getByRole("button", { name: "Exploded view" })).toHaveAttribute("aria-pressed", "true");
+    await page.locator("canvas").focus(); await page.keyboard.press("ArrowLeft"); await page.keyboard.press("+");
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(1);
+    if (width === 1920) expect(await page.evaluate(() => document.documentElement.scrollHeight - innerHeight)).toBeLessThanOrEqual(1);
+    await page.screenshot({ path: `widget/src/three/evidence/rig5-${width}.png`, fullPage: true });
+  }
+});
