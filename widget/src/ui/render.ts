@@ -426,12 +426,12 @@ function acknowledgement(ack: RequestAck, theme: Theme): string {
   try {
     const url = new URL(ack.portal_url ?? "");
     if (url.protocol === "https:" && !url.username && !url.password) {
-      portal = `<p><a class="text-btn" href="${esc(url.href)}" target="_blank" rel="noopener noreferrer">Open retailer portal</a></p>`;
+      portal = `<p><a class="text-btn" href="${esc(url.href)}" target="_blank" rel="noopener noreferrer">${esc(theme.copy.openPortal)}</a></p>`;
     }
   } catch { /* No portal configured. */ }
   return `<p class="ack" role="status">${esc(pending
-    ? "Your request is saved. Delivery to the retailer is pending. Reference"
-    : theme.copy.quoteSent)} ${esc(ack.request_id)}.</p>${portal}`;
+    ? theme.copy.quotePending
+    : ack.delivery === "needs_person" ? theme.copy.quoteNeedsPerson : theme.copy.quoteSent)} ${esc(ack.request_id)}.</p>${portal}`;
 }
 
 function safeImage(src: string): string {

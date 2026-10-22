@@ -80,6 +80,9 @@ export type Theme = {
     quoteEmail: string;
     quoteSend: string;
     quoteSent: string;
+    quotePending: string;
+    quoteNeedsPerson: string;
+    openPortal: string;
     graphIndicative: string;
     photoLabel: string;
     loading: string;
@@ -179,6 +182,9 @@ export const customNation: Theme = {
     quoteEmail: "Email",
     quoteSend: "Send request",
     quoteSent: "Request received. Reference",
+    quotePending: "Your request is saved. Delivery to the retailer is pending. Reference",
+    quoteNeedsPerson: "Your request is saved. The retailer needs to check its delivery. Reference",
+    openPortal: "Open retailer portal",
     graphIndicative: "indicative",
     photoLabel: "Product photo (from feed)",
     loading: "Loading…",
@@ -187,7 +193,7 @@ export const customNation: Theme = {
     resultWord: "result",
     resultsWord: "results",
     forWord: "for",
-    mark: "Rig · by Tervory",
+    mark: "RIG · by Tervory",
     close: "Close",
     sampleLabel: "SAMPLE DATA",
     notAlternative: "That part is not an alternative that fits.",
@@ -277,6 +283,9 @@ export const neutral: Theme = {
     quoteEmail: "Email",
     quoteSend: "Send request",
     quoteSent: "Request received. Reference",
+    quotePending: "Your request is saved. Delivery to the retailer is pending. Reference",
+    quoteNeedsPerson: "Your request is saved. The retailer needs to check its delivery. Reference",
+    openPortal: "Open retailer portal",
     graphIndicative: "indicative",
     photoLabel: "Photo",
     loading: "Loading…",
@@ -285,7 +294,7 @@ export const neutral: Theme = {
     resultWord: "result",
     resultsWord: "results",
     forWord: "for",
-    mark: "Rig · by Tervory",
+    mark: "RIG · by Tervory",
     close: "Close",
     sampleLabel: "SAMPLE DATA",
     notAlternative: "That part is not an alternative that fits.",

@@ -94,7 +94,7 @@ export type QuoteRequest = {
 
 export type RequestAck = {
   request_id: string;
-  delivery?: "pending" | "sending" | "sent";
+  delivery?: "pending" | "sending" | "sent" | "needs_person";
   message?: string;
   portal_url?: string;
 };
