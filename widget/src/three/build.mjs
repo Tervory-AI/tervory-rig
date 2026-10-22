@@ -27,3 +27,10 @@ await copyFile(root + "THREE-LICENSE.txt", output + "/THREE-LICENSE.txt");
 await copyFile(root + "node_modules/meshoptimizer/LICENSE.md", output + "/MESHOPT-LICENSE.txt");
 await copyFile(root + "node_modules/three/examples/jsm/libs/basis/README.md", output + "/BASIS-NOTICE.md");
 await copyFile(root + "node_modules/gltf-validator/LICENSE", output + "/APACHE-2.0-LICENSE.txt");
+
+// The private Workspace review page uses the same pinned renderer.
+await mkdir(output + "/preview/basis", { recursive: true });
+await copyFile(root + "runtime.js", output + "/preview/runtime.js");
+for (const name of ["basis_transcoder.js", "basis_transcoder.wasm"]) {
+  await copyFile(output + "/assets/basis/" + name, output + "/preview/basis/" + name);
+}

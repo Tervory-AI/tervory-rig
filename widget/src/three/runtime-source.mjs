@@ -39,6 +39,13 @@ export async function createStage(canvas, models, payloads, reducedMotion) {
         if (direction.lengthSq() === 0) direction.set(0, 1, 0);
       }
       scene.add(object); objects.push({ object, origin, direction, role: model.role });
+      // Private retailer review only; shopper assemblies never set this field.
+      for (const anchor of Object.values(model.review_anchors || {})) {
+        const axes = new THREE.AxesHelper(0.025);
+        axes.position.fromArray(anchor.position_mm).multiplyScalar(0.001);
+        axes.quaternion.fromArray(anchor.quaternion);
+        axes.material.depthTest = false; axes.renderOrder = 10; scene.add(axes);
+      }
     }
   } catch (error) {
     controls.dispose(); textures.dispose(); renderer.dispose(); throw error;
