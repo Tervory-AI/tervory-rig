@@ -30,20 +30,20 @@ describe("RIG-4 live data and delivery", () => {
     expect(renderView(view(true, screen))).toContain("SAMPLE DATA");
   });
 
-  it("shows stored but pending handoffs and escapes the retailer portal", () => {
+  it("shows shopper receipt copy and never exposes retailer portal links", () => {
     const pending = view(false, "results");
     pending.quote = {
       kind: "product", title: product.name, name: "", email: "", totalLabel: "R 100",
       error: null, requestId: "req_sample",
       ack: { request_id: "req_sample", delivery: "pending", portal_url: "javascript:alert(1)" },
     };
-    expect(renderView(pending)).toContain("Delivery to the retailer is pending");
+    expect(renderView(pending)).toContain("We&#39;ve got your request. The store will be in touch.");
     expect(renderView(pending)).not.toContain("javascript:");
     pending.quote.ack!.portal_url = "https://portal.example/quotes";
-    expect(renderView(pending)).toContain('href="https://portal.example/quotes"');
+    expect(renderView(pending)).not.toContain("portal.example");
     pending.quote.ack!.delivery = "sent";
     expect(renderView(pending)).toContain("Request received. Reference");
-    expect(renderView(pending)).not.toContain("Delivery to the retailer is pending");
+    expect(renderView(pending)).not.toContain("We&#39;ve got your request. The store will be in touch.");
   });
 
   it("sends a missing-product contact and counts only committed swaps", async () => {
@@ -60,14 +60,14 @@ describe("RIG-4 live data and delivery", () => {
   });
 });
 
-it("uses themed delivery text, including escalation and portal labels", () => {
+it("uses themed delivery text, including requests needing store attention", () => {
   const state = view(false, "results");
   state.theme = { ...customNation, copy: { ...customNation.copy,
-    quotePending: "Saved <pending>", quoteNeedsPerson: "Contact <shop>", openPortal: "Visit <portal>" } };
+    quotePending: "Saved <pending>", quoteNeedsPerson: "Contact <shop>" } };
   state.quote = { kind: "product", title: "", totalLabel: "", name: "", email: "", error: null,
     requestId: "req_sample", ack: { request_id: "req_sample", delivery: "pending", portal_url: "https://portal.example" } };
   expect(renderView(state)).toContain("Saved &lt;pending&gt;");
-  expect(renderView(state)).toContain("Visit &lt;portal&gt;");
+  expect(renderView(state)).not.toContain("portal.example");
   state.quote.ack!.delivery = "needs_person";
   expect(renderView(state)).toContain("Contact &lt;shop&gt;");
 });

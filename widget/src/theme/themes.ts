@@ -74,6 +74,9 @@ export type Theme = {
     partWord: string;
     partsWord: string;
     moreWord: string;
+    fittedWord: string;
+    showMore: string;
+    showLess: string;
     fits: string;
     yourSetup: string;
     quoteTitle: string;
@@ -83,9 +86,9 @@ export type Theme = {
     quoteSent: string;
     quotePending: string;
     quoteNeedsPerson: string;
-    openPortal: string;
     graphIndicative: string;
     photoLabel: string;
+    chosenPhotoLabel: string;
     loading: string;
     noSetups: string;
     swappedNote: string;
@@ -177,6 +180,9 @@ export const customNation: Theme = {
     partWord: "part",
     partsWord: "parts",
     moreWord: "more",
+    fittedWord: "fitted",
+    showMore: "Show",
+    showLess: "Show fewer",
     fits: "fits",
     yourSetup: "Your setup",
     quoteTitle: "Request a quote",
@@ -184,11 +190,11 @@ export const customNation: Theme = {
     quoteEmail: "Email",
     quoteSend: "Send request",
     quoteSent: "Request received. Reference",
-    quotePending: "Your request is saved. Delivery to the retailer is pending. Reference",
-    quoteNeedsPerson: "Your request is saved. The retailer needs to check its delivery. Reference",
-    openPortal: "Open retailer portal",
+    quotePending: "We've got your request. The store will be in touch. Reference",
+    quoteNeedsPerson: "We've got your request. The store will be in touch. Reference",
     graphIndicative: "indicative",
     photoLabel: "Product photo (from feed)",
+    chosenPhotoLabel: "PHOTO",
     loading: "Loading…",
     noSetups: "No setups came back for this product. You can still quote it on its own.",
     swappedNote: "Updated with a part that still fits.",
@@ -279,6 +285,9 @@ export const neutral: Theme = {
     partWord: "part",
     partsWord: "parts",
     moreWord: "more",
+    fittedWord: "fitted",
+    showMore: "Show",
+    showLess: "Show fewer",
     fits: "fits",
     yourSetup: "Your setup",
     quoteTitle: "Request a quote",
@@ -286,11 +295,11 @@ export const neutral: Theme = {
     quoteEmail: "Email",
     quoteSend: "Send request",
     quoteSent: "Request received. Reference",
-    quotePending: "Your request is saved. Delivery to the retailer is pending. Reference",
-    quoteNeedsPerson: "Your request is saved. The retailer needs to check its delivery. Reference",
-    openPortal: "Open retailer portal",
+    quotePending: "We've got your request. The store will be in touch. Reference",
+    quoteNeedsPerson: "We've got your request. The store will be in touch. Reference",
     graphIndicative: "indicative",
     photoLabel: "Photo",
+    chosenPhotoLabel: "Photo",
     loading: "Loading…",
     noSetups: "No setups came back for this product. You can still quote it on its own.",
     swappedNote: "Updated with a part that still fits.",

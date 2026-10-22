@@ -32,27 +32,32 @@ A setup may include `badge` (string), for example "Most chosen". `why` is an arr
 ## Quote acknowledgement
 
 `request_id` means Rig stored the request. Optional `delivery` is `pending`,
-`sending`, `sent` or `needs_person`. Pending delivery is shown explicitly; it never appears as a
-successful retailer handoff. An optional HTTPS `portal_url` opens the retailer's
-configured client portal without putting contact details in the URL. No Odoo
-URL, user, credentials or internal delivery error reaches the browser.
+`sending`, `sent` or `needs_person`. Shopper receipt copy confirms storage and
+says the store will be in touch; it does not claim the handoff succeeded. The
+widget never renders `portal_url` or internal delivery errors. Delivery status
+and retailer attention remain available to the authenticated retailer flow.
 
 The widget reports a search once it settles: 750ms after a successful response
 with no further edit, or immediately on explicit submission/product selection.
 The 250ms typeahead GET requests themselves do not count. Repeated submission
-of the same settled result does not count again. A fresh query gets a fresh
+of the same settled result, including an edit back to the last counted query,
+does not count again. Leaving search cancels pending requests and timers.
+Receipt IDs use `getRandomValues` when `randomUUID` is unavailable; analytics
+failures cannot prevent search. A fresh settled query gets a fresh
 one-off UUID; it is neither a visitor ID nor persisted in browser storage.
 
 The server counts settled searches, setup requests, committed swaps, stored
 quotes and empty settled results per tenant/day. It stores no visitor identifier,
 IP, cookie or contact in analytics. Search receipts expire after 24 hours;
 aggregates remain. Existing server search recall is a separate system. There is
-no analytics SDK. Delivery and portal copy comes from the retailer theme's
-`quotePending`, `quoteNeedsPerson` and `openPortal` fields.
+no analytics SDK. Receipt copy comes from the retailer theme's `quoteSent`,
+`quotePending` and `quoteNeedsPerson` fields.
 
 Public rate limits are separate from analytics: 60 requests/minute per
 client/route (10 for Ask), a combined 5/minute quote/link-quote budget, and tenant
-ceilings of 6000 browsing and 600 quote requests/minute. Counters survive
+browsing ceiling of 6000/minute. Above 600 eligible quotes/minute per tenant,
+quotes are saved for retailer attention (`needs_person`), with delivery held
+until an admin resumes it. Counters survive
 restarts/replicas in Postgres. HTTP 429 carries a CORS-exposed `Retry-After`.
 Clients sharing an address share that allowance; browse throttling does not use
 the quote budget. The server trusts forwarded addresses only from configured

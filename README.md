@@ -6,8 +6,9 @@ This repo is the shopper UI only. It holds no secrets. With no `api-base`, the w
 
 The default theme is neutral. Set `theme="custom-nation"` for the Custom Nation skin. `fonts="off"` skips loading the theme's font stylesheet. A stylesheet URL in
 `fonts` overrides the theme URL; Rig’s `/widget/test` uses locally served licensed
-Barlow Condensed and Inter fonts. The `optionWord`/`optionsWord`, delivery status
-and portal labels are retailer theme copy.
+Barlow Condensed and Inter fonts. Option counts, receipt messages, photo labels and graph expansion copy are
+retailer theme copy. Shopper receipts confirm the saved request; retailer portal
+links and internal delivery wording are not rendered.
 
 ```html
 <script src="https://example.com/tervory-rig.umd.js"></script>
@@ -30,8 +31,8 @@ After `npm ci && npm run build`, run
 This writes a content-hashed UMD file and `manifest.json`; review and commit both
 in the Tank PR. Rig's existing Dockerfile includes that directory. It serves the
 file at `/widget/assets/<manifest.file>` with one-year immutable caching, and
-`/widget/manifest.json` without caching. Keep published historical bundles when
-updating so old embeds continue to work. The build fails above 150 KB gzipped.
+`/widget/manifest.json` without caching. Keep only the manifest-referenced bundle in this prelaunch package, as requested
+in the Tank review; remove the superseded artifact when updating. The build fails above 150 KB gzipped.
 
 Rig's `/widget/test` uses the built UMD, the Custom Nation theme and the real
 public API. Its publishable key is configured server-side. See
@@ -40,7 +41,7 @@ Odoo configuration and the neutral sample server. Real shopper data stays out
 of Boston; live ZA data is enabled on the ZA host last.
 
 `RIG_CHROMIUM_EXECUTABLE` optionally selects an installed Chromium for Playwright;
-CI uses the Playwright-installed browser by default. RIG-4 screenshots in
-`docs/screenshots/rig4-*` exercise the built bundle against that real API at
+CI uses the Playwright-installed browser by default. RIG-4b screenshots in
+`docs/screenshots/rig4b-*` exercise the built bundle against that real API at
 390px and 1440px. The sample server records handoffs without contacting Odoo;
 the Tank tests exercise the Odoo JSON-RPC adapter using a stub.

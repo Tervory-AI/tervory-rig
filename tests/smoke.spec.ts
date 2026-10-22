@@ -92,7 +92,7 @@ test("main path at 1440 and 390", async ({ page }) => {
     await page.getByRole("button", { name: "Search", exact: true }).click();
     await page.locator(".card", { hasText: "Staccato P" }).getByRole("button", { name: /Complete my setup|Selected/ }).click();
     await page.getByRole("button", { name: "Explore", exact: true }).click();
-    await expect(page.getByRole("button", { name: /Red dots/i })).toBeVisible();
+    await expect(page.getByRole("button", { name: /^18 Red dots$/i })).toBeVisible();
     await expect(page.getByText("R 96 800")).toBeVisible();
     await shoot(page, `05-explore-${width}`);
     await expectNoHorizontalScroll(page);
@@ -111,8 +111,6 @@ test("main path at 1440 and 390", async ({ page }) => {
       await page.getByRole("button", { name: "Close" }).click();
     }
 
-    await page.getByRole("button", { name: "Back" }).click();
-    await expect(page.getByRole("heading", { name: /complete your setup/i })).toBeVisible();
     await page.getByRole("searchbox").fill("staccato");
     await page.getByRole("button", { name: "Search", exact: true }).click();
     await expect(page.getByRole("button", { name: /Selected/ })).toBeVisible();
@@ -206,23 +204,17 @@ test("search is keyboard reachable and focus never falls out", async ({ page }) 
   await expect(page.locator(".setup.featured").getByText("R 90 200")).toBeVisible();
   await expect(swap).toBeFocused();
 
-  // Explore, then Back: focus stays inside the widget each time.
+  // Explore retains focus; the frame has no extra Back control.
   const explore = page.getByRole("button", { name: "Explore" }).first();
   for (let i = 0; i < 60 && !(await explore.evaluate((el) => el.matches(":focus"))); i += 1) {
     await page.keyboard.press("Tab");
   }
   await expect(explore).toBeFocused();
   await page.keyboard.press("Enter");
-  const back = page.getByRole("button", { name: "Back" });
-  await expect(back).toBeVisible();
-  await expect.poll(async () => (await focusedInWidget(page)) !== null).toBe(true);
-  for (let i = 0; i < 60 && !(await back.evaluate((el) => el.matches(":focus"))); i += 1) {
-    await page.keyboard.press("Tab");
-  }
-  await expect(back).toBeFocused();
-  await page.keyboard.press("Enter");
-  await expect(back).toBeHidden();
+  await expect(page.locator(".graph-canvas")).toBeVisible();
   await expectFocusOnHeading(page);
+  await expect(page.getByRole("button", { name: "Back", exact: true })).toHaveCount(0);
+
 });
 
 test("popular chip keeps focus in the widget", async ({ page }) => {

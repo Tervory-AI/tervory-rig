@@ -1,3 +1,4 @@
+import { searchEventId } from "./api/search-event";
 import { RigClient } from "./api/client";
 import { formatPrice } from "./api/format";
 import { RigError } from "./api/types";
@@ -23,10 +24,8 @@ export class TervoryRig extends HTMLElement {
   private root: HTMLElement | null = null;
   private searchTimer = 0;
   private settleTimer = 0;
-  private searchEventQuery = "";
-  private searchEventId = "";
-  private countedSearchId = "";
-  private pendingSearch: { eventId: string; noResults: boolean } | null = null;
+  private countedSearchQuery = "";
+  private pendingSearch: { query: string; noResults: boolean } | null = null;
   private loadGen = 0;
   private pendingFocus: FocusKey | null = null;
   private quoteOpener: FocusKey | null = null;
@@ -202,7 +201,7 @@ export class TervoryRig extends HTMLElement {
     if (!canvas || !svg || !centre) return;
     const bounds = canvas.getBoundingClientRect();
     const paths: string[] = [];
-    const connect = (from: Element, to: Element, vertical = false): void => {
+    const connect = (from: Element, to: Element, selected: boolean, vertical = false): void => {
       const a = from.getBoundingClientRect();
       const b = to.getBoundingClientRect();
       const x1 = (vertical ? a.left + a.width / 2 : a.right) - bounds.left;
@@ -210,15 +209,17 @@ export class TervoryRig extends HTMLElement {
       const x2 = (vertical ? b.left + b.width / 2 : b.left) - bounds.left;
       const y2 = (vertical ? b.top : b.top + b.height / 2) - bounds.top;
       const bend = vertical ? (y1 + y2) / 2 : (x1 + x2) / 2;
-      const d = vertical ? `M${x1},${y1} C${x1},${bend} ${x2},${bend} ${x2},${y2}`
+      const d = vertical ? `M${x1},${y1} V${y1 + 16} H4 V${y2 + b.height / 2} H${x2 - b.width / 2}`
         : `M${x1},${y1} C${bend},${y1} ${bend},${y2} ${x2},${y2}`;
-      paths.push(`<path d="${d}"/>`);
+      paths.push(`<path${selected ? ' class="on"' : ""} d="${d}"/>`);
     };
     for (const row of canvas.querySelectorAll(".branch-row")) {
       const category = row.querySelector(".branch");
       if (!category) continue;
-      connect(centre, category, getComputedStyle(canvas).gridTemplateColumns.split(" ").length === 1);
-      for (const part of row.querySelectorAll(".g-chip")) connect(category, part);
+      const stacked = getComputedStyle(canvas).gridTemplateColumns.split(" ").length === 1;
+      const source = stacked ? canvas.querySelector(".centre") ?? centre : centre;
+      connect(source, category, category.classList.contains("on"), stacked);
+      for (const part of row.querySelectorAll(".g-chip")) connect(category, part, part.classList.contains("on"));
     }
     svg.setAttribute("viewBox", `0 0 ${bounds.width} ${bounds.height}`);
     svg.innerHTML = paths.join("");
@@ -338,9 +339,6 @@ export class TervoryRig extends HTMLElement {
       case "pick-graph":
         void this.pickGraph(id);
         break;
-      case "back":
-        this.goBack();
-        break;
       case "close-quote":
         this.closeQuote();
         break;
@@ -436,8 +434,6 @@ export class TervoryRig extends HTMLElement {
     window.clearTimeout(this.searchTimer);
     window.clearTimeout(this.settleTimer);
     this.pendingSearch = null;
-    this.searchEventId = crypto.randomUUID();
-    this.searchEventQuery = this.query.trim();
     this.loadGen += 1; // Invalidate in-flight type-ahead as soon as the text changes.
     if (!this.query.trim()) {
       this.loadGen += 1;
@@ -451,14 +447,28 @@ export class TervoryRig extends HTMLElement {
     this.searchTimer = window.setTimeout(() => void this.searchNow(false), 250);
   }
 
+  private cancelSearch(): void {
+    window.clearTimeout(this.searchTimer);
+    window.clearTimeout(this.settleTimer);
+    this.pendingSearch = null;
+    this.loadGen += 1;
+  }
+
   private settleSearch(): void {
     window.clearTimeout(this.settleTimer);
     const event = this.pendingSearch;
-    if (!event || event.eventId === this.countedSearchId) return;
-    this.countedSearchId = event.eventId;
-    void this.client.settledSearch(event.eventId, event.noResults).catch(() => {
+    if (!event || event.query === this.countedSearchQuery) return;
+    const unavailable = (): void => {
       this.dispatchEvent(new CustomEvent("rig-analytics-error", { detail: { code: "unavailable" } }));
-    });
+    };
+    // Analytics is optional: even unavailable browser crypto must not stop search.
+    try {
+      const eventId = searchEventId();
+      this.countedSearchQuery = event.query;
+      void this.client.settledSearch(eventId, event.noResults).catch(unavailable);
+    } catch {
+      unavailable();
+    }
   }
 
   private async searchNow(submitted = true): Promise<void> {
@@ -466,11 +476,6 @@ export class TervoryRig extends HTMLElement {
     window.clearTimeout(this.settleTimer);
     const query = this.query.trim();
     this.pendingSearch = null;
-    if (query !== this.searchEventQuery || !this.searchEventId) {
-      this.searchEventQuery = query;
-      this.searchEventId = crypto.randomUUID();
-    }
-    const eventId = this.searchEventId;
     if (!query) {
       this.screen = "home";
       this.results = [];
@@ -485,7 +490,7 @@ export class TervoryRig extends HTMLElement {
       const response = await this.client.search(query, 12);
       if (gen !== this.loadGen) return;
       this.results = response.results;
-      this.pendingSearch = { eventId, noResults: response.results.length === 0 };
+      this.pendingSearch = { query, noResults: response.results.length === 0 };
       if (submitted) this.settleSearch();
       else this.settleTimer = window.setTimeout(() => this.settleSearch(), 750);
       this.screen = response.results.length ? "results" : "missing";
@@ -508,6 +513,7 @@ export class TervoryRig extends HTMLElement {
   }
 
   private async openSetup(id: string): Promise<void> {
+    this.cancelSearch();
     const known = this.findProduct(id);
     this.selectedId = id;
     this.product = known;
@@ -534,6 +540,7 @@ export class TervoryRig extends HTMLElement {
   }
 
   private async openExplore(id: string): Promise<void> {
+    this.cancelSearch();
     this.selectedId = id;
     this.screen = "explore";
     this.swap = null;
@@ -655,13 +662,8 @@ export class TervoryRig extends HTMLElement {
     this.render();
   }
 
-  private goBack(): void {
-    this.screen = this.setups.length && this.selectedId ? "setup" : this.results.length ? "results" : "home";
-    this.message = null;
-    this.render();
-  }
-
   private openQuoteProduct(id: string): void {
+    this.cancelSearch();
     const product = this.findProduct(id);
     if (!product) return;
     this.quoteOpener = this.captureFocus();
@@ -680,6 +682,7 @@ export class TervoryRig extends HTMLElement {
   }
 
   private openQuoteSetup(tier: string): void {
+    this.cancelSearch();
     const setup = this.setups.find((item) => item.tier === tier);
     if (!setup) return;
     this.quoteOpener = this.captureFocus();

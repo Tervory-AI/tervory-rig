@@ -27,6 +27,27 @@ Additional proof: [swapped setup at 390](screenshots/rig4b-03-swap-390.png),
 
 The API browser tests assert font loading, one sample badge per screen, three
 results, selected state, three tiers, Most chosen, the matched-parts note,
-connector paths, “2 PARTS”, expansion of “+2 more”, approved swaps, quotes,
+selected connector paths, “2 PARTS”, expansion of “+ 1 more fitted adapters”,
+keyboard focus after expansion, approved swaps, quotes,
 settled typeahead counting and no horizontal overflow at either width. Keyboard
 and mock-catalogue regression tests run in the widget repository.
+
+## Review follow-up (items 1–7)
+
+The captures above were refreshed from the packaged UMD after the review fixes.
+Graph branches initially show up to four API-returned parts, with themed fitted
+category copy, persistent expansion buttons, red selected connectors and prices
+kept together. On mobile the connector trunk starts below the product details.
+The Ask field wraps its full placeholder. The extra Back control is removed.
+Setup headings have no default h3 margin, the chosen placeholder reads PHOTO,
+fit lines have one checkmark and Explore remains a quiet text link.
+
+Element-level browser tests also cover missing randomUUID, failed crypto,
+settled-query deduplication, cancelled debounce and in-flight searches, keyboard
+expansion/collapse, category bounds and full Ask placeholder visibility at both
+widths. These simulate older browser crypto capabilities in Chromium; they are
+not a claim of testing historical Safari itself.
+
+Item 8 remains on hold under the latest task instruction: the existing missing
+product fields and validation are unchanged. No source-frame export was supplied,
+so this evidence still does not claim an independent pixel-perfect Figma match.
