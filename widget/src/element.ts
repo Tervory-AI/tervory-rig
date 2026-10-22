@@ -1,7 +1,7 @@
 import { RigClient } from "./api/client";
 import { formatPrice } from "./api/format";
 import { RigError } from "./api/types";
-import type { GraphResponse, Product, Setup } from "./api/types";
+import type { Contact, GraphResponse, Product, RequestAck, Setup } from "./api/types";
 import { resolveTheme, type Theme } from "./theme/themes";
 import { renderView, type QuoteView, type Screen, type View } from "./ui/render";
 import { styles } from "./ui/styles";
@@ -46,6 +46,9 @@ export class TervoryRig extends HTMLElement {
   private linkNote = "";
   private linkRequestId: string | null = null;
   private linkError: string | null = null;
+  private linkContact: Contact = { name: "", email: "" };
+  private linkAck: RequestAck | undefined;
+  private linkPending = false;
   private quote: QuoteView | null = null;
   private quoteTarget: QuoteTarget | null = null;
   private message: string | null = null;
@@ -153,6 +156,9 @@ export class TervoryRig extends HTMLElement {
       linkNote: this.linkNote,
       linkRequestId: this.linkRequestId,
       linkError: this.linkError,
+      linkContact: this.linkContact,
+      linkAck: this.linkAck,
+      linkPending: this.linkPending,
       quote: this.quote,
       message: this.message,
       customizedTiers: this.customizedTiers,
@@ -325,6 +331,10 @@ export class TervoryRig extends HTMLElement {
       this.linkUrl = target.value;
     } else if (target.id === "link-note") {
       this.linkNote = target.value;
+    } else if (target.id === "link-name") {
+      this.linkContact.name = target.value;
+    } else if (target.id === "link-email") {
+      this.linkContact.email = target.value;
     } else if (target.id === "ask-q") {
       this.askQuestion = target.value;
     } else if (target.id === "quote-name" && this.quote) {
@@ -415,6 +425,8 @@ export class TervoryRig extends HTMLElement {
         this.linkNote = "";
         this.linkRequestId = null;
         this.linkError = null;
+        this.linkAck = undefined;
+        this.linkContact = { name: "", email: "" };
       }
     } catch (error) {
       if (gen !== this.loadGen) return;
@@ -513,7 +525,7 @@ export class TervoryRig extends HTMLElement {
     if (!setup || !option || this.swap?.tier !== tier || !role) return;
     const next = withPart(setup, role, option);
     try {
-      const response = await this.client.swap(next, role);
+      const response = await this.client.swap(next, role, true);
       if (!response.setup?.total) {
         this.message = this.currentTheme().copy.errorGeneric;
       } else {
@@ -549,7 +561,7 @@ export class TervoryRig extends HTMLElement {
         this.render();
         return;
       }
-      const priced = await this.client.swap(withPart(setup, part.role, choice), part.role);
+      const priced = await this.client.swap(withPart(setup, part.role, choice), part.role, true);
       if (!priced.setup?.total) {
         this.message = this.currentTheme().copy.errorGeneric;
         this.render();
@@ -614,13 +626,15 @@ export class TervoryRig extends HTMLElement {
   }
 
   private async submitQuote(form: HTMLFormElement): Promise<void> {
-    if (!this.quote || !this.quoteTarget) return;
+    if (!this.quote || !this.quoteTarget || this.quote.pending || this.quote.requestId) return;
     const data = new FormData(form);
     const name = String(data.get("name") ?? "").trim();
     const email = String(data.get("email") ?? "").trim();
-    this.quote = { ...this.quote, name, email, error: null };
+    this.quote = { ...this.quote, name, email, error: null, pending: true };
     const contact = { name, email };
     const target = this.quoteTarget;
+    const currentQuote = this.quote;
+    this.render();
     try {
       const setup = target.kind === "setup" ? this.setups.find((item) => item.tier === target.tier) : undefined;
       if (target.kind === "setup" && !setup) {
@@ -630,7 +644,8 @@ export class TervoryRig extends HTMLElement {
         target.kind === "product"
           ? await this.client.quote({ contact, product_id: target.productId })
           : await this.client.quote({ contact, setup });
-      this.quote = { ...this.quote, requestId: response.request_id };
+      if (this.quote !== currentQuote) return;
+      this.quote = { ...currentQuote, requestId: response.request_id, ack: response, pending: false };
       this.pendingFocus = {
         kind: "action",
         action: "close-quote",
@@ -641,19 +656,25 @@ export class TervoryRig extends HTMLElement {
         q: "",
       };
     } catch (error) {
-      this.quote = { ...this.quote, error: this.errorText(error) };
+      if (this.quote !== currentQuote) return;
+      this.quote = { ...currentQuote, error: this.errorText(error), pending: false };
     }
     this.render();
   }
 
   private async submitLink(): Promise<void> {
+    if (this.linkPending || this.linkRequestId) return;
     this.linkError = null;
+    this.linkPending = true;
+    this.render();
     try {
-      const response = await this.client.linkQuote({ url: this.linkUrl, note: this.linkNote });
+      const response = await this.client.linkQuote({ url: this.linkUrl, note: this.linkNote, contact: this.linkContact });
       this.linkRequestId = response.request_id;
+      this.linkAck = response;
     } catch (error) {
       this.linkError = this.errorText(error);
     }
+    this.linkPending = false;
     this.render();
   }
 

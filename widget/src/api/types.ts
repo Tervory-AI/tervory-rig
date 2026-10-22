@@ -77,6 +77,7 @@ export type AskResponse = {
 export type LinkQuoteRequest = {
   url: string;
   note: string;
+  contact?: Contact;
 };
 
 export type Contact = {
@@ -93,6 +94,9 @@ export type QuoteRequest = {
 
 export type RequestAck = {
   request_id: string;
+  delivery?: "pending" | "sending" | "sent";
+  message?: string;
+  portal_url?: string;
 };
 
 export type ApiErrorBody = {

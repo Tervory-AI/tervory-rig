@@ -30,7 +30,9 @@ export class RigClient {
   constructor(options: RigClientOptions) {
     this.apiBase = options.apiBase.replace(/\/$/, "");
     this.key = options.key;
-    this.fetchImpl = options.fetchImpl ?? fetch;
+    // Native browser fetch must keep Window as its receiver. Calling a copied
+    // function as this.fetchImpl otherwise throws before any live API request.
+    this.fetchImpl = options.fetchImpl ?? globalThis.fetch.bind(globalThis);
   }
 
   get usesMock(): boolean {
@@ -61,11 +63,11 @@ export class RigClient {
     });
   }
 
-  async swap(setup: Setup, role: string): Promise<SwapResponse> {
+  async swap(setup: Setup, role: string, commit = false): Promise<SwapResponse> {
     if (this.usesMock) return (await this.loadMock()).swap(setup, role);
     return this.request<SwapResponse>("/v1/rig/swap", {
       method: "POST",
-      body: JSON.stringify({ setup: contractSetup(setup), role }),
+      body: JSON.stringify({ setup: contractSetup(setup), role, commit }),
     });
   }
 
@@ -90,7 +92,7 @@ export class RigClient {
     if (this.usesMock) return (await this.loadMock()).linkQuote(body);
     return this.request<RequestAck>("/v1/rig/link-quote", {
       method: "POST",
-      body: JSON.stringify({ url: body.url, note: body.note }),
+      body: JSON.stringify({ url: body.url, note: body.note, ...(body.contact ? { contact: body.contact } : {}) }),
     });
   }
 

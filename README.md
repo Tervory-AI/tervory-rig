@@ -8,7 +8,7 @@ The default theme is neutral. Set `theme="custom-nation"` for the Custom Nation 
 
 ```html
 <script src="https://example.com/tervory-rig.umd.js"></script>
-<tervory-rig api-base="https://rig.example.com" rig-key="pk_live_..." theme="custom-nation"></tervory-rig>
+<tervory-rig api-base="https://rig.example.com" rig-key="PUBLISHABLE_EMBED_KEY" theme="custom-nation"></tervory-rig>
 ```
 
 `theme` is `neutral`, `custom-nation`, or a JSON theme object. A script can also set the `themeData` property to a theme object.
@@ -19,3 +19,25 @@ The default theme is neutral. Set `theme="custom-nation"` for the Custom Nation 
 - `npm run build` — typecheck, then the ES module (`vite.config.ts`) and the script-tag UMD bundle without sample data (`vite.umd.config.ts`) in `dist/`; `scripts/check-bundle.mjs` fails the build if sample data leaks into the UMD file; each file stays under 150 KB gzipped
 - `npm test` — API contract tests and a Playwright smoke test at 390 px and 1440 px
 - `npm run lint`
+
+## RIG-4 hosting and live API proof
+
+After `npm ci && npm run build`, run
+`node scripts/package-widget.mjs ../tervory-tank/agents/rig/rigbox/quotes/widget`.
+This writes a content-hashed UMD file and `manifest.json`; review and commit both
+in the Tank PR. Rig's existing Dockerfile includes that directory. It serves the
+file at `/widget/assets/<manifest.file>` with one-year immutable caching, and
+`/widget/manifest.json` without caching. Keep published historical bundles when
+updating so old embeds continue to work. The build fails above 150 KB gzipped.
+
+Rig's `/widget/test` uses the built UMD, the Custom Nation theme and the real
+public API. Its publishable key is configured server-side. See
+`tervory-tank/agents/rig/rigbox/quotes/README.md` for tenant routing, origins,
+Odoo configuration and the neutral sample server. Real shopper data stays out
+of Boston; live ZA data is enabled on the ZA host last.
+
+`RIG_CHROMIUM_EXECUTABLE` optionally selects an installed Chromium for Playwright;
+CI uses the Playwright-installed browser by default. RIG-4 screenshots in
+`docs/screenshots/rig4-*` exercise the built bundle against that real API at
+390px and 1440px. The sample server records handoffs without contacting Odoo;
+the Tank tests exercise the Odoo JSON-RPC adapter using a stub.

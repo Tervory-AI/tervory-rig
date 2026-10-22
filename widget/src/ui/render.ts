@@ -1,4 +1,4 @@
-import type { GraphResponse, Price, Product, Setup, SetupPart } from "../api/types";
+import type { Contact, GraphResponse, Price, Product, RequestAck, Setup, SetupPart } from "../api/types";
 import { detailOf, formatPrice, isSample, matchNote, summaryOf, whyLines } from "../api/format";
 import type { Theme } from "../theme/themes";
 
@@ -12,6 +12,8 @@ export type QuoteView = {
   email: string;
   error: string | null;
   requestId: string | null;
+  ack?: RequestAck;
+  pending?: boolean;
 };
 
 export type View = {
@@ -33,6 +35,9 @@ export type View = {
   linkNote: string;
   linkRequestId: string | null;
   linkError: string | null;
+  linkContact?: Contact;
+  linkAck?: RequestAck;
+  linkPending?: boolean;
   quote: QuoteView | null;
   message: string | null;
   customizedTiers: string[];
@@ -109,7 +114,7 @@ function results(view: View): string {
   const cards = view.results.map((product) => resultCard(view, product)).join("");
   return `<div class="meta-row">
       <strong>${view.results.length} ${esc(noun)} ${esc(copy.forWord)} “${esc(view.query)}”</strong>
-      ${sampleBadge(copy.sampleLabel)}
+      ${view.results.some(isSample) ? sampleBadge(copy.sampleLabel) : ""}
     </div>
     <div class="cards">${cards}</div>`;
 }
@@ -137,7 +142,7 @@ function resultCard(view: View, product: Product): string {
 function missing(view: View): string {
   const copy = view.theme.copy;
   const ack = view.linkRequestId
-    ? `<p class="ack" role="status">${esc(copy.quoteSent)} ${esc(view.linkRequestId)}.</p>`
+    ? acknowledgement(view.linkAck ?? { request_id: view.linkRequestId }, view.theme)
     : "";
   const error = view.linkError ? `<p class="status" role="status">${esc(view.linkError)}</p>` : "";
   return `<section class="missing">
@@ -147,10 +152,16 @@ function missing(view: View): string {
       <div class="link-row">
         <label class="sr" for="link-url">${esc(copy.linkLabel)}</label>
         <input class="link-url" id="link-url" type="url" inputmode="url" placeholder="${esc(copy.linkPlaceholder)}" value="${esc(view.linkUrl)}">
-        <button class="btn btn-accent" type="submit">${esc(copy.requestQuote)}</button>
+        <button class="btn btn-accent" type="submit" ${view.linkPending || view.linkRequestId ? "disabled" : ""}>${esc(copy.requestQuote)}</button>
       </div>
       <label class="note"><span>${esc(copy.noteLabel)}</span>
         <textarea class="field" id="link-note" rows="2" placeholder="${esc(copy.notePlaceholder)}">${esc(view.linkNote)}</textarea>
+      </label>
+      <label class="note">${esc(copy.quoteName)}
+        <input class="field" id="link-name" name="name" autocomplete="name" required value="${esc(view.linkContact?.name ?? "")}">
+      </label>
+      <label class="note">${esc(copy.quoteEmail)}
+        <input class="field" id="link-email" name="email" type="email" autocomplete="email" required value="${esc(view.linkContact?.email ?? "")}">
       </label>
     </form>
     ${error}${ack}
@@ -308,7 +319,8 @@ function explore(view: View): string {
       <div class="graph">${branchRows}</div>
       <div class="side">${panel(view, setup)}${askBox(view)}</div>
     </div>
-    ${sampleBadge(copy.sampleLabel, "sample sample-float")}
+    ${[...(product ? [product] : []), ...branches.flatMap((branch) => branch.products)].some(isSample)
+      ? sampleBadge(copy.sampleLabel, "sample sample-float") : ""}
   </div></div>${quoteDialog(view)}`;
 }
 
@@ -361,7 +373,7 @@ function quoteDialog(view: View): string {
     return `<div class="backdrop">
       <div class="quote" role="dialog" aria-modal="true" aria-labelledby="quote-title">
         <h2 id="quote-title">${esc(copy.quoteTitle)}</h2>
-        <p class="ack" role="status">${esc(copy.quoteSent)} ${esc(quote.requestId)}.</p>
+        ${acknowledgement(quote.ack ?? { request_id: quote.requestId }, view.theme)}
         ${quote.totalLabel ? `<p class="summary">${esc(quote.totalLabel)}</p>` : ""}
         <button type="button" class="btn btn-accent" data-action="close-quote">${esc(copy.close)}</button>
       </div>
@@ -373,13 +385,13 @@ function quoteDialog(view: View): string {
       <p>${esc(quote.title)}</p>
       ${quote.totalLabel ? `<p class="price-row"><span class="price-cap">${esc(view.theme.copy.indicative)}</span><span class="price">${esc(quote.totalLabel)}</span></p>` : ""}
       <label>${esc(copy.quoteName)}
-        <input class="field" id="quote-name" name="name" autocomplete="name" required value="${esc(quote.name)}">
+        <input class="field" id="quote-name" name="name" autocomplete="name" required ${quote.pending ? "disabled" : ""} value="${esc(quote.name)}">
       </label>
       <label>${esc(copy.quoteEmail)}
-        <input class="field" id="quote-email" name="email" type="email" autocomplete="email" required value="${esc(quote.email)}">
+        <input class="field" id="quote-email" name="email" type="email" autocomplete="email" required ${quote.pending ? "disabled" : ""} value="${esc(quote.email)}">
       </label>
       ${quote.error ? `<p class="status" role="status">${esc(quote.error)}</p>` : ""}
-      <button class="btn btn-accent" type="submit">${esc(copy.quoteSend)}</button>
+      <button class="btn btn-accent" type="submit" ${quote.pending ? "disabled" : ""}>${esc(copy.quoteSend)}</button>
       <button type="button" class="text-btn" data-action="close-quote">${esc(copy.close)}</button>
     </form>
   </div>`;
@@ -406,6 +418,20 @@ function photo(product: Product, view: View, size: string): string {
 
 function sampleBadge(label: string, className = "sample"): string {
   return `<span class="${className}">${esc(label)}</span>`;
+}
+
+function acknowledgement(ack: RequestAck, theme: Theme): string {
+  const pending = ack.delivery === "pending" || ack.delivery === "sending";
+  let portal = "";
+  try {
+    const url = new URL(ack.portal_url ?? "");
+    if (url.protocol === "https:" && !url.username && !url.password) {
+      portal = `<p><a class="text-btn" href="${esc(url.href)}" target="_blank" rel="noopener noreferrer">Open retailer portal</a></p>`;
+    }
+  } catch { /* No portal configured. */ }
+  return `<p class="ack" role="status">${esc(pending
+    ? "Your request is saved. Delivery to the retailer is pending. Reference"
+    : theme.copy.quoteSent)} ${esc(ack.request_id)}.</p>${portal}`;
 }
 
 function safeImage(src: string): string {
