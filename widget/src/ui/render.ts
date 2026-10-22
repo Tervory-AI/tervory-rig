@@ -154,10 +154,10 @@ function missing(view: View): string {
       <label class="note"><span>${esc(copy.noteLabel)}</span>
         <textarea class="field" id="link-note" rows="2" placeholder="${esc(copy.notePlaceholder)}">${esc(view.linkNote)}</textarea>
       </label>
-      <label class="note">${esc(copy.quoteName)}
+      <label class="note"><span>${esc(copy.quoteName)}</span>
         <input class="field" id="link-name" name="name" autocomplete="name" required value="${esc(view.linkContact?.name ?? "")}">
       </label>
-      <label class="note">${esc(copy.quoteEmail)}
+      <label class="note"><span>${esc(copy.quoteEmail)}</span>
         <input class="field" id="link-email" name="email" type="email" autocomplete="email" required value="${esc(view.linkContact?.email ?? "")}">
       </label>
       <button class="btn btn-accent" type="submit" ${view.linkPending || view.linkRequestId ? "disabled" : ""}>${esc(copy.requestQuote)}</button>
@@ -181,7 +181,7 @@ function setupScreen(view: View): string {
         ${note ? `<p class="chosen-note">${esc(note)}</p>` : ""}
       </div>
       <div class="chosen-side">
-        ${isSample(product) ? sampleBadge(copy.sampleLabel) : ""}
+        ${isSample(product) || view.setups.some((setup) => setup.parts.some((part) => isSample(part.product))) ? sampleBadge(copy.sampleLabel) : ""}
       </div>
     </section>
     ${

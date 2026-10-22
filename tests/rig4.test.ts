@@ -82,6 +82,9 @@ it("has one sample label, selected state, and singular setup wording", () => {
   expect(renderView(state)).toContain("1 option</h2>");
   expect(renderView(state).match(/SAMPLE DATA/g)).toHaveLength(1);
   expect(renderView(state)).toContain("✓ Approved parts only");
+  state.product = product;
+  state.setups = [{ ...setup, parts: [{ role: "part", product: { ...product, attributes: { sample: true } } }] }];
+  expect(renderView(state).match(/SAMPLE DATA/g)).toHaveLength(1);
 });
 
 it("orders all missing-product fields before the request button", () => {
