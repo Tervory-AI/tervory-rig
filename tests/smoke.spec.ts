@@ -55,7 +55,7 @@ test("main path at 1440 and 390", async ({ page }) => {
     await expect(page.getByText("R 96 800")).toBeVisible();
     await expect(page.getByText("R 87 700")).toBeVisible();
     await expect(page.getByText("R 89 000")).toBeVisible();
-    await expect(page.getByRole("button", { name: "Quote this only" })).toBeVisible();
+    await expect(page.locator(".chosen button")).toHaveCount(0);
     const text = await textOfWidget(page);
     expect(text).not.toMatch(/\bVAT\b|\bmargin\b|landed cost/i);
     const parts = await page.locator(".part").allTextContents();
@@ -90,7 +90,8 @@ test("main path at 1440 and 390", async ({ page }) => {
 
     await page.getByRole("searchbox").fill("staccato");
     await page.getByRole("button", { name: "Search", exact: true }).click();
-    await page.locator(".card", { hasText: "Staccato P" }).getByRole("button", { name: "Explore" }).click();
+    await page.locator(".card", { hasText: "Staccato P" }).getByRole("button", { name: /Complete my setup|Selected/ }).click();
+    await page.getByRole("button", { name: "Explore", exact: true }).click();
     await expect(page.getByRole("button", { name: /Red dots/i })).toBeVisible();
     await expect(page.getByText("R 96 800")).toBeVisible();
     await shoot(page, `05-explore-${width}`);

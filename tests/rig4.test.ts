@@ -59,3 +59,46 @@ describe("RIG-4 live data and delivery", () => {
     expect(JSON.parse(String(calls[2]?.[1].body)).commit).toBe(true);
   });
 });
+
+it("uses themed delivery text, including escalation and portal labels", () => {
+  const state = view(false, "results");
+  state.theme = { ...customNation, copy: { ...customNation.copy,
+    quotePending: "Saved <pending>", quoteNeedsPerson: "Contact <shop>", openPortal: "Visit <portal>" } };
+  state.quote = { kind: "product", title: "", totalLabel: "", name: "", email: "", error: null,
+    requestId: "req_sample", ack: { request_id: "req_sample", delivery: "pending", portal_url: "https://portal.example" } };
+  expect(renderView(state)).toContain("Saved &lt;pending&gt;");
+  expect(renderView(state)).toContain("Visit &lt;portal&gt;");
+  state.quote.ack!.delivery = "needs_person";
+  expect(renderView(state)).toContain("Contact &lt;shop&gt;");
+});
+
+it("has one sample label, selected state, and singular setup wording", () => {
+  const state = view(true, "results");
+  expect(renderView(state).match(/SAMPLE DATA/g)).toHaveLength(1);
+  expect(renderView(state)).toContain("Selected ✓");
+  expect(renderView(state)).not.toContain('data-action="explore"');
+  state.screen = "setup";
+  state.setups = [setup];
+  expect(renderView(state)).toContain("1 option</h2>");
+  expect(renderView(state).match(/SAMPLE DATA/g)).toHaveLength(1);
+  expect(renderView(state)).toContain("✓ Approved parts only");
+});
+
+it("orders all missing-product fields before the request button", () => {
+  const state = view(false, "results");
+  state.screen = "missing";
+  const html = renderView(state);
+  const positions = ['id="link-url"', 'id="link-note"', 'id="link-name"', 'id="link-email"', '>Request a quote</button>']
+    .map((needle) => html.indexOf(needle));
+  expect(positions.every((position) => position >= 0)).toBe(true);
+  expect(positions).toEqual([...positions].sort((a, b) => a - b));
+});
+
+it("sends one-off search receipts without the query or a visitor identifier", async () => {
+  const fetchImpl = vi.fn(async () => new Response('{"counted":true}'));
+  const client = new RigClient({ apiBase: "https://rig.example", key: "rk_pub_sample", fetchImpl });
+  await client.settledSearch("event-id", true);
+  const calls = fetchImpl.mock.calls as unknown as [string, RequestInit][];
+  expect(calls[0]?.[0]).toBe("https://rig.example/v1/rig/search-events");
+  expect(JSON.parse(String(calls[0]?.[1].body))).toEqual({ event_id: "event-id", no_results: true });
+});

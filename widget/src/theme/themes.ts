@@ -45,6 +45,7 @@ export type Theme = {
     popular: string[];
     steps: ThemeStep[];
     setupKicker: string;
+    optionWord: string;
     optionsWord: string;
     youChose: string;
     finePrint: string;
@@ -146,6 +147,7 @@ export const customNation: Theme = {
       { title: "Request a quote", body: "One indicative price. We confirm and import it for you." },
     ],
     setupKicker: "Complete your setup",
+    optionWord: "option",
     optionsWord: "options",
     youChose: "You chose",
     finePrint:
@@ -248,6 +250,7 @@ export const neutral: Theme = {
       { title: "Request a quote", body: "One indicative price. The shop confirms it." },
     ],
     setupKicker: "Complete your setup",
+    optionWord: "option",
     optionsWord: "options",
     youChose: "You chose",
     finePrint: "One indicative total per setup. The shop confirms stock and the final quotation. Prices shown are sample data.",

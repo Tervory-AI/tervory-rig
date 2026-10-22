@@ -127,7 +127,7 @@ function resultCard(view: View, product: Product): string {
     : `<button type="button" class="btn btn-ghost" data-action="complete" data-id="${esc(product.id)}">${esc(copy.complete)}</button>`;
   return `<article class="card${selected ? " selected" : ""}">
     ${photo(product, view, "photo-lg")}
-    <div class="brand-row"><p class="brand">${esc(product.brand)}</p>${isSample(product) ? sampleBadge(copy.sampleLabel) : ""}</div>
+    <div class="brand-row"><p class="brand">${esc(product.brand)}</p></div>
     <h2 class="card-name">${esc(product.name)}</h2>
     <p class="summary">${esc(summaryOf(product))}</p>
     ${priceRow(copy.indicative, product.price, "")}
@@ -135,7 +135,6 @@ function resultCard(view: View, product: Product): string {
       ${primary}
       <button type="button" class="btn btn-ghost" data-action="quote-product" data-id="${esc(product.id)}">${esc(copy.quoteOnly)}</button>
     </div>
-    <button type="button" class="text-btn" data-action="explore" data-id="${esc(product.id)}">${esc(copy.explore)}</button>
   </article>`;
 }
 
@@ -149,11 +148,9 @@ function missing(view: View): string {
     <h2>${esc(copy.missingTitle)}</h2>
     <p class="missing-copy">${esc(copy.missingBody)}</p>
     <form class="link-form">
-      <div class="link-row">
-        <label class="sr" for="link-url">${esc(copy.linkLabel)}</label>
-        <input class="link-url" id="link-url" type="url" inputmode="url" placeholder="${esc(copy.linkPlaceholder)}" value="${esc(view.linkUrl)}">
-        <button class="btn btn-accent" type="submit" ${view.linkPending || view.linkRequestId ? "disabled" : ""}>${esc(copy.requestQuote)}</button>
-      </div>
+      <label class="note"><span>${esc(copy.linkLabel)}</span>
+        <input class="field" id="link-url" type="url" inputmode="url" required placeholder="${esc(copy.linkPlaceholder)}" value="${esc(view.linkUrl)}">
+      </label>
       <label class="note"><span>${esc(copy.noteLabel)}</span>
         <textarea class="field" id="link-note" rows="2" placeholder="${esc(copy.notePlaceholder)}">${esc(view.linkNote)}</textarea>
       </label>
@@ -163,6 +160,7 @@ function missing(view: View): string {
       <label class="note">${esc(copy.quoteEmail)}
         <input class="field" id="link-email" name="email" type="email" autocomplete="email" required value="${esc(view.linkContact?.email ?? "")}">
       </label>
+      <button class="btn btn-accent" type="submit" ${view.linkPending || view.linkRequestId ? "disabled" : ""}>${esc(copy.requestQuote)}</button>
     </form>
     ${error}${ack}
   </section>`;
@@ -183,14 +181,12 @@ function setupScreen(view: View): string {
         ${note ? `<p class="chosen-note">${esc(note)}</p>` : ""}
       </div>
       <div class="chosen-side">
-        <button type="button" class="btn btn-ghost" data-action="quote-product" data-id="${esc(product.id)}">${esc(copy.quoteOnly)}</button>
-        <button type="button" class="btn btn-ghost" data-action="explore" data-id="${esc(product.id)}">${esc(copy.explore)}</button>
         ${isSample(product) ? sampleBadge(copy.sampleLabel) : ""}
       </div>
     </section>
     ${
       view.setups.length
-        ? `<div class="kicker-row"><span class="kicker-bar" aria-hidden="true"></span><h2 class="kicker">${esc(copy.setupKicker)} — ${view.setups.length} ${esc(copy.optionsWord)}</h2></div>`
+        ? `<div class="kicker-row"><span class="kicker-bar" aria-hidden="true"></span><h2 class="kicker">${esc(copy.setupKicker)} — ${view.setups.length} ${esc(view.setups.length === 1 ? copy.optionWord : copy.optionsWord)}</h2><button type="button" class="text-btn" data-action="explore" data-id="${esc(product.id)}">${esc(copy.explore)}</button></div>`
         : ""
     }
     <div class="setups">${cards}</div>
@@ -212,11 +208,10 @@ function setupCard(view: View, setup: Setup, index: number): string {
       <span class="setup-no">${String(index + 1).padStart(2, "0")}</span>
       <h3 class="setup-name">${esc(setup.tier)}</h3>
       ${setup.badge ? `<span class="badge-hot">${esc(setup.badge)}</span>` : ""}
-      ${setup.parts.some((part) => isSample(part.product)) ? sampleBadge(copy.sampleLabel) : ""}
     </div>
     <p class="label">${esc(setup.label)}</p>
     ${parts}
-    ${fit ? `<p class="fit-line">${esc(fit)}</p>` : ""}
+    ${fit ? `<p class="fit-line">✓ ${esc(fit)}</p>` : ""}
     ${priceRow(copy.setupIndicative, setup.total, "price-lg")}
     <button type="button" class="btn btn-accent quote-wide" data-action="quote-setup" data-tier="${esc(setup.tier)}">${esc(copy.quoteSetup)} →</button>
   </article>`;
@@ -244,7 +239,6 @@ function partRow(view: View, setup: Setup, part: SetupPart): string {
       <div class="part-copy">
         <span class="role">${esc(part.role)}</span>
         <span class="part-name">${esc(part.product.name)}</span>
-        ${isSample(part.product) ? sampleBadge(copy.sampleLabel) : ""}
       </div>
       ${
         host
@@ -266,26 +260,35 @@ function explore(view: View): string {
     .map((branch) => {
       const on = branch.products.some((item) => setup?.parts.some((part) => part.product.id === item.id));
       const expanded = view.expanded.includes(branch.category);
+      const allVisible = view.expanded.includes(`more:${branch.category}`);
+      const visible = allVisible ? branch.products : branch.products.slice(0, 3);
       const chips = expanded
-        ? branch.products
+        ? visible
             .map((item) => {
               const selected = setup?.parts.some((part) => part.product.id === item.id) ?? false;
               return `<button type="button" class="g-chip${selected ? " on" : ""}" data-action="pick-graph" data-id="${esc(item.id)}">
                 <span class="swatch" aria-hidden="true"></span>
                 <span class="g-copy">
                   <span class="g-name">${esc(item.name)}</span>
-                  <span class="g-meta">${esc(formatPrice(item.price))} · ${esc(copy.fits)} ✓${isSample(item) ? ` · ${esc(copy.sampleLabel)}` : ""}</span>
+                  <span class="g-meta">${esc(formatPrice(item.price))} · ${esc(copy.fits)} ✓</span>
                 </span>
               </button>`;
             })
             .join("")
         : "";
-      const more = branch.count - branch.products.length;
-      const moreLine = expanded && more > 0 ? `<p class="more">+ ${more} ${esc(copy.moreWord)} ${esc(branch.category.toLowerCase())}</p>` : "";
+      const more = branch.count - visible.length;
+      const canExpand = visible.length < branch.products.length;
+      const moreLine = expanded && more > 0
+        ? canExpand
+          ? `<button type="button" class="more text-btn" data-action="branch" data-category="${esc(`more:${branch.category}`)}">+${more} ${esc(copy.moreWord)}</button>`
+          : `<p class="more">+${more} ${esc(copy.moreWord)}</p>`
+        : "";
+      const category = branch.category.toLowerCase() === "part"
+        ? (branch.count === 1 ? copy.partWord : copy.partsWord) : branch.category;
       return `<div class="branch-row">
         <button type="button" class="branch${on ? " on" : ""}" data-action="branch" data-category="${esc(branch.category)}" aria-expanded="${expanded ? "true" : "false"}">
           <span class="count">${branch.count}</span>
-          <span class="cat">${esc(branch.category)}</span>
+          <span class="cat">${esc(category)}</span>
         </button>
         <div class="products">${chips}${moreLine}</div>
       </div>`;
@@ -315,8 +318,8 @@ function explore(view: View): string {
     </header>
     ${message(view)}
     <div class="explore-grid">
-      ${centre}
-      <div class="graph">${branchRows}</div>
+      <div class="graph-canvas"><svg class="connectors" aria-hidden="true"></svg>${centre}
+      <div class="graph">${branchRows}</div></div>
       <div class="side">${panel(view, setup)}${askBox(view)}</div>
     </div>
     ${[...(product ? [product] : []), ...branches.flatMap((branch) => branch.products)].some(isSample)
@@ -412,7 +415,7 @@ function priceRow(caption: string, price: Price, priceClass: string): string {
 function photo(product: Product, view: View, size: string): string {
   const src = safeImage(product.image);
   const label = view.theme.copy.photoLabel;
-  const inner = src ? `<img src="${esc(src)}" alt="">` : size === "photo-lg" ? `<span>${esc(label)}</span>` : "";
+  const inner = src ? `<img src="${esc(src)}" alt="">` : size !== "photo-xs" ? `<span>${esc(label)}</span>` : "";
   return `<div class="photo ${size}" aria-hidden="true">${inner}</div>`;
 }
 

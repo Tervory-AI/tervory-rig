@@ -4,7 +4,10 @@ The embeddable "find it and complete the setup" widget. Rig's brain lives in `Te
 
 This repo is the shopper UI only. It holds no secrets. With no `api-base`, the widget calls the live API on the page origin. Set `api-base="mock"` to use the sample catalogue in `widget/src/mock/catalogue.json` — only in the ES module build (the demo), where it is a separate chunk loaded only in that case. The script-tag bundle (`tervory-rig.umd.js`) never contains sample data and refuses `api-base="mock"`. A failed live call does not fall back to the mock.
 
-The default theme is neutral. Set `theme="custom-nation"` for the Custom Nation skin. `fonts="off"` skips loading the theme's font stylesheet.
+The default theme is neutral. Set `theme="custom-nation"` for the Custom Nation skin. `fonts="off"` skips loading the theme's font stylesheet. A stylesheet URL in
+`fonts` overrides the theme URL; Rig’s `/widget/test` uses locally served licensed
+Barlow Condensed and Inter fonts. The `optionWord`/`optionsWord`, delivery status
+and portal labels are retailer theme copy.
 
 ```html
 <script src="https://example.com/tervory-rig.umd.js"></script>

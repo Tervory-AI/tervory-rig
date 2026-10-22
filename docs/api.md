@@ -5,6 +5,7 @@ Base URL from the embed (`api-base` attribute). Every request carries the retail
 | Call | Returns |
 | --- | --- |
 | `GET /v1/rig/search?q=&limit=` | `{ results: [{ id, name, brand, category, image, price, attributes }] }` |
+| `POST /v1/rig/search-events { event_id, no_results }` | `{ counted }` — one-off UUID for a settled search, deduplicated for 24h per tenant. No query or visitor identity. |
 | `GET /v1/rig/products/{id}` | one product with `attributes` and `categories_that_fit: [{ category, count }]` |
 | `POST /v1/rig/setups { product_id }` | `{ setups: [{ tier, label, parts: [{ role, product }], total, why, badge? }] }` — tiers and labels come from the engine. `why` is an array of lines. `badge` is optional display text. |
 | `POST /v1/rig/swap { setup, role, commit? }` | `{ options: [product], setup }` — alternatives for one part that still fit, plus the setup that was sent with `total` priced by the server. `commit: true` counts a chosen swap; opening the picker does not. |
@@ -31,12 +32,28 @@ A setup may include `badge` (string), for example "Most chosen". `why` is an arr
 ## Quote acknowledgement
 
 `request_id` means Rig stored the request. Optional `delivery` is `pending`,
-`sending` or `sent`. Pending delivery is shown explicitly; it never appears as a
+`sending`, `sent` or `needs_person`. Pending delivery is shown explicitly; it never appears as a
 successful retailer handoff. An optional HTTPS `portal_url` opens the retailer's
 configured client portal without putting contact details in the URL. No Odoo
 URL, user, credentials or internal delivery error reaches the browser.
 
-The server counts successful searches, setup requests, committed swaps, stored
-quotes and empty search results per tenant/day. It stores no visitor identifier,
-IP, cookie or contact in these counters. Existing server search recall is a
-separate system. No analytics SDK or tracking request is added to the widget.
+The widget reports a search once it settles: 750ms after a successful response
+with no further edit, or immediately on explicit submission/product selection.
+The 250ms typeahead GET requests themselves do not count. Repeated submission
+of the same settled result does not count again. A fresh query gets a fresh
+one-off UUID; it is neither a visitor ID nor persisted in browser storage.
+
+The server counts settled searches, setup requests, committed swaps, stored
+quotes and empty settled results per tenant/day. It stores no visitor identifier,
+IP, cookie or contact in analytics. Search receipts expire after 24 hours;
+aggregates remain. Existing server search recall is a separate system. There is
+no analytics SDK. Delivery and portal copy comes from the retailer theme's
+`quotePending`, `quoteNeedsPerson` and `openPortal` fields.
+
+Public rate limits are separate from analytics: 60 requests/minute per
+client/route (10 for Ask), a combined 5/minute quote/link-quote budget, and tenant
+ceilings of 6000 browsing and 600 quote requests/minute. Counters survive
+restarts/replicas in Postgres. HTTP 429 carries a CORS-exposed `Retry-After`.
+Clients sharing an address share that allowance; browse throttling does not use
+the quote budget. The server trusts forwarded addresses only from configured
+proxy peers and retains only short-lived, tenant/minute-salted HMAC counters.

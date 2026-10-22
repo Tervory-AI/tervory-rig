@@ -457,20 +457,24 @@ h1.title {
 }
 .explore-grid {
   display: grid;
-  grid-template-columns: minmax(180px, 240px) minmax(0, 1fr) minmax(260px, 400px);
+  grid-template-columns: minmax(0, 1fr) minmax(260px, 360px);
   gap: 16px 20px;
   padding: 28px 32px 24px;
   align-items: start;
   min-height: 720px;
 }
+.graph-canvas { position: relative; display: grid; grid-template-columns: minmax(150px, 220px) minmax(0, 1fr); gap: 36px; min-width: 0; align-items: center; }
+.connectors { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; overflow: visible; }
+.connectors path { fill: none; stroke: var(--rig-graph-line); stroke-width: 1.5; }
+.graph-canvas .centre, .graph-canvas .graph { position: relative; }
 .graph { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
 .branch-row {
   display: grid;
-  grid-template-columns: 160px minmax(0, 280px);
-  gap: 16px;
-  align-items: start;
+  grid-template-columns: 115px minmax(0, 280px);
+  gap: 28px;
+  align-items: center;
 }
-.centre { display: flex; flex-direction: column; align-items: center; text-align: center; padding-top: 36px; }
+.centre { display: flex; flex-direction: column; align-items: center; text-align: center; }
 .orb-wrap { position: relative; width: 220px; height: 220px; display: grid; place-items: center; }
 .orb {
   width: 84px;
@@ -635,7 +639,9 @@ h1.title {
 .sample-float { position: absolute; left: 32px; bottom: 20px; background: rgba(255, 255, 255, 0.08); color: var(--rig-graph-muted); }
 @media (max-width: 1100px) {
   .explore-grid { grid-template-columns: 1fr; min-height: 0; padding: 16px; }
-  .branch-row { grid-template-columns: 1fr; }
+  .graph-canvas { grid-template-columns: 1fr; gap: 40px; }
+  .graph { gap: 24px; }
+  .branch-row { grid-template-columns: 105px minmax(0, 1fr); gap: 28px; }
   .explore-header { flex-wrap: wrap; padding: 12px 16px; }
   .explore-header h1 { font-size: 18px; white-space: normal; }
   .explore > .status { padding: 0 16px; }

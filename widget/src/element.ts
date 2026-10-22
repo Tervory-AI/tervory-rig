@@ -22,12 +22,18 @@ export class TervoryRig extends HTMLElement {
   private themeOverride: Theme | null = null;
   private root: HTMLElement | null = null;
   private searchTimer = 0;
+  private settleTimer = 0;
+  private searchEventQuery = "";
+  private searchEventId = "";
+  private countedSearchId = "";
+  private pendingSearch: { eventId: string; noResults: boolean } | null = null;
   private loadGen = 0;
   private pendingFocus: FocusKey | null = null;
   private quoteOpener: FocusKey | null = null;
   // True when focus was inside the widget but its element is gone and no
   // fallback could take it yet (e.g. a loading view). The next render settles it.
   private focusOwed = false;
+  private graphObserver = new ResizeObserver(() => this.drawConnectors());
 
   private query = "";
   private screen: Screen = "home";
@@ -81,6 +87,8 @@ export class TervoryRig extends HTMLElement {
 
   disconnectedCallback(): void {
     window.clearTimeout(this.searchTimer);
+    window.clearTimeout(this.settleTimer);
+    this.graphObserver.disconnect();
   }
 
   attributeChangedCallback(name: string): void {
@@ -133,7 +141,9 @@ export class TervoryRig extends HTMLElement {
       "--rig-graph-glow": theme.graph.glow,
     };
     for (const [key, value] of Object.entries(vars)) this.style.setProperty(key, value);
-    if (this.getAttribute("fonts") !== "off" && theme.fonts.href) ensureThemeFonts(theme.fonts.href);
+    const fonts = this.getAttribute("fonts");
+    const fontHref = fonts && fonts !== "on" && fonts !== "off" ? fonts : theme.fonts.href;
+    if (fonts !== "off" && fontHref) ensureThemeFonts(fontHref);
   }
 
   private view(): View {
@@ -173,10 +183,45 @@ export class TervoryRig extends HTMLElement {
     const hadFocus = previous !== null || prefer !== null || this.focusOwed;
     this.classList.toggle("is-explore", this.screen === "explore");
     this.root.innerHTML = renderView(this.view());
+    this.graphObserver.disconnect();
+    const canvas = this.root.querySelector(".graph-canvas");
+    if (canvas) {
+      this.graphObserver.observe(canvas);
+      this.drawConnectors();
+    }
     let landed = this.restoreFocus(prefer ?? previous);
     if (!landed && prefer && previous) landed = this.restoreFocus(previous);
     if (!landed && hadFocus) landed = this.focusFallback();
     this.focusOwed = hadFocus && !landed;
+  }
+
+  private drawConnectors(): void {
+    const canvas = this.root?.querySelector<HTMLElement>(".graph-canvas");
+    const svg = canvas?.querySelector("svg");
+    const centre = canvas?.querySelector(".orb");
+    if (!canvas || !svg || !centre) return;
+    const bounds = canvas.getBoundingClientRect();
+    const paths: string[] = [];
+    const connect = (from: Element, to: Element, vertical = false): void => {
+      const a = from.getBoundingClientRect();
+      const b = to.getBoundingClientRect();
+      const x1 = (vertical ? a.left + a.width / 2 : a.right) - bounds.left;
+      const y1 = (vertical ? a.bottom : a.top + a.height / 2) - bounds.top;
+      const x2 = (vertical ? b.left + b.width / 2 : b.left) - bounds.left;
+      const y2 = (vertical ? b.top : b.top + b.height / 2) - bounds.top;
+      const bend = vertical ? (y1 + y2) / 2 : (x1 + x2) / 2;
+      const d = vertical ? `M${x1},${y1} C${x1},${bend} ${x2},${bend} ${x2},${y2}`
+        : `M${x1},${y1} C${bend},${y1} ${bend},${y2} ${x2},${y2}`;
+      paths.push(`<path d="${d}"/>`);
+    };
+    for (const row of canvas.querySelectorAll(".branch-row")) {
+      const category = row.querySelector(".branch");
+      if (!category) continue;
+      connect(centre, category, getComputedStyle(canvas).gridTemplateColumns.split(" ").length === 1);
+      for (const part of row.querySelectorAll(".g-chip")) connect(category, part);
+    }
+    svg.setAttribute("viewBox", `0 0 ${bounds.width} ${bounds.height}`);
+    svg.innerHTML = paths.join("");
   }
 
   // The pressed button can vanish when the screen changes. Focus then moves to
@@ -263,12 +308,14 @@ export class TervoryRig extends HTMLElement {
         void this.searchNow();
         break;
       case "complete":
+        this.settleSearch();
         void this.openSetup(id);
         break;
       case "explore":
         void this.openExplore(id);
         break;
       case "quote-product":
+        this.settleSearch();
         this.openQuoteProduct(id);
         break;
       case "quote-setup":
@@ -387,6 +434,11 @@ export class TervoryRig extends HTMLElement {
 
   private scheduleSearch(): void {
     window.clearTimeout(this.searchTimer);
+    window.clearTimeout(this.settleTimer);
+    this.pendingSearch = null;
+    this.searchEventId = crypto.randomUUID();
+    this.searchEventQuery = this.query.trim();
+    this.loadGen += 1; // Invalidate in-flight type-ahead as soon as the text changes.
     if (!this.query.trim()) {
       this.loadGen += 1;
       this.screen = "home";
@@ -396,12 +448,29 @@ export class TervoryRig extends HTMLElement {
       this.render();
       return;
     }
-    this.searchTimer = window.setTimeout(() => void this.searchNow(), 250);
+    this.searchTimer = window.setTimeout(() => void this.searchNow(false), 250);
   }
 
-  private async searchNow(): Promise<void> {
+  private settleSearch(): void {
+    window.clearTimeout(this.settleTimer);
+    const event = this.pendingSearch;
+    if (!event || event.eventId === this.countedSearchId) return;
+    this.countedSearchId = event.eventId;
+    void this.client.settledSearch(event.eventId, event.noResults).catch(() => {
+      this.dispatchEvent(new CustomEvent("rig-analytics-error", { detail: { code: "unavailable" } }));
+    });
+  }
+
+  private async searchNow(submitted = true): Promise<void> {
     window.clearTimeout(this.searchTimer);
+    window.clearTimeout(this.settleTimer);
     const query = this.query.trim();
+    this.pendingSearch = null;
+    if (query !== this.searchEventQuery || !this.searchEventId) {
+      this.searchEventQuery = query;
+      this.searchEventId = crypto.randomUUID();
+    }
+    const eventId = this.searchEventId;
     if (!query) {
       this.screen = "home";
       this.results = [];
@@ -416,6 +485,9 @@ export class TervoryRig extends HTMLElement {
       const response = await this.client.search(query, 12);
       if (gen !== this.loadGen) return;
       this.results = response.results;
+      this.pendingSearch = { eventId, noResults: response.results.length === 0 };
+      if (submitted) this.settleSearch();
+      else this.settleTimer = window.setTimeout(() => this.settleSearch(), 750);
       this.screen = response.results.length ? "results" : "missing";
       this.swap = null;
       this.quote = null;
