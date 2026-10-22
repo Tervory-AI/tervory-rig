@@ -7,7 +7,7 @@ import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
 export async function createStage(canvas, models, payloads, reducedMotion) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: false });
   renderer.setPixelRatio(Math.min(globalThis.devicePixelRatio || 1, 2));
-  renderer.setClearColor(globalThis.getComputedStyle(canvas).getPropertyValue("--rig-canvas").trim() || "#f4f6fb");
+  renderer.setClearColor(globalThis.getComputedStyle(canvas).getPropertyValue("--rig-card").trim() || "#f4f6fb");
   const scene = new THREE.Scene();
   scene.add(new THREE.HemisphereLight(0xffffff, 0x536177, 3));
   const light = new THREE.DirectionalLight(0xffffff, 4); light.position.set(1, 2, 3); scene.add(light);

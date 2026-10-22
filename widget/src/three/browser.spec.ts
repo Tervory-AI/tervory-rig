@@ -171,11 +171,21 @@ test("viewer inherits the embedding shop's theme tokens", async ({ page }) => {
     element.style.setProperty("--rig-ink", "rgb(40, 50, 60)");
     element.style.setProperty("--rig-accent", "rgb(80, 90, 100)");
     element.style.setProperty("--rig-card", "rgb(240, 241, 242)");
-    element.style.setProperty("--rig-canvas", "rgb(210, 220, 230)");
   });
   await page.getByRole("button", { name: "Open 3D", exact: true }).click();
   await expect(page.locator(".rig-3d")).toHaveAttribute("data-models", "3");
   await expect(page.locator(".rig-3d")).toHaveCSS("color", "rgb(40, 50, 60)");
   await expect(page.locator(".quote-button")).toHaveCSS("background-color", "rgb(80, 90, 100)");
   await expect(page.getByLabel("Your phone")).toHaveCSS("background-color", "rgb(240, 241, 242)");
+  const background = await page.locator("canvas").evaluate(canvas => {
+    if (!(canvas instanceof HTMLCanvasElement)) throw new Error("No canvas");
+    // Render and read in the same task: the WebGL buffer is not preserved.
+    canvas.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight" }));
+    const gl = canvas.getContext("webgl2") ?? canvas.getContext("webgl");
+    if (!gl) throw new Error("No WebGL context");
+    const pixel = new Uint8Array(4);
+    gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel);
+    return Array.from(pixel);
+  });
+  expect(background).toEqual([240, 241, 242, 255]);
 });

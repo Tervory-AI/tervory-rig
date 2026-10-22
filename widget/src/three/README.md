@@ -39,7 +39,8 @@ reduced motion, offline failure and no contact caching. Screenshots are in
 The plain page displays the add-on billing summary. The companion Tank PR
 supplies the approved standalone billing/admin additions.
 Widget frame integration still awaits approved frames. The viewer already uses
-the widget's `--rig-*` theme tokens, including the renderer canvas background.
+the widget's `--rig-*` theme tokens; the renderer uses the `--rig-card` surface
+background token, verified by reading a rendered background pixel.
 Quotes accept phone or email and clear both fields on completion/reset.
 RIG-5F remains unmerged. The companion engine matches its inspected `ab2400e`
 photo-only job contract and uses an explicit stand-in in tests.
