@@ -19,7 +19,7 @@ function view(sample: boolean, screen: "results" | "explore"): View {
     theme: customNation, screen, query: "Core", results: [item], selectedId: item.id,
     product: item, setups: [], activeTier: null, graph: { centre: item, branches: [] },
     expanded: [], swap: null, askQuestion: "", askAnswer: null, askCites: "",
-    linkUrl: "", linkNote: "", linkRequestId: null, linkError: null,
+    linkUrl: "", linkRequestId: null, linkError: null,
     quote: null, message: null, customizedTiers: [],
   };
 }
@@ -49,7 +49,7 @@ describe("RIG-4 live data and delivery", () => {
   it("sends a missing-product contact and counts only committed swaps", async () => {
     const fetchImpl = vi.fn(async () => new Response(JSON.stringify({ request_id: "req_sample" })));
     const client = new RigClient({ apiBase: "https://rig.example", key: "rk_pub_sample", fetchImpl });
-    const contact = { name: "Sample Shopper", email: "sample@example.com" };
+    const contact = { name: "Sample Shopper", email: "sample@example.com", phone: "+1 202-555-0123" };
     await client.linkQuote({ url: "https://example.com/item", note: "Please source it", contact });
     await client.swap(setup, "Part");
     await client.swap(setup, "Part", true);
@@ -91,7 +91,7 @@ it("orders all missing-product fields before the request button", () => {
   const state = view(false, "results");
   state.screen = "missing";
   const html = renderView(state);
-  const positions = ['id="link-url"', 'id="link-note"', 'id="link-name"', 'id="link-email"', '>Request a quote</button>']
+  const positions = ['id="link-url"', 'id="link-name"', 'id="link-email"', 'id="link-phone"', '>Request a quote</button>']
     .map((needle) => html.indexOf(needle));
   expect(positions.every((position) => position >= 0)).toBe(true);
   expect(positions).toEqual([...positions].sort((a, b) => a - b));

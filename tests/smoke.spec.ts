@@ -81,9 +81,9 @@ test("main path at 1440 and 390", async ({ page }) => {
 
     if (width === 1440) {
       await page.locator("#link-url").fill("https://example.com/wilson");
-      await page.locator("#link-note").fill("Please quote this pistol");
       await page.locator("#link-name").fill("Sample Shopper");
       await page.locator("#link-email").fill("sample@example.com");
+      await page.locator("#link-phone").fill("+1 202-555-0123");
       await page.getByRole("button", { name: "Request a quote", exact: true }).click();
       await expect(page.getByText(/Request received/)).toBeVisible();
     }

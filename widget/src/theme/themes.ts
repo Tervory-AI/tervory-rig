@@ -53,8 +53,6 @@ export type Theme = {
     missingBody: string;
     linkPlaceholder: string;
     linkLabel: string;
-    notePlaceholder: string;
-    noteLabel: string;
     requestQuote: string;
     quoteSetup: string;
     search: string;
@@ -82,6 +80,15 @@ export type Theme = {
     quoteTitle: string;
     quoteName: string;
     quoteEmail: string;
+    quotePhone: string;
+    linkRequired: string;
+    linkInvalid: string;
+    nameRequired: string;
+    nameInvalid: string;
+    emailRequired: string;
+    emailInvalid: string;
+    phoneRequired: string;
+    phoneInvalid: string;
     quoteSend: string;
     quoteSent: string;
     quotePending: string;
@@ -159,8 +166,6 @@ export const customNation: Theme = {
     missingBody: "Paste the link to the product on any US store and we will quote it for you.",
     linkPlaceholder: "https://…",
     linkLabel: "Link",
-    notePlaceholder: "Anything we should know",
-    noteLabel: "Note",
     requestQuote: "Request a quote",
     quoteSetup: "Request a quote for this setup",
     search: "Search",
@@ -188,6 +193,15 @@ export const customNation: Theme = {
     quoteTitle: "Request a quote",
     quoteName: "Name",
     quoteEmail: "Email",
+    quotePhone: "Phone",
+    linkRequired: "Enter the product link.",
+    linkInvalid: "Enter a valid web link, starting with http:// or https://.",
+    nameRequired: "Enter your name.",
+    nameInvalid: "Use 120 characters or fewer for your name.",
+    emailRequired: "Enter your email address.",
+    emailInvalid: "Enter a valid email address, such as name@example.com.",
+    phoneRequired: "Enter your phone number.",
+    phoneInvalid: "Enter a valid phone number with 7 to 15 digits.",
     quoteSend: "Send request",
     quoteSent: "Request received. Reference",
     quotePending: "We've got your request. The store will be in touch. Reference",
@@ -261,11 +275,9 @@ export const neutral: Theme = {
     youChose: "You chose",
     finePrint: "One indicative total per setup. The shop confirms stock and the final quotation. Prices shown are sample data.",
     missingTitle: "Not in the catalogue yet? We can still quote it.",
-    missingBody: "Paste a link to the product and a short note, and the shop will quote it.",
+    missingBody: "Paste a link to the product and your contact details, and the shop will quote it.",
     linkPlaceholder: "https://…",
     linkLabel: "Link",
-    notePlaceholder: "A short note",
-    noteLabel: "Note",
     requestQuote: "Request a quote",
     quoteSetup: "Request a quote for this setup",
     search: "Search",
@@ -293,6 +305,15 @@ export const neutral: Theme = {
     quoteTitle: "Request a quote",
     quoteName: "Name",
     quoteEmail: "Email",
+    quotePhone: "Phone",
+    linkRequired: "Enter the product link.",
+    linkInvalid: "Enter a valid web link, starting with http:// or https://.",
+    nameRequired: "Enter your name.",
+    nameInvalid: "Use 120 characters or fewer for your name.",
+    emailRequired: "Enter your email address.",
+    emailInvalid: "Enter a valid email address, such as name@example.com.",
+    phoneRequired: "Enter your phone number.",
+    phoneInvalid: "Enter a valid phone number with 7 to 15 digits.",
     quoteSend: "Send request",
     quoteSent: "Request received. Reference",
     quotePending: "We've got your request. The store will be in touch. Reference",

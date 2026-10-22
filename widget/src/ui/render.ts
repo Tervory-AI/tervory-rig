@@ -16,6 +16,8 @@ export type QuoteView = {
   pending?: boolean;
 };
 
+export type LinkField = "url" | "name" | "email" | "phone";
+
 export type View = {
   theme: Theme;
   query: string;
@@ -32,9 +34,9 @@ export type View = {
   askAnswer: string | null;
   askCites: string;
   linkUrl: string;
-  linkNote: string;
   linkRequestId: string | null;
   linkError: string | null;
+  linkErrors?: Partial<Record<LinkField, string>>;
   linkContact?: Contact;
   linkAck?: RequestAck;
   linkPending?: boolean;
@@ -147,23 +149,27 @@ function missing(view: View): string {
   return `<section class="missing">
     <h2>${esc(copy.missingTitle)}</h2>
     <p class="missing-copy">${esc(copy.missingBody)}</p>
-    <form class="link-form">
-      <label class="note"><span>${esc(copy.linkLabel)}</span>
-        <input class="field" id="link-url" type="url" inputmode="url" required placeholder="${esc(copy.linkPlaceholder)}" value="${esc(view.linkUrl)}">
-      </label>
-      <label class="note"><span>${esc(copy.noteLabel)}</span>
-        <textarea class="field" id="link-note" rows="2" placeholder="${esc(copy.notePlaceholder)}">${esc(view.linkNote)}</textarea>
-      </label>
-      <label class="note"><span>${esc(copy.quoteName)}</span>
-        <input class="field" id="link-name" name="name" autocomplete="name" required value="${esc(view.linkContact?.name ?? "")}">
-      </label>
-      <label class="note"><span>${esc(copy.quoteEmail)}</span>
-        <input class="field" id="link-email" name="email" type="email" autocomplete="email" required value="${esc(view.linkContact?.email ?? "")}">
-      </label>
+    <form class="link-form" novalidate>
+      ${linkField(view, "url", copy.linkLabel, "url", view.linkUrl, `inputmode="url" maxlength="2048" placeholder="${esc(copy.linkPlaceholder)}"`)}
+      ${linkField(view, "name", copy.quoteName, "text", view.linkContact?.name ?? "", 'autocomplete="name" maxlength="120"')}
+      ${linkField(view, "email", copy.quoteEmail, "email", view.linkContact?.email ?? "", 'autocomplete="email" maxlength="254"')}
+      ${linkField(view, "phone", copy.quotePhone, "tel", view.linkContact?.phone ?? "", 'autocomplete="tel" inputmode="tel" maxlength="40"')}
       <button class="btn btn-accent" type="submit" ${view.linkPending || view.linkRequestId ? "disabled" : ""}>${esc(copy.requestQuote)}</button>
     </form>
     ${error}${ack}
   </section>`;
+}
+
+function linkField(view: View, field: LinkField, label: string, type: string, value: string, attributes: string): string {
+  const error = view.linkErrors?.[field];
+  const id = `link-${field}`;
+  return `<div class="note">
+    <label for="${id}">${esc(label)}</label>
+    <input class="field" id="${id}" name="${field}" type="${type}" required ${attributes}
+      ${view.linkPending || view.linkRequestId ? "disabled" : ""}
+      ${error ? `aria-invalid="true" aria-describedby="${id}-error"` : ""} value="${esc(value)}">
+    ${error ? `<p class="field-error" id="${id}-error">${esc(error)}</p>` : ""}
+  </div>`;
 }
 
 function setupScreen(view: View): string {

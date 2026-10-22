@@ -62,3 +62,17 @@ restarts/replicas in Postgres. HTTP 429 carries a CORS-exposed `Retry-After`.
 Clients sharing an address share that allowance; browse throttling does not use
 the quote budget. The server trusts forwarded addresses only from configured
 proxy peers and retains only short-lived, tenant/minute-salted HMAC counters.
+
+## Missing-product form
+
+The approved shopper form has Link, Name, Email and Phone. All four are required
+in this form. Missing or malformed email/phone shows a themed inline error,
+`aria-invalid` and `aria-describedby`; submitting focuses the first invalid
+field and sends no request. Correcting the field clears its error.
+
+Email uses the browser email syntax check plus a dotted domain. Phone permits
+7–15 digits, an optional leading +, spaces, dots, hyphens and balanced area-code
+parentheses; it does not assume a country or verify that a number is assigned.
+The widget sends the trimmed number as `contact.phone` and an empty `note`.
+This changes the missing-product UI only; the existing API contact contract and
+product/setup quote dialogs remain compatible.

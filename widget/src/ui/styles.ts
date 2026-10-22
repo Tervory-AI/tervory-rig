@@ -382,7 +382,9 @@ h1.title {
 .link-row { gap: 10px; align-items: center; }
 .link-url { flex: 1; min-width: 0; }
 .note { display: flex; flex-direction: column; gap: 6px; }
-.note span { font-size: 12px; font-weight: 600; color: var(--rig-muted); }
+.note > label { font-size: 12px; font-weight: 600; color: var(--rig-muted); }
+.field-error { color: var(--rig-accent); font-size: 12px; }
+.field[aria-invalid="true"] { border-color: var(--rig-accent); }
 .link-form { display: flex; flex-direction: column; gap: 14px; }
 .link-form > .btn { align-self: flex-start; }
 .status { color: var(--rig-accent); font-size: 14px; }

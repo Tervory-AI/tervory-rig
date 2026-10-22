@@ -32,7 +32,7 @@ keyboard focus after expansion, approved swaps, quotes,
 settled typeahead counting and no horizontal overflow at either width. Keyboard
 and mock-catalogue regression tests run in the widget repository.
 
-## Review follow-up (items 1–7)
+## Review follow-up (items 1–8)
 
 The captures above were refreshed from the packaged UMD after the review fixes.
 Graph branches initially show up to four API-returned parts, with themed fitted
@@ -48,6 +48,19 @@ expansion/collapse, category bounds and full Ask placeholder visibility at both
 widths. These simulate older browser crypto capabilities in Chromium; they are
 not a claim of testing historical Safari itself.
 
-Item 8 remains on hold under the latest task instruction: the existing missing
-product fields and validation are unchanged. No source-frame export was supplied,
-so this evidence still does not claim an independent pixel-perfect Figma match.
+The founder approved item 8: the missing-product screen has exactly Link, Name,
+Email and Phone, using Frame 04's existing field and primary-button tokens.
+Missing or malformed email/phone errors appear immediately below their fields,
+with accessible descriptions and focus on the first invalid field. Correction
+clears the error; no quote request is sent until all four fields pass validation.
+The phone travels in `contact.phone`, while the API's existing `note` is empty.
+
+| Frame 04 validation | 390px | 1440px |
+| --- | --- | --- |
+| Missing email/phone | ![Missing contact fields at 390](screenshots/rig4b-04-missing-errors-390.png) | ![Missing contact fields at 1440](screenshots/rig4b-04-missing-errors-1440.png) |
+| Invalid email/phone | ![Invalid contact fields at 390](screenshots/rig4b-04-missing-invalid-390.png) | ![Invalid contact fields at 1440](screenshots/rig4b-04-missing-invalid-1440.png) |
+
+The browser checks run both themes at both widths and prove invalid forms make
+no submission, corrected forms preserve all contact fields, and error text stays
+next to its field without overflow. No source-frame export was supplied, so this
+evidence still does not claim an independent pixel-perfect Figma match.

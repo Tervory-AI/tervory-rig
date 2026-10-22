@@ -4,7 +4,7 @@ import { formatPrice } from "./api/format";
 import { RigError } from "./api/types";
 import type { Contact, GraphResponse, Product, RequestAck, Setup } from "./api/types";
 import { resolveTheme, type Theme } from "./theme/themes";
-import { renderView, type QuoteView, type Screen, type View } from "./ui/render";
+import { renderView, type LinkField, type QuoteView, type Screen, type View } from "./ui/render";
 import { styles } from "./ui/styles";
 
 type QuoteTarget = { kind: "product"; productId: string } | { kind: "setup"; tier: string };
@@ -48,9 +48,9 @@ export class TervoryRig extends HTMLElement {
   private askAnswer: string | null = null;
   private askCites = "";
   private linkUrl = "";
-  private linkNote = "";
   private linkRequestId: string | null = null;
   private linkError: string | null = null;
+  private linkErrors: Partial<Record<LinkField, string>> = {};
   private linkContact: Contact = { name: "", email: "" };
   private linkAck: RequestAck | undefined;
   private linkPending = false;
@@ -162,9 +162,9 @@ export class TervoryRig extends HTMLElement {
       askAnswer: this.askAnswer,
       askCites: this.askCites,
       linkUrl: this.linkUrl,
-      linkNote: this.linkNote,
       linkRequestId: this.linkRequestId,
       linkError: this.linkError,
+      linkErrors: this.linkErrors,
       linkContact: this.linkContact,
       linkAck: this.linkAck,
       linkPending: this.linkPending,
@@ -354,7 +354,7 @@ export class TervoryRig extends HTMLElement {
     const form = event.target;
     if (!(form instanceof HTMLFormElement)) return;
     if (form.classList.contains("link-form")) {
-      void this.submitLink();
+      void this.submitLink(form);
       return;
     }
     if (form.classList.contains("ask")) {
@@ -376,18 +376,25 @@ export class TervoryRig extends HTMLElement {
       this.scheduleSearch();
     } else if (target.id === "link-url") {
       this.linkUrl = target.value;
-    } else if (target.id === "link-note") {
-      this.linkNote = target.value;
     } else if (target.id === "link-name") {
       this.linkContact.name = target.value;
     } else if (target.id === "link-email") {
       this.linkContact.email = target.value;
+    } else if (target.id === "link-phone") {
+      this.linkContact.phone = target.value;
     } else if (target.id === "ask-q") {
       this.askQuestion = target.value;
     } else if (target.id === "quote-name" && this.quote) {
       this.quote = { ...this.quote, name: target.value };
     } else if (target.id === "quote-email" && this.quote) {
       this.quote = { ...this.quote, email: target.value };
+    }
+    const field = target.id.replace(/^link-/, "") as LinkField;
+    if (target instanceof HTMLInputElement && this.linkErrors[field]) {
+      const error = this.linkFieldError(field, target);
+      if (error) this.linkErrors[field] = error;
+      else delete this.linkErrors[field];
+      this.render();
     }
   }
 
@@ -501,9 +508,9 @@ export class TervoryRig extends HTMLElement {
       this.message = null;
       if (this.screen === "missing") {
         this.linkUrl = "";
-        this.linkNote = "";
         this.linkRequestId = null;
         this.linkError = null;
+        this.linkErrors = {};
         this.linkAck = undefined;
         this.linkContact = { name: "", email: "" };
       }
@@ -739,13 +746,47 @@ export class TervoryRig extends HTMLElement {
     this.render();
   }
 
-  private async submitLink(): Promise<void> {
+  private linkFieldError(field: LinkField, input: HTMLInputElement): string | undefined {
+    const value = input.value.trim();
+    const copy = this.currentTheme().copy;
+    const required = { url: copy.linkRequired, name: copy.nameRequired, email: copy.emailRequired, phone: copy.phoneRequired };
+    const invalid = { url: copy.linkInvalid, name: copy.nameInvalid, email: copy.emailInvalid, phone: copy.phoneInvalid };
+    if (!value) return required[field];
+    if (field === "url") {
+      try {
+        const url = new URL(value);
+        if (!["http:", "https:"].includes(url.protocol) || !url.hostname || url.username || url.password || value.length > 2048) return invalid.url;
+      } catch { return invalid.url; }
+    } else if (field === "email") {
+      if (input.validity.typeMismatch || value.length > 254 || !/^[^\s@]+@[^\s@.]+(?:\.[^\s@.]+)+$/.test(value)) return invalid.email;
+    } else if (field === "phone") {
+      const digits = value.replace(/\D/g, "");
+      if (!/^\+?(?:\d|\(\d{1,5}\)|[ .-])+$/.test(value) || digits.length < 7 || digits.length > 15 || value.length > 40) return invalid.phone;
+    } else if (value.length > 120) return invalid.name;
+    return undefined;
+  }
+
+  private async submitLink(form: HTMLFormElement): Promise<void> {
     if (this.linkPending || this.linkRequestId) return;
     this.linkError = null;
+    this.linkErrors = {};
+    for (const field of ["url", "name", "email", "phone"] as const) {
+      const input = form.querySelector<HTMLInputElement>(`#link-${field}`);
+      if (!input) return;
+      const error = this.linkFieldError(field, input);
+      if (error) this.linkErrors[field] = error;
+    }
+    const firstInvalid = Object.keys(this.linkErrors)[0];
+    if (firstInvalid) {
+      this.pendingFocus = { kind: "id", id: `link-${firstInvalid}`, start: null, end: null };
+      this.render();
+      return;
+    }
+    this.linkContact = { name: this.linkContact.name.trim(), email: this.linkContact.email.trim(), phone: this.linkContact.phone?.trim() };
     this.linkPending = true;
     this.render();
     try {
-      const response = await this.client.linkQuote({ url: this.linkUrl, note: this.linkNote, contact: this.linkContact });
+      const response = await this.client.linkQuote({ url: this.linkUrl.trim(), note: "", contact: this.linkContact });
       this.linkRequestId = response.request_id;
       this.linkAck = response;
     } catch (error) {
