@@ -16,13 +16,13 @@ export async function mountViewer(host: HTMLElement, client: ThreeClient, initia
   const root = node("section"); root.className = "rig-3d";
   root.setAttribute("aria-label", "3D product view"); host.append(root);
   const style = node("style"); style.textContent = `
-    .rig-3d {box-sizing:border-box;font:16px/1.5 system-ui,sans-serif;color:#001840;max-width:1400px;margin:auto}
-    .rig-3d *{box-sizing:border-box}.rig-3d button,.rig-3d input,.rig-3d select{font:inherit;min-height:48px;padding:10px;border:1px solid #B8BFD0;border-radius:4px;background:white;color:#001840}
-    .rig-3d button:focus-visible,.rig-3d input:focus-visible,.rig-3d select:focus-visible,.rig-3d canvas:focus-visible{outline:3px solid #001840;outline-offset:3px}
-    .rig-3d canvas{display:block;width:100%;height:min(60vh,650px);touch-action:none;border:1px solid #B8BFD0;border-radius:6px}
+    .rig-3d {box-sizing:border-box;font:16px/1.5 var(--rig-font-body, system-ui,sans-serif);color:var(--rig-ink, #001840);max-width:1400px;margin:auto}
+    .rig-3d *{box-sizing:border-box}.rig-3d button,.rig-3d input,.rig-3d select{font:inherit;min-height:48px;padding:10px;border:1px solid var(--rig-line, #B8BFD0);border-radius:var(--rig-radius, 4px);background:var(--rig-card, white);color:var(--rig-ink, #001840)}
+    .rig-3d button:focus-visible,.rig-3d input:focus-visible,.rig-3d select:focus-visible,.rig-3d canvas:focus-visible{outline:3px solid var(--rig-accent, #001840);outline-offset:3px}
+    .rig-3d canvas{display:block;width:100%;height:min(60vh,650px);touch-action:none;border:1px solid var(--rig-line, #B8BFD0);border-radius:6px}
     .rig-3d .controls{display:flex;gap:10px;flex-wrap:wrap;margin:12px 0}.rig-3d form{display:flex;gap:12px;flex-wrap:wrap}.rig-3d label{display:flex;flex-direction:column;gap:4px;max-width:100%}
-    .rig-3d input{max-width:100%}.rig-3d .quote-button{background:#E80008;color:white;border:0}.rig-3d .status{min-height:1.5em}
-    .rig-3d.kiosk{max-width:none;height:100vh;padding:16px;display:grid;grid-template-columns:minmax(0,1fr) 360px;grid-template-rows:auto auto auto auto auto 1fr auto;gap:12px;background:white}
+    .rig-3d input{max-width:100%}.rig-3d .quote-button{background:var(--rig-accent, #E80008);color:var(--rig-on-accent, white);border:0}.rig-3d .status{min-height:1.5em}
+    .rig-3d.kiosk{max-width:none;height:100vh;padding:16px;display:grid;grid-template-columns:minmax(0,1fr) 360px;grid-template-rows:auto auto auto auto auto 1fr auto;gap:12px;background:var(--rig-card, white)}
     .rig-3d.kiosk h2{grid-column:1/-1;grid-row:1;margin:0}.rig-3d.kiosk .sample{grid-column:1/-1;grid-row:2;margin:0}
     .rig-3d.kiosk canvas{grid-column:1;grid-row:3/8;height:100%;min-height:0}
     .rig-3d.kiosk .controls{grid-column:2;grid-row:3;margin:0}.rig-3d.kiosk .total{grid-column:2;grid-row:4;margin:0}
@@ -60,17 +60,19 @@ export async function mountViewer(host: HTMLElement, client: ThreeClient, initia
   }); explode.setAttribute("aria-pressed", "false");
   const form = node("form");
   const name = node("input"); name.name = "name"; name.required = true; name.autocomplete = "off"; name.maxLength = 160;
-  const email = node("input"); email.name = "email"; email.type = "email"; email.required = true; email.autocomplete = "off"; email.maxLength = 254;
-  for (const [text, input] of [["Your name", name], ["Your email", email]] as const) {
+  const email = node("input"); email.name = "email"; email.type = "email"; email.required = false; email.autocomplete = "off"; email.maxLength = 254;
+  const phone = node("input"); phone.name = "phone"; phone.type = "tel"; phone.autocomplete = "off"; phone.maxLength = 32;
+  for (const [text, input] of [["Your name", name], ["Your email", email], ["Your phone", phone]] as const) {
     const label = node("label", text); label.append(input); form.append(label);
   }
-  const send = node("button", "Request a quote by email"); send.className = "quote-button"; send.type = "submit"; form.append(send); root.append(form);
+  const send = node("button", "Request a quote"); send.className = "quote-button"; send.type = "submit"; form.append(send); root.append(form);
   form.addEventListener("submit", async (event) => {
     event.preventDefault(); if (send.disabled) return;
+    if (!email.value.trim() && !phone.value.trim()) { status.textContent = "Enter a phone number or email for your quote."; return; }
     send.disabled = true; const version = generation;
     try {
       const ack = await client.request<{ request_id: string; delivery?: string }>("/3d/quote", {
-        assembly: request, name: name.value, email: email.value,
+        assembly: request, name: name.value, email: email.value, phone: phone.value,
       });
       if (stopped || version !== generation) return;
       if (!ack.request_id) throw new Error("The quote was not confirmed. Please try again.");

@@ -78,7 +78,7 @@ test("approved parts snap to both mounts, explode, swap and quote", async ({ pag
   await expect(page.getByText(/Indicative total/)).toContainText("155");
   await page.getByLabel("Your name").fill("Sample Shopper");
   await page.getByLabel("Your email").fill("sample@example.test");
-  await page.getByRole("button", { name: "Request a quote by email" }).click();
+  await page.getByRole("button", { name: "Request a quote" }).click();
   await expect(page.getByRole("status").last()).toContainText(/quote request was saved|quote request was sent/);
   await expect(page.getByLabel("Your email")).toHaveValue("");
   expect(errors).toEqual([]);
@@ -116,7 +116,7 @@ test("offline kiosk keeps approved view briefly and never claims to send a quote
   await expect(page.locator(".rig-3d")).toHaveAttribute("data-models", "3");
   await page.getByLabel("Your name").fill("Sample Shopper"); await page.getByLabel("Your email").fill("sample@example.test");
   await context.setOffline(true);
-  await page.getByRole("button", { name: "Request a quote by email" }).click();
+  await page.getByRole("button", { name: "Request a quote" }).click();
   await expect(page.getByRole("status").last()).toContainText("could not be confirmed");
   await expect(page.locator("canvas")).toBeVisible();
   // Only approved models/catalogue enter IndexedDB, never contact input.
@@ -145,4 +145,37 @@ test("keyboard controls and screenshots at phone, desktop and kiosk sizes", asyn
     if (width === 1920) expect(await page.evaluate(() => document.documentElement.scrollHeight - innerHeight)).toBeLessThanOrEqual(1);
     await page.screenshot({ path: `widget/src/three/evidence/rig5-${width}.png`, fullPage: true });
   }
+});
+
+test("kiosk accepts a phone without email and clears all contact fields", async ({ page }) => {
+  await page.setViewportSize({ width: 1920, height: 1080 });
+  await page.goto("/3d/"); await page.getByRole("button", { name: "Open terminal" }).click();
+  await expect(page.locator(".rig-3d")).toHaveAttribute("data-models", "3");
+  await page.getByLabel("Your name").fill("Sample Shopper");
+  await page.getByRole("button", { name: "Request a quote", exact: true }).click();
+  await expect(page.getByRole("status").last()).toContainText("phone number or email");
+  await page.getByLabel("Your phone").fill("+1 202 555 0100");
+  const sent = page.waitForResponse(response => response.url().endsWith("/3d/quote"));
+  await page.getByRole("button", { name: "Request a quote", exact: true }).click();
+  const response = await sent;
+  expect(response.status()).toBe(200);
+  expect(response.request().postDataJSON()).toMatchObject({ phone: "+1 202 555 0100", email: "" });
+  await expect(page.getByRole("status").last()).toContainText(/quote request was saved|quote request was sent/);
+  await expect(page.getByLabel("Your phone")).toHaveValue("");
+  await expect(page.getByLabel("Your name")).toHaveValue("");
+});
+
+test("viewer inherits the embedding shop's theme tokens", async ({ page }) => {
+  await page.goto("/3d/");
+  await page.locator("#viewer").evaluate(element => {
+    element.style.setProperty("--rig-ink", "rgb(40, 50, 60)");
+    element.style.setProperty("--rig-accent", "rgb(80, 90, 100)");
+    element.style.setProperty("--rig-card", "rgb(240, 241, 242)");
+    element.style.setProperty("--rig-canvas", "rgb(210, 220, 230)");
+  });
+  await page.getByRole("button", { name: "Open 3D", exact: true }).click();
+  await expect(page.locator(".rig-3d")).toHaveAttribute("data-models", "3");
+  await expect(page.locator(".rig-3d")).toHaveCSS("color", "rgb(40, 50, 60)");
+  await expect(page.locator(".quote-button")).toHaveCSS("background-color", "rgb(80, 90, 100)");
+  await expect(page.getByLabel("Your phone")).toHaveCSS("background-color", "rgb(240, 241, 242)");
 });

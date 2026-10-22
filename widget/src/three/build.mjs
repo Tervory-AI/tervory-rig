@@ -9,7 +9,7 @@ if (!globalThis.process.argv.includes("--site-only")) {
 await build({ configFile: false, root, build: {
   lib: { entry: root + "runtime-source.mjs", formats: ["es"], fileName: () => "runtime.js" },
   outDir: root, emptyOutDir: false, minify: true,
-  rollupOptions: { output: { banner: "/* eslint-disable */\n// Generated from runtime-source.mjs; three.js 0.180.0, MIT. See THREE-LICENSE.txt." } },
+  rollupOptions: { output: { banner: "/* eslint-disable */\n// Generated from runtime-source.mjs; three.js 0.160.0, MIT. See THREE-LICENSE.txt." } },
 }});
 await copyFile(root + "node_modules/three/LICENSE", root + "THREE-LICENSE.txt");
 const bytes = Buffer.from("/* eslint-disable */\n// Generated, pinned three.js runtime. See THREE-LICENSE.txt.\n" + await readFile(root + "runtime.js", "utf8"));

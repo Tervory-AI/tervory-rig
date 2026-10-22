@@ -1,4 +1,4 @@
-// Neutral GLBs produced only for the RIG-5F stand-in. Never a CAD converter.
+// Neutral GLBs produced only for the RIG-5F stand-in. Never a photo conversion service.
 import { mkdir, writeFile } from "node:fs/promises";
 import { MeshoptEncoder } from "meshoptimizer";
 import validator from "gltf-validator";
