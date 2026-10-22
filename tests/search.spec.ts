@@ -117,7 +117,103 @@ test("leaving results invalidates an in-flight search response", async ({ page }
   expect(receipts).toHaveLength(0);
 });
 
+test("Back cancels a pending Explore load; Forward can finish that view", async ({ page }) => {
+  await prepare(page);
+  await typeahead(page, "core");
+  await page.locator('[data-action="complete"]').click();
+  await expect(page.locator(".setup")).toHaveCount(1);
+  let release!: () => void;
+  const gate = new Promise<void>((resolve) => { release = resolve; });
+  let requests = 0;
+  await page.route("**/graph/core", async (route) => {
+    requests += 1;
+    if (requests === 1) await gate;
+    await route.fulfill({ json: { centre: product, branches: [] } });
+  });
+  await page.locator('[data-action="explore"]').click();
+  await expect.poll(() => requests).toBe(1);
+  await page.getByRole("link", { name: "Find it. We source it.", exact: true }).click();
+  await expect(page.locator(".setup")).toHaveCount(1);
+  release();
+  await expect(page.locator(".graph-canvas")).toHaveCount(0);
+  await page.goForward();
+  await expect.poll(() => requests).toBe(2);
+  await expect(page.locator(".panel-kicker")).toContainText("essential");
+  await expect(page.locator(".status")).toHaveCount(0);
+});
+
+test("heading and Escape still work when the retailer owns primitive history state", async ({ page }) => {
+  await prepare(page);
+  await page.evaluate(() => history.replaceState("retailer-route", ""));
+  await typeahead(page, "core");
+  await page.locator('[data-action="complete"]').click();
+  for (const action of ["heading", "escape"]) {
+    await page.locator('[data-action="explore"]').click();
+    const heading = page.getByRole("link", { name: "Find it. We source it.", exact: true });
+    if (action === "heading") await heading.click();
+    else await heading.press("Escape");
+    await expect(page.locator(".setup")).toHaveCount(1);
+  }
+  expect(await page.evaluate(() => history.state)).toBe("retailer-route");
+});
+
 for (const width of [390, 1440]) {
+  test(`More is plain text when all returned parts are visible at ${width}`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await prepare(page);
+    await page.route("**/graph/core", (route) => route.fulfill({ json: { centre: product,
+      branches: [0, 1, 4].map((count) => ({ category: `Category ${count}`, count: 20,
+        products: Array.from({ length: count }, (_, i) => ({ ...product, id: `part-${count}-${i}` })),
+      })),
+    } }));
+    await typeahead(page, "core");
+    await page.locator('[data-action="complete"]').click();
+    await page.locator('[data-action="explore"]').click();
+    for (const count of [0, 1, 4]) {
+      const row = page.locator(".branch-row").filter({ hasText: `Category ${count}` });
+      await row.locator(".branch").click();
+      await expect(row.locator(".g-chip")).toHaveCount(count);
+      const more = row.locator(".more");
+      await expect(more).toHaveText(`+ ${20 - count} more fitted category ${count}`);
+      expect(await more.evaluate((el) => el.tagName)).toBe("SPAN");
+      await expect(more).not.toHaveAttribute("tabindex");
+      await expect(more).not.toHaveAttribute("aria-expanded");
+      await expect(row.getByRole("button", { name: /^\+/ })).toHaveCount(0);
+    }
+  });
+
+  test(`Ask sends with Enter, keeps Shift+Enter and composition at ${width}`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await prepare(page);
+    const questions: string[] = [];
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => { release = resolve; });
+    await page.route("**/ask", async (route) => {
+      questions.push(route.request().postDataJSON().question);
+      await gate;
+      await route.fulfill({ json: { answer: "Approved answer", cites: ["core"] } });
+    });
+    await typeahead(page, "core");
+    await page.locator('[data-action="complete"]').click();
+    await page.locator('[data-action="explore"]').click();
+    const ask = page.locator("#ask-q");
+    await expect(ask).toHaveCSS("resize", "none");
+    await ask.fill("Will it fit?");
+    await ask.press("Shift+Enter");
+    await expect(ask).toHaveValue("Will it fit?\n");
+    await ask.pressSequentially("For travel");
+    await ask.dispatchEvent("keydown", { key: "Enter", isComposing: true });
+    expect(questions).toEqual([]);
+    await ask.press("Enter");
+    await expect.poll(() => questions.length).toBe(1);
+    await ask.press("Enter");
+    await expect(ask).toHaveValue("Will it fit?\nFor travel");
+    release();
+    await expect(page.locator(".answer")).toContainText("Approved answer");
+    await expect(ask).toBeFocused();
+    expect(questions).toEqual(["Will it fit?\nFor travel"]);
+  });
+
   test(`graph controls, geometry and setup details at ${width}`, async ({ page }) => {
     await page.setViewportSize({ width, height: 900 });
     await prepare(page);
@@ -138,14 +234,14 @@ for (const width of [390, 1440]) {
     await expect(page.locator(".g-chip")).toHaveCount(4);
     const more = page.locator(".more");
     await expect(more).toHaveText("+ 20 more fitted holsters");
-    await expect(more).toHaveAccessibleName("Show 20 more holsters");
+    await expect(more).toHaveAccessibleName("+ 20 more fitted holsters");
     await expect(more).toHaveAttribute("aria-expanded", "false");
     await more.focus();
     await page.keyboard.press("Enter");
     await expect(page.locator(".g-chip")).toHaveCount(5);
     await expect(more).toBeFocused();
     await expect(more).toHaveAttribute("aria-expanded", "true");
-    await expect(more).toHaveAccessibleName("Show fewer holsters");
+    await expect(more).toHaveAccessibleName("+ 20 more fitted holsters");
     await page.keyboard.press("Enter");
     await expect(page.locator(".g-chip")).toHaveCount(4);
     await expect(more).toBeFocused();

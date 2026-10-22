@@ -9,9 +9,10 @@ three results and three distinct approved setup tiers; the middle tier has the
 **Source comparison is blocked:** the cloud network returns CONNECT 403 for
 Figma. No Figma frame exports or Figma credentials are available in this
 workspace. The source column links to the design file, but does not substitute
-implementation screenshots for original frames. Exact visual parity and the
-requested side-by-side source-frame images remain unverified. Claude’s explicit
-frame-by-frame discrepancy list has been applied and tested.
+implementation screenshots for original frames. Independent source-frame comparison remains unavailable. In the
+[latest re-review](https://github.com/Tervory-AI/tervory-rig/pull/6#issuecomment-6352941643),
+Claude confirmed items 1–8 and the frame 03/04/05 match. That is the reviewer's
+comparison; the images here are captures of our implementation.
 
 | Figma source frame | Implementation at 390px | Implementation at 1440px |
 | --- | --- | --- |
@@ -36,9 +37,11 @@ and mock-catalogue regression tests run in the widget repository.
 
 The captures above were refreshed from the packaged UMD after the review fixes.
 Graph branches initially show up to four API-returned parts, with themed fitted
-category copy, persistent expansion buttons, red selected connectors and prices
+category copy, expansion buttons when more returned parts are available, red selected connectors and prices
 kept together. On mobile the connector trunk starts below the product details.
-The Ask field wraps its full placeholder. The extra Back control is removed.
+The Ask field wraps its full placeholder without a resize grip. The heading links
+back to setups; Escape and browser Back/Forward navigate between views without
+an extra Back control.
 Setup headings have no default h3 margin, the chosen placeholder reads PHOTO,
 fit lines have one checkmark and Explore remains a quiet text link.
 
@@ -64,3 +67,32 @@ The browser checks run both themes at both widths and prove invalid forms make
 no submission, corrected forms preserve all contact fields, and error text stays
 next to its field without overflow. No source-frame export was supplied, so this
 evidence still does not claim an independent pixel-perfect Figma match.
+
+## Re-review: navigation and controls
+
+The heading link, Escape and browser Back restore setups (including swaps) and
+keyboard focus. Forward restores Explore, tiers, expanded branches and answers.
+The browser stores only an opaque entry number; view/contact data stays in
+widget memory. Existing retailer router fields and the page URL are preserved.
+If history is unavailable or the retailer uses primitive router state, the
+heading link and Escape still work inside the widget.
+
+Enter sends Ask; Shift+Enter inserts a line break and IME composition is left
+alone. Holding Enter or pressing again while the answer is pending cannot send
+a duplicate. More is a button only when it reveals additional returned parts;
+otherwise the remaining count is plain text. Its accessible name is its visible
+text, with expansion communicated through `aria-expanded`.
+
+After a link request is received, its Request button remains disabled and looks
+disabled. Back to a sent request restores that receipt instead of permitting a
+second submission.
+
+| Sent request | 390px | 1440px |
+| --- | --- | --- |
+| Disabled Request button | ![Sent request at 390](screenshots/rig4b-04-missing-sent-390.png) | ![Sent request at 1440](screenshots/rig4b-04-missing-sent-1440.png) |
+
+Local cloud checks: build/typecheck and lint, **21 unit + 24 Playwright tests**,
+and **23 Tank API/browser/hosting/quote tests** passed. The real API browser
+journeys use the packaged UMD and capture every frame at both widths. GitHub
+Actions remains paused for organization billing; both PRs stay draft and no CI
+retry or workflow dispatch is requested.

@@ -8,6 +8,11 @@ import { renderView, type LinkField, type QuoteView, type Screen, type View } fr
 import { styles } from "./ui/styles";
 
 type QuoteTarget = { kind: "product"; productId: string } | { kind: "setup"; tier: string };
+type NavigationView = Pick<View, "screen" | "query" | "results" | "selectedId" | "product" | "setups" |
+  "activeTier" | "graph" | "expanded" | "customizedTiers" | "askQuestion" | "askAnswer" | "askCites" |
+  "linkUrl" | "linkRequestId" | "linkError" | "linkErrors" | "linkContact" | "linkAck" | "linkPending">;
+type HistoryEntry = { view: NavigationView; previous: number | null; focus: FocusKey | null };
+let widgetInstance = 0;
 
 type FocusKey =
   | { kind: "id"; id: string; start: number | null; end: number | null }
@@ -33,6 +38,16 @@ export class TervoryRig extends HTMLElement {
   // fallback could take it yet (e.g. a loading view). The next render settles it.
   private focusOwed = false;
   private graphObserver = new ResizeObserver(() => this.drawConnectors());
+  // Browser history holds only an opaque entry number. Catalogue/view state
+  // stays in this element's memory; host router state and URLs are preserved.
+  private historyKey = `__tervoryRig${++widgetInstance}`;
+  private historyViews = new Map<number, HistoryEntry>();
+  private historyEntry = 0;
+  private nextHistoryEntry = 0;
+  private onPopState = (event: PopStateEvent): void => {
+    const id: unknown = event.state?.[this.historyKey];
+    if (typeof id === "number" && id !== this.historyEntry) this.restoreView(id);
+  };
 
   private query = "";
   private screen: Screen = "home";
@@ -47,6 +62,7 @@ export class TervoryRig extends HTMLElement {
   private askQuestion = "";
   private askAnswer: string | null = null;
   private askCites = "";
+  private askPending = false;
   private linkUrl = "";
   private linkRequestId: string | null = null;
   private linkError: string | null = null;
@@ -68,6 +84,7 @@ export class TervoryRig extends HTMLElement {
   }
 
   connectedCallback(): void {
+    window.addEventListener("popstate", this.onPopState);
     if (this.shadowRoot) return;
     const shadow = this.attachShadow({ mode: "open" });
     const style = document.createElement("style");
@@ -85,6 +102,7 @@ export class TervoryRig extends HTMLElement {
   }
 
   disconnectedCallback(): void {
+    window.removeEventListener("popstate", this.onPopState);
     window.clearTimeout(this.searchTimer);
     window.clearTimeout(this.settleTimer);
     this.graphObserver.disconnect();
@@ -176,6 +194,7 @@ export class TervoryRig extends HTMLElement {
 
   private render(): void {
     if (!this.root) return;
+    this.rememberView();
     const previous = this.captureFocus();
     const prefer = this.pendingFocus;
     this.pendingFocus = null;
@@ -192,6 +211,74 @@ export class TervoryRig extends HTMLElement {
     if (!landed && prefer && previous) landed = this.restoreFocus(previous);
     if (!landed && hadFocus) landed = this.focusFallback();
     this.focusOwed = hadFocus && !landed;
+  }
+
+  private rememberView(): void {
+    const view: NavigationView = {
+      screen: this.screen, query: this.query, results: this.results, selectedId: this.selectedId,
+      product: this.product, setups: [...this.setups], activeTier: this.activeTier, graph: this.graph,
+      expanded: [...this.expanded], customizedTiers: [...this.customizedTiers],
+      askQuestion: this.askQuestion, askAnswer: this.askAnswer, askCites: this.askCites,
+      linkUrl: this.linkUrl, linkRequestId: this.linkRequestId, linkError: this.linkError,
+      linkErrors: this.linkErrors, linkContact: this.linkContact, linkAck: this.linkAck, linkPending: this.linkPending,
+    };
+    const current = this.historyViews.get(this.historyEntry);
+    if (current?.view.screen === view.screen && current.view.selectedId === view.selectedId) {
+      current.view = view;
+      return;
+    }
+    if (current) current.focus = this.captureFocus();
+    const previous = current ? this.historyEntry : null;
+    this.historyEntry = ++this.nextHistoryEntry;
+    this.historyViews.set(this.historyEntry, { view, previous, focus: null });
+    this.writeHistory(Boolean(current));
+  }
+
+  private writeHistory(push: boolean): void {
+    // Do not replace a retailer's primitive/array router state. Navigation still
+    // works through the heading and Escape if history cannot be written.
+    const state: unknown = window.history.state;
+    if (state !== null && (typeof state !== "object" || Array.isArray(state))) return;
+    try {
+      const next = { ...state, [this.historyKey]: this.historyEntry };
+      if (push) window.history.pushState(next, "");
+      else window.history.replaceState(next, "");
+    } catch { /* Some embeds restrict the History API. Keep in-widget navigation. */ }
+  }
+
+  private restoreView(id: number): void {
+    const entry = this.historyViews.get(id);
+    if (!entry) return;
+    this.rememberView();
+    const current = this.historyViews.get(this.historyEntry);
+    if (current) current.focus = this.captureFocus();
+    this.cancelSearch();
+    this.historyEntry = id;
+    Object.assign(this, entry.view);
+    // Setup edits must not mutate the saved entry when navigating forward/back.
+    this.setups = [...entry.view.setups];
+    this.customizedTiers = [...entry.view.customizedTiers];
+    this.swap = null;
+    this.quote = null;
+    this.quoteTarget = null;
+    this.askPending = false;
+    this.message = null;
+    this.pendingFocus = entry.focus ?? { kind: "fallback" };
+    this.render();
+    // A shopper can go back before the destination finishes loading.
+    if (this.selectedId && this.screen === "explore" && !this.graph) void this.openExplore(this.selectedId);
+    if (this.selectedId && this.screen === "setup" && !this.setups.length) void this.openSetup(this.selectedId);
+  }
+
+  private backToSetups(): void {
+    const previous = this.historyViews.get(this.historyEntry)?.previous;
+    if (previous && this.historyViews.get(previous)?.view.screen === "setup") {
+      if (window.history.state?.[this.historyKey] === this.historyEntry) window.history.back();
+      else {
+        this.restoreView(previous);
+        this.writeHistory(false);
+      }
+    } else if (this.selectedId) void this.openSetup(this.selectedId);
   }
 
   private drawConnectors(): void {
@@ -306,6 +393,10 @@ export class TervoryRig extends HTMLElement {
     const id = action.dataset.id ?? "";
     const tier = action.dataset.tier ?? "";
     switch (action.dataset.action) {
+      case "back-setup":
+        event.preventDefault();
+        this.backToSetups();
+        break;
       case "popular":
         this.query = action.dataset.q ?? "";
         void this.searchNow();
@@ -400,6 +491,12 @@ export class TervoryRig extends HTMLElement {
 
   private onKey(event: Event): void {
     if (!(event instanceof KeyboardEvent)) return;
+    if (event.key === "Enter" && !event.shiftKey && !event.isComposing &&
+      event.target instanceof HTMLTextAreaElement && event.target.id === "ask-q") {
+      event.preventDefault();
+      if (!event.repeat) event.target.form?.requestSubmit();
+      return;
+    }
     if (event.key === "Tab" && this.quote) {
       this.trapQuoteFocus(event);
       return;
@@ -411,6 +508,9 @@ export class TervoryRig extends HTMLElement {
       this.pendingFocus = this.swapButtonKey(this.swap.tier, this.swap.role);
       this.swap = null;
       this.render();
+    } else if (this.screen === "explore") {
+      event.preventDefault();
+      this.backToSetups();
     }
   }
 
@@ -443,6 +543,7 @@ export class TervoryRig extends HTMLElement {
     window.clearTimeout(this.searchTimer);
     window.clearTimeout(this.settleTimer);
     this.pendingSearch = null;
+    this.askPending = false;
     this.loadGen += 1; // Invalidate in-flight type-ahead as soon as the text changes.
     if (!this.query.trim()) {
       this.loadGen += 1;
@@ -460,6 +561,7 @@ export class TervoryRig extends HTMLElement {
     window.clearTimeout(this.searchTimer);
     window.clearTimeout(this.settleTimer);
     this.pendingSearch = null;
+    this.askPending = false;
     this.loadGen += 1;
   }
 
@@ -509,6 +611,7 @@ export class TervoryRig extends HTMLElement {
       if (this.screen === "missing") {
         this.linkUrl = "";
         this.linkRequestId = null;
+        this.linkPending = false;
         this.linkError = null;
         this.linkErrors = {};
         this.linkAck = undefined;
@@ -530,6 +633,7 @@ export class TervoryRig extends HTMLElement {
     this.swap = null;
     this.quote = null;
     this.graph = null;
+    this.setups = [];
     this.message = this.currentTheme().copy.loading;
     this.render();
     const gen = ++this.loadGen;
@@ -556,6 +660,8 @@ export class TervoryRig extends HTMLElement {
     this.quote = null;
     this.askAnswer = null;
     this.askCites = "";
+    this.askPending = false;
+    this.graph = null;
     this.message = this.currentTheme().copy.loading;
     this.render();
     const gen = ++this.loadGen;
@@ -590,8 +696,10 @@ export class TervoryRig extends HTMLElement {
     if (!setup) return;
     this.message = this.currentTheme().copy.loading;
     this.render();
+    const gen = this.loadGen;
     try {
       const response = await this.client.swap(setup, role);
+      if (gen !== this.loadGen) return;
       if (!response.setup?.total) {
         this.message = this.currentTheme().copy.errorGeneric;
         this.render();
@@ -601,6 +709,7 @@ export class TervoryRig extends HTMLElement {
       this.swap = { tier, role, options: response.options };
       this.message = null;
     } catch (error) {
+      if (gen !== this.loadGen) return;
       this.message = this.errorText(error);
     }
     this.render();
@@ -612,8 +721,10 @@ export class TervoryRig extends HTMLElement {
     const option = this.swap?.options.find((item) => item.id === id);
     if (!setup || !option || this.swap?.tier !== tier || !role) return;
     const next = withPart(setup, role, option);
+    const gen = this.loadGen;
     try {
       const response = await this.client.swap(next, role, true);
+      if (gen !== this.loadGen) return;
       if (!response.setup?.total) {
         this.message = this.currentTheme().copy.errorGeneric;
       } else {
@@ -622,6 +733,7 @@ export class TervoryRig extends HTMLElement {
         this.message = null;
       }
     } catch (error) {
+      if (gen !== this.loadGen) return;
       this.message = this.errorText(error);
     }
     this.swap = null;
@@ -641,8 +753,10 @@ export class TervoryRig extends HTMLElement {
     if (setup.parts.some((part) => part.product.id === product.id)) return;
     const part = setup.parts.find((item) => item.product.category === product.category);
     if (!part) return;
+    const gen = this.loadGen;
     try {
       const response = await this.client.swap(setup, part.role);
+      if (gen !== this.loadGen) return;
       const choice = response.options.find((item) => item.id === product.id);
       if (!choice) {
         this.message = this.currentTheme().copy.notAlternative;
@@ -650,6 +764,7 @@ export class TervoryRig extends HTMLElement {
         return;
       }
       const priced = await this.client.swap(withPart(setup, part.role, choice), part.role, true);
+      if (gen !== this.loadGen) return;
       if (!priced.setup?.total) {
         this.message = this.currentTheme().copy.errorGeneric;
         this.render();
@@ -659,6 +774,7 @@ export class TervoryRig extends HTMLElement {
       if (!this.customizedTiers.includes(setup.tier)) this.customizedTiers.push(setup.tier);
       this.message = null;
     } catch (error) {
+      if (gen !== this.loadGen) return;
       this.message = this.errorText(error);
     }
     this.render();
@@ -785,20 +901,32 @@ export class TervoryRig extends HTMLElement {
     this.linkContact = { name: this.linkContact.name.trim(), email: this.linkContact.email.trim(), phone: this.linkContact.phone?.trim() };
     this.linkPending = true;
     this.render();
+    const contact = this.linkContact;
+    const finish = (result: Partial<NavigationView>): void => {
+      const patch = { ...result, linkPending: false };
+      // A sent request can complete after Back. Update its in-memory receipt
+      // without putting another view's contact or response on the current form.
+      for (const entry of this.historyViews.values()) {
+        if (entry.view.linkContact === contact) Object.assign(entry.view, patch);
+      }
+      if (this.linkContact === contact) {
+        Object.assign(this, patch);
+        this.render();
+      }
+    };
     try {
-      const response = await this.client.linkQuote({ url: this.linkUrl.trim(), note: "", contact: this.linkContact });
-      this.linkRequestId = response.request_id;
-      this.linkAck = response;
+      const response = await this.client.linkQuote({ url: this.linkUrl.trim(), note: "", contact });
+      finish({ linkRequestId: response.request_id, linkAck: response });
     } catch (error) {
-      this.linkError = this.errorText(error);
+      finish({ linkError: this.errorText(error) });
     }
-    this.linkPending = false;
-    this.render();
   }
 
   private async submitAsk(): Promise<void> {
     const productId = this.graph?.centre.id ?? this.selectedId;
-    if (!productId) return;
+    if (!productId || !this.askQuestion.trim() || this.askPending) return;
+    const gen = this.loadGen;
+    this.askPending = true;
     const setup = this.setups.find((item) => item.tier === this.activeTier) ?? this.setups[0];
     this.message = this.currentTheme().copy.loading;
     this.render();
@@ -808,12 +936,15 @@ export class TervoryRig extends HTMLElement {
         ...(setup ? { setup } : {}),
         question: this.askQuestion,
       });
+      if (gen !== this.loadGen) return;
       this.askAnswer = response.answer;
       this.askCites = this.citeLabel(response.cites);
       this.message = null;
     } catch (error) {
+      if (gen !== this.loadGen) return;
       this.message = this.errorText(error);
     }
+    this.askPending = false;
     this.render();
   }
 

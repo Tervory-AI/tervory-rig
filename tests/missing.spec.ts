@@ -68,6 +68,24 @@ for (const theme of ["custom-nation", "neutral"]) {
         name: "Sample Shopper", email: "sample@example.com", phone: "+1 (202) 555-0123",
       } }]);
       await expect(submit).toBeDisabled();
+      await expect(submit).toHaveCSS("opacity", "0.5");
+      await expect(submit).toHaveCSS("cursor", "default");
+      // Programmatic form submission cannot submit the sent request twice either.
+      await page.locator(".link-form").evaluate((form) => (form as HTMLFormElement).requestSubmit());
+      expect(sent).toHaveLength(1);
+      // History restores this receipt, not another missing query's empty form.
+      await page.getByRole("searchbox").fill("");
+      await expect(page.locator(".steps")).toBeVisible();
+      await page.getByRole("searchbox").fill("another missing item");
+      await page.getByRole("searchbox").press("Enter");
+      await expect(submit).toBeEnabled();
+      await expect(email).toHaveValue("");
+      await page.goBack();
+      await expect(page.locator(".steps")).toBeVisible();
+      await page.goBack();
+      await expect(submit).toBeDisabled();
+      await expect(email).toHaveValue("sample@example.com");
+      await expect(page.locator(".ack")).toBeVisible();
     });
   }
 }

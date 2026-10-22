@@ -117,6 +117,7 @@ h1.title {
   color: var(--rig-on-accent);
   border: 2px solid var(--rig-accent);
 }
+.btn:disabled { opacity: 0.5; cursor: default; }
 .btn-ghost {
   background: transparent;
   color: var(--rig-ink);
@@ -427,6 +428,7 @@ h1.title {
   text-transform: uppercase;
   white-space: nowrap;
 }
+.explore-header h1 a { color: inherit; text-decoration: none; }
 .explore-search {
   margin: 0 auto;
   width: min(420px, 100%);
@@ -626,7 +628,7 @@ h1.title {
   color: var(--rig-graph-text);
   font-size: 13px;
   line-height: 1.5;
-  resize: vertical;
+  resize: none;
   outline: none;
 }
 .ask textarea::placeholder { color: var(--rig-graph-muted); }

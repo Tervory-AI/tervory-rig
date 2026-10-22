@@ -285,8 +285,11 @@ function explore(view: View): string {
       const category = branch.category.toLowerCase() === "part"
         ? (branch.count === 1 ? copy.partWord : copy.partsWord) : branch.category;
       const more = branch.count - Math.min(4, branch.products.length);
+      const moreText = `+ ${more} ${esc(copy.moreWord)} ${esc(copy.fittedWord)} ${esc(category.toLowerCase())}`;
       const moreLine = expanded && more > 0
-        ? `<button type="button" class="more text-btn" data-action="branch" data-category="${esc(`more:${branch.category}`)}" aria-expanded="${allVisible}" aria-label="${esc(allVisible ? `${copy.showLess} ${category.toLowerCase()}` : `${copy.showMore} ${more} ${copy.moreWord} ${category.toLowerCase()}`)}">+ ${more} ${esc(copy.moreWord)} ${esc(copy.fittedWord)} ${esc(category.toLowerCase())}</button>`
+        ? branch.products.length > 4
+          ? `<button type="button" class="more text-btn" data-action="branch" data-category="${esc(`more:${branch.category}`)}" aria-expanded="${allVisible}">${moreText}</button>`
+          : `<span class="more">${moreText}</span>`
         : "";
       return `<div class="branch-row">
         <button type="button" class="branch${on ? " on" : ""}" data-action="branch" data-category="${esc(branch.category)}" aria-expanded="${expanded ? "true" : "false"}">
@@ -310,7 +313,7 @@ function explore(view: View): string {
     : "";
   return `<div class="shell shell-explore"><div class="explore">
     <header class="explore-header">
-      <h1>${esc(copy.title)}</h1>
+      <h1><a href="#" data-action="back-setup">${esc(copy.title)}</a></h1>
       <form class="explore-search" role="search">
         <label class="sr" for="q">${esc(copy.search)}</label>
         <span aria-hidden="true">⌕</span>
