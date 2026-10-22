@@ -1,0 +1,17 @@
+{
+  "name": "rig-three-d-engine",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node build.mjs",
+    "fixtures": "node fixtures.mjs",
+    "test": "node --test checks.test.mjs"
+  },
+  "dependencies": {
+    "three": "0.180.0",
+    "meshoptimizer": "0.25.0"
+  },
+  "devDependencies": {
+    "gltf-validator": "2.0.0-dev.3.10"
+  }
+}
