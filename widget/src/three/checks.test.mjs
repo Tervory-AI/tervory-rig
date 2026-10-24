@@ -55,12 +55,12 @@ test("neutral stand-ins decode to closed, outward meshes at real millimetre dime
 });
 
 test("disabled Open controls explain themselves in plain English", () => {
-  const html = readFileSync(new URL("./index.html", import.meta.url), "utf8");
+  const html = readFileSync(new globalThis.URL("./index.html", import.meta.url), "utf8");
   assert.match(html, /id="open"[\s\S]*?aria-describedby="message"/);
   assert.match(html, /id="kiosk"[\s\S]*?aria-describedby="message"/);
   assert.match(html, /id="open"[\s\S]*?\bdisabled\b/);
   assert.match(html, /id="kiosk"[\s\S]*?\bdisabled\b/);
-  const page = readFileSync(new URL("./test-page.ts", import.meta.url), "utf8");
+  const page = readFileSync(new globalThis.URL("./test-page.ts", import.meta.url), "utf8");
   assert.match(page, /Not available yet/);
   assert.match(page, /not included for this shop/);
   assert.match(page, /aria-disabled/);
