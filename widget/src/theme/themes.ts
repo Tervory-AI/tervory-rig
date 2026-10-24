@@ -45,6 +45,7 @@ export type Theme = {
     popular: string[];
     steps: ThemeStep[];
     setupKicker: string;
+    optionWord: string;
     optionsWord: string;
     youChose: string;
     finePrint: string;
@@ -52,8 +53,6 @@ export type Theme = {
     missingBody: string;
     linkPlaceholder: string;
     linkLabel: string;
-    notePlaceholder: string;
-    noteLabel: string;
     requestQuote: string;
     quoteSetup: string;
     search: string;
@@ -73,15 +72,30 @@ export type Theme = {
     partWord: string;
     partsWord: string;
     moreWord: string;
+    fittedWord: string;
+    showMore: string;
+    showLess: string;
     fits: string;
     yourSetup: string;
     quoteTitle: string;
     quoteName: string;
     quoteEmail: string;
+    quotePhone: string;
+    linkRequired: string;
+    linkInvalid: string;
+    nameRequired: string;
+    nameInvalid: string;
+    emailRequired: string;
+    emailInvalid: string;
+    phoneRequired: string;
+    phoneInvalid: string;
     quoteSend: string;
     quoteSent: string;
+    quotePending: string;
+    quoteNeedsPerson: string;
     graphIndicative: string;
     photoLabel: string;
+    chosenPhotoLabel: string;
     loading: string;
     noSetups: string;
     swappedNote: string;
@@ -143,6 +157,7 @@ export const customNation: Theme = {
       { title: "Request a quote", body: "One indicative price. We confirm and import it for you." },
     ],
     setupKicker: "Complete your setup",
+    optionWord: "option",
     optionsWord: "options",
     youChose: "You chose",
     finePrint:
@@ -151,8 +166,6 @@ export const customNation: Theme = {
     missingBody: "Paste the link to the product on any US store and we will quote it for you.",
     linkPlaceholder: "https://…",
     linkLabel: "Link",
-    notePlaceholder: "Anything we should know",
-    noteLabel: "Note",
     requestQuote: "Request a quote",
     quoteSetup: "Request a quote for this setup",
     search: "Search",
@@ -164,7 +177,7 @@ export const customNation: Theme = {
     setupIndicative: "Setup, indicative",
     swap: "Swap",
     noSwap: "No other part fits this role.",
-    back: "Back",
+    back: "Back to setups",
     askPlaceholder: "Ask a question… “Will this fit a weapon light too?”",
     ask: "Ask",
     whyLabel: "Why this setup",
@@ -172,22 +185,37 @@ export const customNation: Theme = {
     partWord: "part",
     partsWord: "parts",
     moreWord: "more",
+    fittedWord: "fitted",
+    showMore: "Show",
+    showLess: "Show fewer",
     fits: "fits",
     yourSetup: "Your setup",
     quoteTitle: "Request a quote",
     quoteName: "Name",
     quoteEmail: "Email",
+    quotePhone: "Phone",
+    linkRequired: "Enter the product link.",
+    linkInvalid: "Enter a valid web link, starting with http:// or https://.",
+    nameRequired: "Enter your name.",
+    nameInvalid: "Use 120 characters or fewer for your name.",
+    emailRequired: "Enter your email address.",
+    emailInvalid: "Enter a valid email address, such as name@example.com.",
+    phoneRequired: "Enter your phone number.",
+    phoneInvalid: "Enter a valid phone number with 7 to 15 digits.",
     quoteSend: "Send request",
     quoteSent: "Request received. Reference",
+    quotePending: "We've got your request. The store will be in touch. Reference",
+    quoteNeedsPerson: "We've got your request. The store will be in touch. Reference",
     graphIndicative: "indicative",
     photoLabel: "Product photo (from feed)",
+    chosenPhotoLabel: "PHOTO",
     loading: "Loading…",
     noSetups: "No setups came back for this product. You can still quote it on its own.",
     swappedNote: "Updated with a part that still fits.",
     resultWord: "result",
     resultsWord: "results",
     forWord: "for",
-    mark: "Rig · by Tervory",
+    mark: "RIG · by Tervory",
     close: "Close",
     sampleLabel: "SAMPLE DATA",
     notAlternative: "That part is not an alternative that fits.",
@@ -242,15 +270,14 @@ export const neutral: Theme = {
       { title: "Request a quote", body: "One indicative price. The shop confirms it." },
     ],
     setupKicker: "Complete your setup",
+    optionWord: "option",
     optionsWord: "options",
     youChose: "You chose",
     finePrint: "One indicative total per setup. The shop confirms stock and the final quotation. Prices shown are sample data.",
     missingTitle: "Not in the catalogue yet? We can still quote it.",
-    missingBody: "Paste a link to the product and a short note, and the shop will quote it.",
+    missingBody: "Paste a link to the product and your contact details, and the shop will quote it.",
     linkPlaceholder: "https://…",
     linkLabel: "Link",
-    notePlaceholder: "A short note",
-    noteLabel: "Note",
     requestQuote: "Request a quote",
     quoteSetup: "Request a quote for this setup",
     search: "Search",
@@ -262,7 +289,7 @@ export const neutral: Theme = {
     setupIndicative: "Setup, indicative",
     swap: "Swap",
     noSwap: "No other part fits this role.",
-    back: "Back",
+    back: "Back to setups",
     askPlaceholder: "Ask a question… “Does this work with the rest of the kit?”",
     ask: "Ask",
     whyLabel: "Why this setup",
@@ -270,22 +297,37 @@ export const neutral: Theme = {
     partWord: "part",
     partsWord: "parts",
     moreWord: "more",
+    fittedWord: "fitted",
+    showMore: "Show",
+    showLess: "Show fewer",
     fits: "fits",
     yourSetup: "Your setup",
     quoteTitle: "Request a quote",
     quoteName: "Name",
     quoteEmail: "Email",
+    quotePhone: "Phone",
+    linkRequired: "Enter the product link.",
+    linkInvalid: "Enter a valid web link, starting with http:// or https://.",
+    nameRequired: "Enter your name.",
+    nameInvalid: "Use 120 characters or fewer for your name.",
+    emailRequired: "Enter your email address.",
+    emailInvalid: "Enter a valid email address, such as name@example.com.",
+    phoneRequired: "Enter your phone number.",
+    phoneInvalid: "Enter a valid phone number with 7 to 15 digits.",
     quoteSend: "Send request",
     quoteSent: "Request received. Reference",
+    quotePending: "We've got your request. The store will be in touch. Reference",
+    quoteNeedsPerson: "We've got your request. The store will be in touch. Reference",
     graphIndicative: "indicative",
     photoLabel: "Photo",
+    chosenPhotoLabel: "Photo",
     loading: "Loading…",
     noSetups: "No setups came back for this product. You can still quote it on its own.",
     swappedNote: "Updated with a part that still fits.",
     resultWord: "result",
     resultsWord: "results",
     forWord: "for",
-    mark: "Rig · by Tervory",
+    mark: "RIG · by Tervory",
     close: "Close",
     sampleLabel: "SAMPLE DATA",
     notAlternative: "That part is not an alternative that fits.",

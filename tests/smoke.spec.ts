@@ -55,7 +55,7 @@ test("main path at 1440 and 390", async ({ page }) => {
     await expect(page.getByText("R 96 800")).toBeVisible();
     await expect(page.getByText("R 87 700")).toBeVisible();
     await expect(page.getByText("R 89 000")).toBeVisible();
-    await expect(page.getByRole("button", { name: "Quote this only" })).toBeVisible();
+    await expect(page.locator(".chosen button")).toHaveCount(0);
     const text = await textOfWidget(page);
     expect(text).not.toMatch(/\bVAT\b|\bmargin\b|landed cost/i);
     const parts = await page.locator(".part").allTextContents();
@@ -81,17 +81,18 @@ test("main path at 1440 and 390", async ({ page }) => {
 
     if (width === 1440) {
       await page.locator("#link-url").fill("https://example.com/wilson");
-      await page.locator("#link-note").fill("Please quote this pistol");
       await page.locator("#link-name").fill("Sample Shopper");
       await page.locator("#link-email").fill("sample@example.com");
+      await page.locator("#link-phone").fill("+1 202-555-0123");
       await page.getByRole("button", { name: "Request a quote", exact: true }).click();
       await expect(page.getByText(/Request received/)).toBeVisible();
     }
 
     await page.getByRole("searchbox").fill("staccato");
     await page.getByRole("button", { name: "Search", exact: true }).click();
-    await page.locator(".card", { hasText: "Staccato P" }).getByRole("button", { name: "Explore" }).click();
-    await expect(page.getByRole("button", { name: /Red dots/i })).toBeVisible();
+    await page.locator(".card", { hasText: "Staccato P" }).getByRole("button", { name: /Complete my setup|Selected/ }).click();
+    await page.getByRole("button", { name: "Explore", exact: true }).click();
+    await expect(page.getByRole("button", { name: /^18 Red dots$/i })).toBeVisible();
     await expect(page.getByText("R 96 800")).toBeVisible();
     await shoot(page, `05-explore-${width}`);
     await expectNoHorizontalScroll(page);
@@ -110,8 +111,6 @@ test("main path at 1440 and 390", async ({ page }) => {
       await page.getByRole("button", { name: "Close" }).click();
     }
 
-    await page.getByRole("button", { name: "Back" }).click();
-    await expect(page.getByRole("heading", { name: /complete your setup/i })).toBeVisible();
     await page.getByRole("searchbox").fill("staccato");
     await page.getByRole("button", { name: "Search", exact: true }).click();
     await expect(page.getByRole("button", { name: /Selected/ })).toBeVisible();
@@ -205,23 +204,17 @@ test("search is keyboard reachable and focus never falls out", async ({ page }) 
   await expect(page.locator(".setup.featured").getByText("R 90 200")).toBeVisible();
   await expect(swap).toBeFocused();
 
-  // Explore, then Back: focus stays inside the widget each time.
+  // Explore retains focus; the frame has no extra Back control.
   const explore = page.getByRole("button", { name: "Explore" }).first();
   for (let i = 0; i < 60 && !(await explore.evaluate((el) => el.matches(":focus"))); i += 1) {
     await page.keyboard.press("Tab");
   }
   await expect(explore).toBeFocused();
   await page.keyboard.press("Enter");
-  const back = page.getByRole("button", { name: "Back" });
-  await expect(back).toBeVisible();
-  await expect.poll(async () => (await focusedInWidget(page)) !== null).toBe(true);
-  for (let i = 0; i < 60 && !(await back.evaluate((el) => el.matches(":focus"))); i += 1) {
-    await page.keyboard.press("Tab");
-  }
-  await expect(back).toBeFocused();
-  await page.keyboard.press("Enter");
-  await expect(back).toBeHidden();
+  await expect(page.locator(".graph-canvas")).toBeVisible();
   await expectFocusOnHeading(page);
+  await expect(page.getByRole("button", { name: "Back", exact: true })).toHaveCount(0);
+
 });
 
 test("popular chip keeps focus in the widget", async ({ page }) => {

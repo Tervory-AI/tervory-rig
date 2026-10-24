@@ -55,6 +55,13 @@ export class RigClient {
     return this.request<ProductDetail>(`/v1/rig/products/${encodeURIComponent(id)}`);
   }
 
+  async settledSearch(eventId: string, noResults: boolean): Promise<void> {
+    if (this.usesMock) return;
+    await this.request("/v1/rig/search-events", {
+      method: "POST", body: JSON.stringify({ event_id: eventId, no_results: noResults }),
+    });
+  }
+
   async setups(productId: string): Promise<SetupsResponse> {
     if (this.usesMock) return (await this.loadMock()).setups(productId);
     return this.request<SetupsResponse>("/v1/rig/setups", {
