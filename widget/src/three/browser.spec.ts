@@ -49,8 +49,16 @@ test("embedded textures decode locally without permitting external resource requ
 test("a shop without the add-on never downloads a 3D chunk or model", async ({ page }) => {
   const urls: string[] = []; page.on("request", (request) => urls.push(request.url()));
   await page.goto("/3d/?photos");
-  await expect(page.getByRole("button", { name: "Open 3D", exact: true })).toBeDisabled();
+  const openBtn = page.getByRole("button", { name: "Open 3D", exact: true });
+  const kioskBtn = page.getByRole("button", { name: "Open terminal", exact: true });
+  await expect(openBtn).toBeDisabled();
+  await expect(kioskBtn).toBeDisabled();
+  await expect(openBtn).toHaveAttribute("aria-describedby", "message");
+  await expect(kioskBtn).toHaveAttribute("aria-describedby", "message");
+  await expect(openBtn).toHaveAttribute("aria-disabled", "true");
+  await expect(page.locator("#message")).toContainText("not included");
   await expect(page.locator("#addon")).toContainText("not included");
+  await expect(page.locator("#addon")).toContainText("Not available yet");
   await page.waitForTimeout(250);
   expect(urls.some((url) => /viewer-|runtime|basis|\/v1\/rig\/3d\/assets\//.test(url))).toBe(false);
 });
