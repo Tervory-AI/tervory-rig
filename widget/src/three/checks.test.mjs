@@ -1,5 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { createHash } from "node:crypto";
 import { gzipSync } from "node:zlib";
@@ -51,4 +52,18 @@ test("neutral stand-ins decode to closed, outward meshes at real millimetre dime
     }
     assert.ok(bytes.length<5_000_000);
   }
+});
+
+test("disabled Open controls explain themselves in plain English", () => {
+  const html = readFileSync(new globalThis.URL("./index.html", import.meta.url), "utf8");
+  assert.match(html, /id="open"[\s\S]*?aria-describedby="message"/);
+  assert.match(html, /id="kiosk"[\s\S]*?aria-describedby="message"/);
+  assert.match(html, /id="open"[\s\S]*?\bdisabled\b/);
+  assert.match(html, /id="kiosk"[\s\S]*?\bdisabled\b/);
+  const page = readFileSync(new globalThis.URL("./test-page.ts", import.meta.url), "utf8");
+  assert.match(page, /Not available yet/);
+  assert.match(page, /not included for this shop/);
+  assert.match(page, /aria-disabled/);
+  assert.doesNotMatch(page, /Price has not been set/);
+  assert.doesNotMatch(page, /TRELLIS|Blender|CAD|\.step|\.stl/i);
 });
