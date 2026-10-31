@@ -50,6 +50,19 @@ export class RigClient {
     return this.request<SearchResponse>(`/v1/rig/search?${params.toString()}`);
   }
 
+  /** Supplier identities and costs are deliberately absent from this contract. */
+  async locate(productId: string): Promise<{
+    status: "available_to_order" | "check_with_store" | "unavailable";
+    eta?: string | null;
+    price?: { amount: string; currency: string };
+  }> {
+    // Offline mode must never manufacture a supplier observation.
+    if (this.usesMock) return { status: "unavailable" };
+    return this.request("/v1/rig/locate", {
+      method: "POST", body: JSON.stringify({ product_id: productId }),
+    });
+  }
+
   async product(id: string): Promise<ProductDetail> {
     if (this.usesMock) return (await this.loadMock()).product(id);
     return this.request<ProductDetail>(`/v1/rig/products/${encodeURIComponent(id)}`);
