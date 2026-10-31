@@ -129,7 +129,7 @@ function resultCard(view: View, product: Product): string {
     : `<button type="button" class="btn btn-ghost" data-action="complete" data-id="${esc(product.id)}">${esc(copy.complete)}</button>`;
   return `<article class="card${selected ? " selected" : ""}">
     ${photo(product, view, "photo-lg")}
-    <div class="brand-row"><p class="brand">${esc(product.brand)}</p></div>
+    <div class="brand-row"><p class="brand">${esc(product.brand)}</p>${availabilityChip(view, product)}</div>
     <h2 class="card-name">${esc(product.name)}</h2>
     <p class="summary">${esc(summaryOf(product))}</p>
     ${priceRow(copy.indicative, product.price, "")}
@@ -187,6 +187,7 @@ function setupScreen(view: View): string {
         ${note ? `<p class="chosen-note">${esc(note)}</p>` : ""}
       </div>
       <div class="chosen-side">
+        ${availabilityChip(view, product)}
         ${isSample(product) || view.setups.some((setup) => setup.parts.some((part) => isSample(part.product))) ? sampleBadge(copy.sampleLabel) : ""}
       </div>
     </section>
@@ -422,6 +423,16 @@ function photo(product: Product, view: View, size: string): string {
   const label = size === "photo-sm" ? view.theme.copy.chosenPhotoLabel : view.theme.copy.photoLabel;
   const inner = src ? `<img src="${esc(src)}" alt="">` : size !== "photo-xs" ? `<span>${esc(label)}</span>` : "";
   return `<div class="photo ${size}" aria-hidden="true">${inner}</div>`;
+}
+
+/** Founder copy "Available to order, ETA x". No ETA from the API means none is shown. */
+export function availabilityChip(view: View, product: Product): string {
+  const availability = product.availability;
+  if (availability?.status !== "available_to_order") return "";
+  const copy = view.theme.copy;
+  const eta = typeof availability.eta === "string" ? availability.eta.trim() : "";
+  const text = eta ? `${copy.availableToOrder}, ${copy.etaWord} ${eta}` : copy.availableToOrder;
+  return `<span class="availability" data-availability="available_to_order">${esc(text)}</span>`;
 }
 
 function sampleBadge(label: string, className = "sample"): string {

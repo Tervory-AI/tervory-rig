@@ -180,7 +180,7 @@ h1.title {
 .step p { font-size: 14px; }
 .meta-row { gap: 10px; flex-wrap: wrap; }
 .meta-row strong { font-size: 13px; }
-.sample {
+.sample, .availability {
   display: inline-block;
   background: var(--rig-badge);
   color: var(--rig-muted);

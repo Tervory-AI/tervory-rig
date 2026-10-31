@@ -3,6 +3,7 @@ import type {
   AskResponse,
   GraphResponse,
   LinkQuoteRequest,
+  LocateConfirmResponse,
   ProductDetail,
   QuoteRequest,
   RequestAck,
@@ -59,6 +60,15 @@ export class RigClient {
     // Offline mode must never manufacture a supplier observation.
     if (this.usesMock) return { status: "unavailable" };
     return this.request("/v1/rig/locate", {
+      method: "POST", body: JSON.stringify({ product_id: productId }),
+    });
+  }
+
+  /** Live re-check before Accept. Only shown as available when the store's live check says so. */
+  async locateConfirm(productId: string): Promise<LocateConfirmResponse> {
+    // Offline mode never manufactures a live observation or a hold.
+    if (this.usesMock) return { status: "unavailable" };
+    return this.request<LocateConfirmResponse>("/v1/rig/locate/confirm", {
       method: "POST", body: JSON.stringify({ product_id: productId }),
     });
   }

@@ -13,6 +13,24 @@ export type Product = {
   image: string;
   price: Price;
   attributes: Record<string, unknown>;
+  /** Present only when the store sells it from another store (Optional Locate). */
+  availability?: Availability;
+};
+
+/** Public projection only: no supplier, cost or source is ever sent. */
+export type Availability = {
+  status: "available_to_order" | "check_with_store" | "unavailable" | string;
+  eta?: string | null;
+};
+
+/** Live re-check result. `hold` is opaque and short-lived; Accept is not built yet. */
+export type LocateConfirmResponse = {
+  status: "available_to_order" | "check_with_store" | "unavailable";
+  eta?: string | null;
+  /** Decimal string from the API, e.g. "5400.00". */
+  price?: { amount: string; currency: string };
+  expires_at?: string;
+  hold?: string;
 };
 
 export type SearchResponse = {

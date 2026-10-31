@@ -105,6 +105,8 @@ export type Theme = {
     mark: string;
     close: string;
     sampleLabel: string;
+    availableToOrder: string;
+    etaWord: string;
     notAlternative: string;
     errorGeneric: string;
     unavailable: string;
@@ -218,6 +220,8 @@ export const customNation: Theme = {
     mark: "RIG · by Tervory",
     close: "Close",
     sampleLabel: "SAMPLE DATA",
+    availableToOrder: "Available to order",
+    etaWord: "ETA",
     notAlternative: "That part is not an alternative that fits.",
     errorGeneric: "Something went wrong.",
     unavailable: "That setup is no longer available.",
@@ -330,6 +334,8 @@ export const neutral: Theme = {
     mark: "RIG · by Tervory",
     close: "Close",
     sampleLabel: "SAMPLE DATA",
+    availableToOrder: "Available to order",
+    etaWord: "ETA",
     notAlternative: "That part is not an alternative that fits.",
     errorGeneric: "Something went wrong.",
     unavailable: "That setup is no longer available.",
