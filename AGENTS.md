@@ -15,7 +15,7 @@ The widget only ever talks to Rig's public API (`docs/api.md`). Until that API i
 2. **No secrets, ever.** The widget is public JavaScript. It receives a retailer's publishable embed key only. No API keys, no rates, no supplier data.
 3. **One indicative total.** The UI shows one indicative price per item or setup. Never cost, duty, VAT, margin or a breakdown — and the API never sends them.
 4. **Only parts that fit.** The widget shows what the API returns; it never assembles a setup itself or claims compatibility on its own.
-5. **No checkout.** Every path ends in a quote request.
+5. **No checkout.** Every path ends in a quote request. Exception: Optional cross-store fulfilment (Locate checkout) runs only when a store switches it on (off by default). Its backend is in Tank (`/v1/rig/locate/confirm`, `/v1/rig/locate/accept`, test payments and sandbox orders only); the widget has no Accept UI until a Figma frame is approved.
 6. **Figma first.** Build what the frames show (Figma file `uRpPy3Hns0WxWZYTPwZ2ni`). If something must change, say so in the PR so the frame is updated too.
 7. **Industry-neutral code.** Nothing in the component is specific to firearms; product types, categories, labels and copy come from the API and the retailer theme. A camera shop must be able to embed the same build.
 8. **Nothing installed on the founder's laptop.** Cloud agents only.
