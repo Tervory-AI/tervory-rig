@@ -3,6 +3,7 @@
   ".github/workflows/ci.yml",
   ".github/workflows/rig-admin-review.yml",
   ".github/workflows/rig-forge.yml",
+  "agents/README.md",
   "agents/_brain/__init__.py",
   "agents/_brain/browser.py",
   "agents/_brain/browser_gateway.py",

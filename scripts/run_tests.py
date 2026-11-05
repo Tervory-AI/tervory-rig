@@ -41,7 +41,7 @@ def main():
                 candidates.insert(0, ROOT / '.checks/workspace-node/node_modules')
             source = next((p for p in candidates if p.is_dir()), None)
             if source is None:
-                raise SystemExit('Missing Node dependencies for ' + name + '; see README.md')
+                raise SystemExit('Missing locked Node dependencies for ' + name + '; install with npm ci --ignore-scripts')
             (tree / name / 'node_modules').symlink_to(source.resolve(), target_is_directory=True)
         env = dict(os.environ)
         env['PYTHONPATH'] = ':'.join(map(str, [tree / 'tank', tree / 'tests', tree / 'agents/_chassis',
