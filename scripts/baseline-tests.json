@@ -945,9 +945,7 @@
       "command": [
         "node",
         "tests/rig_delete_products/actions.test.cjs"
-      ],
-      "baseline_returncode": 1,
-      "baseline_error": "AssertionError [ERR_ASSERTION]: @/lib/trigger-signin-fetch"
+      ]
     }
   ]
 }

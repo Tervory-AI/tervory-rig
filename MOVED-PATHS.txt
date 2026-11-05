@@ -106,3 +106,4 @@ tests/test_rig_supply_locate.py
 tests/test_rig_v5_page.py
 tests/test_rig_finish_feeds.py
 tests/test_rig_finish_commerce.py
+tests/test_rig_finish_jobs.py
