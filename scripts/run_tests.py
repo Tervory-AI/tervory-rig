@@ -1,0 +1,94 @@
+#!/usr/bin/env python3
+"""Run unchanged Rig tests in their original layout using the verified vendor copy."""
+import json
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+import tempfile
+import xml.etree.ElementTree as ET
+
+ROOT = Path(__file__).resolve().parents[1]
+VENDOR = ROOT / 'vendor/tervory-tank'
+
+
+def main():
+    output = ROOT / '.checks'
+    output.mkdir(exist_ok=True)
+    # Materialize a disposable test tree: many existing tests use ROOT / 'tank'
+    # or ROOT / 'workspace'. Product files retain their exact original paths.
+    # Source stays under vendor; no sibling Tank checkout is read or changed.
+    with tempfile.TemporaryDirectory(prefix='rig-check-') as folder:
+        tree = Path(folder)
+        for name in json.loads((ROOT / 'scripts/vendor-paths.json').read_text()):
+            destination = tree / name
+            destination.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(VENDOR / name, destination)
+        moved = (ROOT / 'MOVED-PATHS.txt').read_text().splitlines()
+        for name in moved:
+            source = ROOT / name
+            if source.is_dir():
+                shutil.copytree(source, tree / name, dirs_exist_ok=True,
+                                ignore=shutil.ignore_patterns('node_modules', '__pycache__', '*.pyc'))
+            elif source.is_file():
+                (tree / name).parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy2(source, tree / name)
+        # Node tests need installed packages, never a second source checkout.
+        for name in ('workspace', 'agents/rig/forge'):
+            candidates = [ROOT / name / 'node_modules', VENDOR / name / 'node_modules']
+            if name == 'workspace':
+                candidates.insert(0, ROOT / '.checks/workspace-node/node_modules')
+            source = next((p for p in candidates if p.is_dir()), None)
+            if source is None:
+                raise SystemExit('Missing Node dependencies for ' + name + '; see README.md')
+            (tree / name / 'node_modules').symlink_to(source.resolve(), target_is_directory=True)
+        env = dict(os.environ)
+        env['PYTHONPATH'] = ':'.join(map(str, [tree / 'tank', tree / 'tests', tree / 'agents/_chassis',
+                                             VENDOR / 'tank', VENDOR / 'agents/_chassis', VENDOR, tree]))
+        env.setdefault('READ1_CHROMIUM_EXECUTABLE', shutil.which('chromium') or '/usr/bin/chromium')
+        env['RIG_SCREENSHOT_DIR'] = str(output / 'screenshots')
+        env['PATH'] = str(tree / 'agents/rig/forge/node_modules/.bin') + ':' + env['PATH']
+        for name in ('POOL_SCHEMA_DATABASE_URL', 'RIG_TEST_DATABASE_URL'):
+            if not env.get(name):
+                raise SystemExit(name + ' must name a disposable local PostgreSQL database')
+        from urllib.parse import urlsplit
+        for name in ('POOL_SCHEMA_DATABASE_URL', 'RIG_TEST_DATABASE_URL'):
+            if urlsplit(env[name]).hostname not in ('localhost', '127.0.0.1', '::1'):
+                raise SystemExit(name + ' must use loopback TCP (the tests derive database URLs)')
+        tests = json.loads((ROOT / 'scripts/test-files.json').read_text())
+        discovered = sorted(str(p.relative_to(ROOT)) for p in (ROOT / 'tests').rglob('test_*.py'))
+        if sorted(tests) != discovered:
+            raise SystemExit('Test manifest is stale; include every product test file')
+        common = [sys.executable, '-m', 'pytest', '-q', '-ra', '-n', '2', '--dist=loadfile',
+                  '--disable-socket', '--allow-unix-socket', '--allow-hosts=127.0.0.1,localhost,::1',
+                  '--timeout=120']
+        # As in Tank's separate forge-image job, the actual CPU tool pipeline
+        # runs without collecting Tank fixtures that set placeholder API keys.
+        forge = ['tests/test_rig_forge_pipeline.py']
+        main = [test for test in tests if test not in forge]
+        code = subprocess.run([*common, '--junitxml=' + str(output / 'pytest.xml'), *main, *sys.argv[1:]], cwd=tree, env=env).returncode
+        forge_env = dict(env, RIG_FORGE_TOOL_ROOT=str(tree / 'agents/rig/forge'))
+        for key in ('TANK_KEY', 'TANK_KEY_RIG', 'TANK_API_KEY'):
+            forge_env.pop(key, None)
+        forge_code = subprocess.run([*common, '--junitxml=' + str(output / 'forge.xml'), *forge, *sys.argv[1:]], cwd=tree, env=forge_env).returncode
+        baseline = json.loads((ROOT / 'scripts/baseline-tests.json').read_text())
+        seen, skipped = set(), set()
+        for report in ('pytest.xml', 'forge.xml'):
+            for case in ET.parse(output / report).iter('testcase'):
+                identity = case.get('classname') + '::' + case.get('name')
+                seen.add(identity)
+                if case.find('skipped') is not None:
+                    skipped.add(identity)
+        missing = set(baseline['cases']) - seen
+        new_skips = skipped - set(baseline['conditional_skips'])
+        if missing or new_skips:
+            print('Missing baseline tests:', sorted(missing))
+            print('Newly skipped tests:', sorted(new_skips))
+            return 1
+        print(f'Baseline coverage preserved: {len(seen)} cases, {len(skipped)} existing conditional skips, no new skips.')
+        return code or forge_code
+
+
+if __name__ == '__main__':
+    raise SystemExit(main())
