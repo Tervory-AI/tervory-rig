@@ -107,3 +107,6 @@ tests/test_rig_v5_page.py
 tests/test_rig_finish_feeds.py
 tests/test_rig_finish_commerce.py
 tests/test_rig_finish_jobs.py
+tests/test_rig_gate4.py
+tests/rig_gate4_browser.mjs
+scripts/rig-dry-run.sh

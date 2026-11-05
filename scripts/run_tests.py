@@ -34,6 +34,11 @@ def main():
             elif source.is_file():
                 (tree / name).parent.mkdir(parents=True, exist_ok=True)
                 shutil.copy2(source, tree / name)
+        # Validate shared patches only in this disposable test tree. Tank and
+        # the source-verified vendor snapshot remain untouched.
+        for patch in sorted((ROOT / 'tank-patches').glob('*.patch')):
+            subprocess.run(['git', 'apply', '--check', str(patch)], cwd=tree, check=True)
+            subprocess.run(['git', 'apply', str(patch)], cwd=tree, check=True)
         # Node tests need installed packages, never a second source checkout.
         for name in ('workspace', 'agents/rig/forge'):
             candidates = [ROOT / name / 'node_modules', VENDOR / name / 'node_modules']

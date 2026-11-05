@@ -46,6 +46,7 @@
   "tests/test_rig_forge_seal.py",
   "tests/test_rig_forge_tank.py",
   "tests/test_rig_forge_workflow_concurrency.py",
+  "tests/test_rig_gate4.py",
   "tests/test_rig_gold.py",
   "tests/test_rig_isolation.py",
   "tests/test_rig_journey.py",
