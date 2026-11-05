@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 cd "$(dirname "$0")/.."
+export PYTHONDONTWRITEBYTECODE=1
 python scripts/check_vendor.py
 python scripts/test_vendor.py
 command -v gitleaks >/dev/null || { echo 'Install Gitleaks 8.30.1 before running checks.'; exit 1; }
