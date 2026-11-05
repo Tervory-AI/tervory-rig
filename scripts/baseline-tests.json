@@ -933,5 +933,21 @@
     "tests.test_rig_box_containers::test_rig_real_box_public_api_and_sealed_execution": "Explicit cloud Docker checks",
     "tests.test_rig_box_runtime::test_real_hermes_answers_from_standin_catalogue_with_tank_receipts": "Explicit pinned-Hermes cloud check",
     "tests.test_rig_forge_containers::test_real_container_isolation_and_private_health": "Runs in required forge-image CI job"
-  }
+  },
+  "standalone": [
+    {
+      "command": [
+        "node",
+        "tests/rig_feeds_admin_browser.mjs"
+      ]
+    },
+    {
+      "command": [
+        "node",
+        "tests/rig_delete_products/actions.test.cjs"
+      ],
+      "baseline_returncode": 1,
+      "baseline_error": "AssertionError [ERR_ASSERTION]: @/lib/trigger-signin-fetch"
+    }
+  ]
 }

@@ -49,6 +49,11 @@ def main():
         env.setdefault('READ1_CHROMIUM_EXECUTABLE', shutil.which('chromium') or '/usr/bin/chromium')
         env['RIG_SCREENSHOT_DIR'] = str(output / 'screenshots')
         env['PATH'] = str(tree / 'agents/rig/forge/node_modules/.bin') + ':' + env['PATH']
+        browser_tools = ROOT / 'scripts/browser-check/node_modules'
+        for module, variable in [('esbuild', 'RIG_ESBUILD_PATH'), ('playwright', 'RIG_PLAYWRIGHT_PATH')]:
+            if not (browser_tools / module).is_dir():
+                raise SystemExit('Install browser tools with npm ci --ignore-scripts --prefix scripts/browser-check')
+            env[variable] = str(browser_tools / module)
         for name in ('POOL_SCHEMA_DATABASE_URL', 'RIG_TEST_DATABASE_URL'):
             if not env.get(name):
                 raise SystemExit(name + ' must name a disposable local PostgreSQL database')
@@ -60,6 +65,21 @@ def main():
         discovered = sorted(str(p.relative_to(ROOT)) for p in (ROOT / 'tests').rglob('test_*.py'))
         if sorted(tests) != discovered:
             raise SystemExit('Test manifest is stale; include every product test file')
+        baseline = json.loads((ROOT / 'scripts/baseline-tests.json').read_text())
+        standalone_code = 0
+        for check in baseline['standalone']:
+            result = subprocess.run(check['command'], cwd=tree, env=env, capture_output=True, text=True, timeout=120)
+            log = result.stdout + result.stderr
+            name = Path(check['command'][-1]).name
+            (output / (name + '.log')).write_text(log)
+            if result.returncode == 0:
+                print(f'Standalone check passed: {name}', flush=True)
+            elif (result.returncode == check.get('baseline_returncode')
+                  and check.get('baseline_error', '') in log and check.get('baseline_error')):
+                print(f'Existing Tank failure reproduced: {name}: {check["baseline_error"]}', flush=True)
+            else:
+                print(log, flush=True)
+                standalone_code = result.returncode
         common = [sys.executable, '-m', 'pytest', '-q', '-ra', '-n', '2', '--dist=loadfile',
                   '--disable-socket', '--allow-unix-socket', '--allow-hosts=127.0.0.1,localhost,::1',
                   '--timeout=120']
@@ -72,7 +92,6 @@ def main():
         for key in ('TANK_KEY', 'TANK_KEY_RIG', 'TANK_API_KEY'):
             forge_env.pop(key, None)
         forge_code = subprocess.run([*common, '--junitxml=' + str(output / 'forge.xml'), *forge, *sys.argv[1:]], cwd=tree, env=forge_env).returncode
-        baseline = json.loads((ROOT / 'scripts/baseline-tests.json').read_text())
         seen, skipped = set(), set()
         for report in ('pytest.xml', 'forge.xml'):
             for case in ET.parse(output / report).iter('testcase'):
@@ -87,7 +106,7 @@ def main():
             print('Newly skipped tests:', sorted(new_skips))
             return 1
         print(f'Baseline coverage preserved: {len(seen)} cases, {len(skipped)} existing conditional skips, no new skips.')
-        return code or forge_code
+        return standalone_code or code or forge_code
 
 
 if __name__ == '__main__':
