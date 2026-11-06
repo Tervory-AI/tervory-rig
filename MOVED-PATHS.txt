@@ -116,3 +116,4 @@ tests/test_rig_r3d.py
 tests/rig_r3d_browser.mjs
 tests/fixtures/rig_r3d
 scripts/rig-forge.sh
+tests/test_rig_r3d_page.py
