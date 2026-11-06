@@ -69,6 +69,7 @@
   "tests/test_rig_quotes_hosting.py",
   "tests/test_rig_quotes_limits.py",
   "tests/test_rig_quotes_postgres.py",
+  "tests/test_rig_r3d.py",
   "tests/test_rig_recall.py",
   "tests/test_rig_recall_window.py",
   "tests/test_rig_rooms.py",
