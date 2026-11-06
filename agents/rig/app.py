@@ -437,10 +437,17 @@ async def _lifespan(app: FastAPI):
             await ensure_schedules(conn, schema_for(AGENT), nightly)
         from rigbox.price_events import consume_loop
         consumer = asyncio.create_task(consume_loop(service, app.state.http))
+        from rigbox.savings import worker as savings_worker
+        savings_task = asyncio.create_task(savings_worker(service))
         try:
             async with serve_retailer(service):
                 yield
         finally:
+            savings_task.cancel()
+            pending = list(getattr(service, '_savings_tasks', ()))
+            for task in pending:
+                task.cancel()
+            await asyncio.gather(savings_task, *pending, return_exceptions=True)
             consumer.cancel()
             await asyncio.gather(consumer, return_exceptions=True)
             if cart_worker is not None:
@@ -451,13 +458,17 @@ async def _lifespan(app: FastAPI):
 app.router.lifespan_context = _lifespan
 
 
-class _TankModels:
-    def __init__(self, tank: Any) -> None:
-        self.tank = tank
+from rigbox.inference import Models
 
+
+class _TankModels(Models):
     async def complete(self, tenant_id: str, task_type: str, messages: list[dict[str, str]]) -> str:
-        result = await self.tank.route(tenant_id, task_type, messages)
-        return str(result.get("content") or "")
+        from rigbox.savings import model_started, model_result
+        model_started()
+        async with asyncio.timeout(150):
+            result = await self.tank.route(tenant_id, task_type, messages)
+        model_result(result)
+        return str(result.get('content') or '')
 
 
 def _public_report(report: dict) -> dict:

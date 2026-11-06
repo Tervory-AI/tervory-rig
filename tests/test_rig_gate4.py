@@ -163,7 +163,8 @@ async def test_forge_missing_storage_and_gpu_settings_never_launch(monkeypatch, 
     async with service.lifespan(service.app):
         result = await service.configuration()
         assert result['storage']['missing_settings'] == list(GROUPS['storage'])
-        assert result['gpu']['missing_settings'] == list(GROUPS['gpu'])
+        # The provider token is now owned by Tank, never installed in Forge.
+        assert result['gpu']['missing_settings'] == ['HF_JOBS_NAMESPACE']
         with pytest.raises(HTTPException) as error:
             await service.submit(job())
         assert error.value.status_code == 503

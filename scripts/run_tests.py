@@ -36,6 +36,10 @@ def main():
                 shutil.copy2(source, tree / name)
         # Validate shared patches only in this disposable test tree. Tank and
         # the source-verified vendor snapshot remain untouched.
+        # Rig's additive command/routes patch also updates Tank's frozen registry.
+        for source, name in [('registry-base.golden', 'registry_frozen.golden'),
+                             ('registry_snapshot.py', 'test_registry_frozen.py')]:
+            shutil.copy2(ROOT / 'scripts' / source, tree / 'tests' / name)
         for patch in sorted((ROOT / 'tank-patches').glob('*.patch')):
             subprocess.run(['git', 'apply', '--check', str(patch)], cwd=tree, check=True)
             subprocess.run(['git', 'apply', str(patch)], cwd=tree, check=True)
