@@ -110,3 +110,5 @@ tests/test_rig_finish_jobs.py
 tests/test_rig_gate4.py
 tests/rig_gate4_browser.mjs
 scripts/rig-dry-run.sh
+tests/test_rig_gate5.py
+tests/rig_gate5_browser.mjs
