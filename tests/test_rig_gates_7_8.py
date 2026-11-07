@@ -40,6 +40,12 @@ from request_signing import sign_request
 from rig_brain_client import brain_enabled, brain_url
 
 
+@pytest.fixture(autouse=True)
+def opted_in_memory(monkeypatch):
+    # These unit scenarios explicitly exercise opt-in behavior, never deployment defaults.
+    monkeypatch.setenv("RIG_MEMORY_ENABLED", "true")
+
+
 FIXED_COST = dict(FIXED_FAKE_PER_CALL)
 
 
@@ -302,6 +308,8 @@ def test_fingerprint_and_secrets():
 
 def test_memory_enabled_env(monkeypatch):
     monkeypatch.delenv("RIG_MEMORY_ENABLED", raising=False)
+    assert memory_enabled() is False
+    monkeypatch.setenv("RIG_MEMORY_ENABLED", "true")
     assert memory_enabled() is True
     monkeypatch.setenv("RIG_MEMORY_ENABLED", "off")
     assert memory_enabled() is False

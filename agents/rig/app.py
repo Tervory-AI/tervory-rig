@@ -469,7 +469,7 @@ class _TankModels(Models):
     async def complete(self, tenant_id: str, task_type: str, messages: list[dict[str, str]]) -> str:
         from rigbox.savings import model_started, model_result
         from actor_context import get_verified_actor
-        from gates_memory import FIXED_FAKE_PER_CALL, MemoryScopeError, run_with_memory
+        from gates_memory import MemoryScopeError, run_with_memory
         from rig_brain_client import brain_then_route
         model_started()
         async with asyncio.timeout(150):
@@ -496,20 +496,20 @@ class _TankModels(Models):
                     messages=messages,
                 )
                 return {
-                    "cost_usd": float(routed.get("cost_usd") or FIXED_FAKE_PER_CALL["cost_usd"]),
-                    "tokens_in": int(routed.get("tokens_in") or FIXED_FAKE_PER_CALL["tokens_in"]),
-                    "tokens_out": int(routed.get("tokens_out") or FIXED_FAKE_PER_CALL["tokens_out"]),
+                    "cost_usd": routed.get("cost_usd"),
+                    "tokens_in": int(routed.get("tokens_in") or 0),
+                    "tokens_out": int(routed.get("tokens_out") or 0),
                     "result": {
                         "content": routed.get("content") or "",
                         "brain": routed.get("brain"),
                         "past_builds": list((task or {}).get("past_builds") or []),
                         "quotes": list((task or {}).get("quotes") or []),
                     },
-                    **{k: routed[k] for k in ("content", "brain") if k in routed},
+                    **{k: routed[k] for k in ("content", "brain", "ledger_id") if k in routed},
                 }
 
             actor = get_verified_actor()
-            task = {"query": (messages[-1].get("content") if messages else "") or task_type, "text": task_type}
+            task = {"query": (messages[-1].get("content") if messages else "") or task_type, "text": task_type, "messages": messages}
             if memory is not None and actor is not None:
                 try:
                     receipt = await run_with_memory(
@@ -540,6 +540,7 @@ class _TankModels(Models):
                     "tokens_out": paid_out.get("tokens_out"),
                     "brain": paid_out.get("brain") or (paid_out.get("result") or {}).get("brain"),
                     "memory_status": "skipped_unverified",
+                    **({"ledger_id": paid_out["ledger_id"]} if paid_out.get("ledger_id") else {}),
                 }
         model_result(result)
         return str(result.get('content') or '')

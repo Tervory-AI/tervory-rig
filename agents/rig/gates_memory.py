@@ -32,7 +32,7 @@ FORBIDDEN_SECRET_MARKERS = (
 # SETTING RIG_MEMORY_ENABLED — user can switch memory off; repeats then pay again.
 # SETTING RIG_RECALL_TOKEN_BUDGET — fixed cap for summarised recall context.
 DEFAULT_RECALL_TOKEN_BUDGET = 256
-_FINGERPRINT_KEYS = ("query", "product_id", "setup", "parts", "store", "text")
+_RUN_KEYS = frozenset({"task_id", "run_id", "request_id"})
 
 FIXED_FAKE_PER_CALL = {"cost_usd": 0.05, "tokens_in": 10, "tokens_out": 3}
 
@@ -61,8 +61,16 @@ class MemoryControlError(ValueError):
     """Memory control refuses the requested action."""
 
 
+def refuse_auth_failure(exc: Exception) -> None:
+    """The shipped MemoryClient exposes status only; auth is never an outage."""
+    if isinstance(exc, (PermissionError, MemoryScopeError)) or str(exc) in {
+        "hermes answered 401", "hermes answered 403",
+    }:
+        raise MemoryScopeError("Rig memory authorization refused") from None
+
+
 def memory_enabled() -> bool:
-    raw = os.environ.get("RIG_MEMORY_ENABLED", "true").strip().lower()
+    raw = os.environ.get("RIG_MEMORY_ENABLED", "false").strip().lower()
     return raw not in {"0", "false", "no", "off"}
 
 
@@ -214,7 +222,7 @@ def select_tenant_user_memories(
 
 
 def task_input_fingerprint(task: dict[str, Any]) -> str:
-    payload = {key: task.get(key) for key in _FINGERPRINT_KEYS}
+    payload = {key: value for key, value in task.items() if key not in _RUN_KEYS}
     raw = json.dumps(payload, sort_keys=True, ensure_ascii=False, default=str, separators=(",", ":"))
     return hashlib.sha256(raw.encode("utf-8")).hexdigest()
 
@@ -286,7 +294,7 @@ def approved_outcome_from_memories(
 
 def is_cache_eligible(task_key: str, task: dict[str, Any] | None = None) -> bool:
     del task
-    return str(task_key) in CACHE_ELIGIBLE_TASK_TYPES or str(task_key).startswith("rig.")
+    return str(task_key) in CACHE_ELIGIBLE_TASK_TYPES
 
 
 class FakeMemory:
@@ -349,13 +357,14 @@ class FakeMemory:
             rows = filtered
         return deepcopy(rows)
 
-    async def forget(self, memory_id: str, tenant_id: str) -> None:
+    async def forget(self, memory_id: str, tenant_id: str, *, user_id: str | None = None) -> None:
         tenant = str(tenant_id)
         wanted = str(memory_id)
         before = len(self.rows)
         self.rows = [
             row for row in self.rows
-            if not (row["id"] == wanted and row["tenant_id"] == tenant)
+            if not (row["id"] == wanted and row["tenant_id"] == tenant
+                    and (user_id is None or (row.get("meta") or {}).get("user_id") == user_id))
         ]
         if len(self.rows) < before:
             self.forgets += 1
@@ -439,7 +448,7 @@ async def run_with_memory(
             receipt["memory_enabled"] = False
         paid = await paid_call(deepcopy(task))
         receipt["paid_calls"] = 1
-        receipt["cost_usd"] = float(paid.get("cost_usd") or 0)
+        receipt["cost_usd"] = float(paid["cost_usd"]) if paid.get("cost_usd") is not None else None
         receipt["tokens_in"] = int(paid.get("tokens_in") or 0)
         receipt["tokens_out"] = int(paid.get("tokens_out") or 0)
         receipt["result"] = paid.get("result", paid)
@@ -455,8 +464,9 @@ async def run_with_memory(
         return await _pay("global", memory_status="off")
 
     try:
-        setting_rows = await memory.records(tenant)
-    except Exception:
+        setting_rows = await memory.records(tenant, user_id=user)
+    except Exception as exc:
+        refuse_auth_failure(exc)
         # Service outage on settings read: continue without memory, never repeat.
         paid_receipt = await _pay("records_outage", memory_status="memory unavailable")
         return paid_receipt
@@ -466,7 +476,8 @@ async def run_with_memory(
     try:
         # Pass verified actor user_id; Hermes/FakeMemory scopes — no product filter.
         recalled = await memory.recall(tenant, task_key, kind=None, limit=32, user_id=user)
-    except Exception:
+    except Exception as exc:
+        refuse_auth_failure(exc)
         return await _pay("recall_outage", memory_status="memory unavailable")
 
     corrections = corrections_from_memories(recalled)
@@ -502,7 +513,7 @@ async def run_with_memory(
     else:
         paid = await paid_call(deepcopy(task))
         receipt["paid_calls"] = 1
-        receipt["cost_usd"] = float(paid.get("cost_usd") or 0)
+        receipt["cost_usd"] = float(paid["cost_usd"]) if paid.get("cost_usd") is not None else None
         receipt["tokens_in"] = int(paid.get("tokens_in") or 0)
         receipt["tokens_out"] = int(paid.get("tokens_out") or 0)
         receipt["result"] = paid.get("result", paid)
@@ -538,7 +549,7 @@ async def run_with_memory(
             "tokens_in": receipt["tokens_in"],
             "tokens_out": receipt["tokens_out"],
         }
-        approved_flag = bool(receipt["paid_calls"] == 1) or bool(result_obj.get("answered_from_memory"))
+        approved_flag = (receipt["paid_calls"] == 1 and receipt["cost_usd"] is not None) or bool(result_obj.get("answered_from_memory"))
         outcome_to_store = deepcopy(result_obj)
         saved = await memory.remember(
             tenant,
@@ -556,7 +567,8 @@ async def run_with_memory(
             },
         )
         receipt["steps"].append({"action": "remember", "memory_id": saved["id"], "source": f"rig:task:{task_key}"})
-    except Exception:
+    except Exception as exc:
+        refuse_auth_failure(exc)
         receipt["steps"].append({"action": "remember_failed", "status": "memory unavailable"})
         if receipt["memory_status"] == "ok":
             receipt["memory_status"] = "memory unavailable"

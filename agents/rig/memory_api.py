@@ -17,13 +17,11 @@ from gates_memory import (
     MEMORY_OFF_KIND,
     MEMORY_OFF_SOURCE,
     MEMORY_OFF_TEXT,
-    MemoryScopeError,
     build_memory_text,
     memory_enabled,
     memory_kinds,
     memory_off_from_rows,
     owned_memory_row,
-    require_authenticated_scope,
     select_tenant_user_memories,
 )
 from request_signing import room_key, verify_signed_actor
@@ -101,7 +99,7 @@ def attach_memory_routes(app: FastAPI) -> None:
         if not memory_enabled():
             return {"memories": [], "memory_enabled": False, "count": 0}
         memory = _memory_client(app)
-        rows = await memory.records(actor_tenant, tier=tier)
+        rows = await memory.records(actor_tenant, user_id=actor_user, tier=tier)
         if memory_off_from_rows(rows, tenant_id=actor_tenant, user_id=actor_user):
             return {"memories": [], "memory_enabled": False, "count": 0}
         scoped = select_tenant_user_memories(rows, tenant_id=actor_tenant, user_id=actor_user)
@@ -121,7 +119,7 @@ def attach_memory_routes(app: FastAPI) -> None:
         if not memory_enabled():
             raise HTTPException(status_code=409, detail="Memory is switched off")
         memory = _memory_client(app)
-        rows = await memory.records(actor_tenant)
+        rows = await memory.records(actor_tenant, user_id=actor_user)
         if memory_off_from_rows(rows, tenant_id=actor_tenant, user_id=actor_user):
             raise HTTPException(status_code=409, detail="Memory is switched off")
         if body.kind not in memory_kinds():
@@ -140,6 +138,7 @@ def attach_memory_routes(app: FastAPI) -> None:
             body.text,
             body.kind,
             body.source,
+            user_id=actor_user,
             meta={
                 "user_id": actor_user,
                 "task_key": body.task_key,
@@ -163,7 +162,7 @@ def attach_memory_routes(app: FastAPI) -> None:
         if not memory_enabled():
             raise HTTPException(status_code=409, detail="Memory is switched off")
         memory = _memory_client(app)
-        rows = await memory.records(actor_tenant)
+        rows = await memory.records(actor_tenant, user_id=actor_user)
         owned = owned_memory_row(
             rows,
             memory_id=body.memory_id,
@@ -172,7 +171,7 @@ def attach_memory_routes(app: FastAPI) -> None:
         )
         if owned is None:
             raise HTTPException(status_code=403, detail="Memory ownership required")
-        await memory.forget(body.memory_id, actor_tenant)
+        await memory.forget(body.memory_id, actor_tenant, user_id=actor_user)
         return {"ok": True, "forgotten": body.memory_id, "user_id": actor_user}
 
     @app.post("/memory/switch")
@@ -189,7 +188,7 @@ def attach_memory_routes(app: FastAPI) -> None:
         if not memory_enabled():
             raise HTTPException(status_code=409, detail="Memory is switched off globally")
         memory = _memory_client(app)
-        rows = await memory.records(actor_tenant)
+        rows = await memory.records(actor_tenant, user_id=actor_user)
         off_rows = [
             row
             for row in select_tenant_user_memories(
@@ -204,11 +203,12 @@ def attach_memory_routes(app: FastAPI) -> None:
                 build_memory_text(summary=MEMORY_OFF_TEXT, receipt="control=off"),
                 MEMORY_OFF_KIND,
                 MEMORY_OFF_SOURCE,
+                user_id=actor_user,
                 meta={"user_id": actor_user, "task_key": "memory_control", "control": "off"},
             )
             return {"ok": True, "memory_enabled": False, "user_id": actor_user}
         if body.enabled is True and currently_off:
             for row in off_rows:
-                await memory.forget(str(row["id"]), actor_tenant)
+                await memory.forget(str(row["id"]), actor_tenant, user_id=actor_user)
             return {"ok": True, "memory_enabled": True, "user_id": actor_user}
         return {"ok": True, "memory_enabled": not currently_off, "user_id": actor_user}
