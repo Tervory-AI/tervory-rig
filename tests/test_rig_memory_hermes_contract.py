@@ -62,9 +62,9 @@ sys.path.insert(0, str(_hermes_root))
 # Prefer CURRENT chassis from hermes root / vendor — not a product filter helper.
 sys.path.insert(0, str(VENDOR / "agents" / "_chassis"))
 
-from chassis.memory import MemoryClient  # noqa: E402
-from hermes.service import create_app  # noqa: E402
-from hermes.store import InMemoryStore  # noqa: E402
+from chassis.memory import MemoryClient
+from hermes.service import create_app
+from hermes.store import InMemoryStore
 
 RIG_AGENT_KEY = "fixture-rig-" + hashlib.sha256(b"rig-contract").hexdigest()[:24]
 OTHER_AGENT_KEY = "fixture-tiger-" + hashlib.sha256(b"tiger-contract").hexdigest()[:24]

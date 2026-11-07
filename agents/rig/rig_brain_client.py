@@ -125,7 +125,7 @@ async def brain_then_route(
             }
             if gap.get("gap_filled") and gap.get("content") and not gap.get("receipt", {}).get("model_receipts"):
                 brain_meta["gap_content_chars"] = len(str(gap["content"]))
-        except Exception as exc:  # noqa: BLE001 — paid Tank route still proceeds
+        except Exception as exc:
             brain_meta["error"] = type(exc).__name__
             brain_meta["called"] = True
             brain_meta["tasks"] = {"status": "unavailable", "gap_filled": False}

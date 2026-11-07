@@ -20,7 +20,7 @@ sys.path.insert(0, str(ROOT / "agents"))
 sys.path.insert(0, str(ROOT / "vendor" / "tervory-tank" / "agents" / "_chassis"))
 sys.path.insert(0, str(ROOT / "vendor" / "tervory-tank"))
 
-from gates_memory import (  # noqa: E402
+from gates_memory import (
     FIXED_FAKE_PER_CALL,
     MEMORY_OFF_KIND,
     MEMORY_OFF_SOURCE,
@@ -35,9 +35,9 @@ from gates_memory import (  # noqa: E402
     select_tenant_user_memories,
     task_input_fingerprint,
 )
-from memory_api import attach_memory_routes  # noqa: E402
-from request_signing import sign_request  # noqa: E402
-from rig_brain_client import brain_enabled, brain_url  # noqa: E402
+from memory_api import attach_memory_routes
+from request_signing import sign_request
+from rig_brain_client import brain_enabled, brain_url
 
 
 FIXED_COST = dict(FIXED_FAKE_PER_CALL)
