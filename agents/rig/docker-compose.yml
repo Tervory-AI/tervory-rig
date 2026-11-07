@@ -44,8 +44,8 @@ services:
       # SETTING RIG_BRAIN_ENABLED — opt-in; default false (nothing switches on).
       RIG_BRAIN_ENABLED: ${RIG_BRAIN_ENABLED:-false}
       RIG_BRAIN_URL: ${RIG_BRAIN_URL:-http://rig-brain:8001}
-      # SETTING RIG_MEMORY_ENABLED — global memory switch; default on.
-      RIG_MEMORY_ENABLED: ${RIG_MEMORY_ENABLED:-true}
+      # SETTING RIG_MEMORY_ENABLED — global memory switch; opt-in only.
+      RIG_MEMORY_ENABLED: ${RIG_MEMORY_ENABLED:-false}
       DATA_DIR: /data
     volumes:
       - agent_rig_data:/data
