@@ -678,6 +678,6 @@ def test_compose_brain_profile_opt_in():
     cfg = yaml.safe_load((ROOT / "agents/rig/docker-compose.yml").read_text())
     env = cfg["services"]["agent-rig"]["environment"]
     assert env["RIG_BRAIN_ENABLED"] == "${RIG_BRAIN_ENABLED:-false}"
-    assert env["RIG_MEMORY_ENABLED"] == "${RIG_MEMORY_ENABLED:-true}"
+    assert env["RIG_MEMORY_ENABLED"] == "${RIG_MEMORY_ENABLED:-false}"
     assert cfg["services"]["rig-brain"]["profiles"] == ["brain"]
     assert cfg["services"]["rig-sandbox"]["profiles"] == ["brain"]
