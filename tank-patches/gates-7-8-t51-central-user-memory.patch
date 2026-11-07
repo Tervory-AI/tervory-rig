@@ -1,0 +1,391 @@
+diff --git a/agents/_chassis/chassis/memory.py b/agents/_chassis/chassis/memory.py
+index 676178a..e7f2c75 100644
+--- a/agents/_chassis/chassis/memory.py
++++ b/agents/_chassis/chassis/memory.py
+@@ -30,29 +30,41 @@ class MemoryClient:
+         return f"MemoryClient(agent={self._agent!r})"
+ 
+     async def remember(self, tenant_id: str, text: str, kind: str, source: str, *,
++                       user_id: str | None = None,
+                        evidence: list[str] | None = None, confidence: float = .5,
+                        record_id: str | None = None, row_id: str | None = None,
+                        last_verified: str | None = None, meta: dict | None = None,
+-                       index: bool = True) -> dict[str, Any]:
++                       index: bool = True, tenant_wide: bool = False) -> dict[str, Any]:
++        """Write memory. Personal rows always stamp meta.user_id; tenant-wide omit it.
++
++        user_id must come from the verified signed-in actor, never a request body.
++        """
+         from uuid import UUID
+         identity = {"id": str(UUID(record_id))} if record_id is not None else {}
+-        data = await self._send(
+-            "POST",
+-            "/memories",
+-            {
+-                **identity,
+-                "tenant_id": str(tenant_id),
+-                "text": text,
+-                "kind": kind,
+-                "source": source,
+-                "evidence": evidence or [],
+-                "confidence": confidence,
+-                **({"id": row_id} if row_id else {}),
+-                **({"last_verified": last_verified} if last_verified else {}),
+-                **({"meta": meta} if meta is not None else {}),
+-                **({"index": False} if not index else {}),
+-            },
+-        )
++        payload_meta = dict(meta or {})
++        if tenant_wide:
++            payload_meta.pop("user_id", None)
++        else:
++            uid = (user_id or payload_meta.get("user_id") or "").strip()
++            if not uid:
++                raise ValueError("user_id required for personal memory")
++            payload_meta["user_id"] = uid
++        body = {
++            **identity,
++            "tenant_id": str(tenant_id),
++            "text": text,
++            "kind": kind,
++            "source": source,
++            "evidence": evidence or [],
++            "confidence": confidence,
++            "meta": payload_meta,
++            **({"id": row_id} if row_id else {}),
++            **({"last_verified": last_verified} if last_verified else {}),
++            **({"index": False} if not index else {}),
++        }
++        if user_id and not tenant_wide:
++            body["user_id"] = str(user_id).strip()
++        data = await self._send("POST", "/memories", body)
+         if not isinstance(data, dict):
+             raise RuntimeError("hermes answer was not an object")
+         return data
+@@ -62,6 +74,7 @@ class MemoryClient:
+         tenant_id: str,
+         query: str,
+         *,
++        user_id: str | None = None,
+         kind: str | None = None,
+         limit: int | None = None,
+         tier: str = 'client',
+@@ -75,6 +88,8 @@ class MemoryClient:
+             body["kind"] = kind
+         if limit is not None:
+             body["limit"] = limit
++        if user_id is not None and str(user_id).strip():
++            body["user_id"] = str(user_id).strip()
+         data = await self._send("POST", "/recall", body)
+         if not isinstance(data, dict) or not isinstance(data.get("memories"), list):
+             raise RuntimeError("hermes answer was not an object")
+@@ -85,7 +100,7 @@ class MemoryClient:
+             memories.append(item)
+         return memories
+ 
+-    async def records(self, tenant_id: str, *, tier: str = "client") -> list[dict[str, Any]]:
++    async def records(self, tenant_id: str, *, user_id: str | None = None, tier: str = "client") -> list[dict[str, Any]]:
+         """SQL listing only; never performs recall or an embedding search."""
+         from uuid import UUID
+         from urllib.parse import urlencode
+@@ -93,8 +108,10 @@ class MemoryClient:
+             raise ValueError("invalid memory tier")
+         rows = []
+         for offset in range(0, 20000, 200):
+-            data = await self._send("GET", "/records?" + urlencode({"tenant_id": str(UUID(tenant_id)), "tier": tier,
+-                                                                    "limit": 200, "offset": offset}))
++            params = {"tenant_id": str(UUID(tenant_id)), "tier": tier, "limit": 200, "offset": offset}
++            if user_id is not None and str(user_id).strip():
++                params["user_id"] = str(user_id).strip()
++            data = await self._send("GET", "/records?" + urlencode(params))
+             if not isinstance(data, dict) or not isinstance(data.get("memories"), list) or any(not isinstance(row, dict) for row in data["memories"]):
+                 raise RuntimeError("hermes answer was not an object")
+             page = data["memories"]
+@@ -110,6 +127,8 @@ class MemoryClient:
+     async def _send(self, method: str, path: str, body: dict[str, Any] | None = None) -> Any:
+         if not self._api_key:
+             raise RuntimeError("tank key is not set")
++        if "/v1/memory" in self._base:
++            raise RuntimeError("MemoryClient must call Hermes directly; Tank /v1/memory is banned")
+         headers = {"X-Tank-Key": self._api_key}
+         try:
+             if self._http is not None:
+diff --git a/hermes/record_routes.py b/hermes/record_routes.py
+index acea97a..964ee8e 100644
+--- a/hermes/record_routes.py
++++ b/hermes/record_routes.py
+@@ -84,12 +84,18 @@ def register_record_routes(app, records, resolve_agent):
+         tenant_id: uuid.UUID,
+         agent: str | None = None,
+         tier: Literal["client", "platform"] = "client",
++        user_id: str | None = Query(default=None, max_length=200),
+         x_tank_key: str = Header(default=""),
+         limit: int = Query(default=50, ge=1, le=200),
+         offset: int = Query(default=0, ge=0),
+     ):
+         selected = resolve_agent(identify(x_tank_key), agent, write=False)
+-        return {"memories": await ready(selected).list(selected, str(tenant_id), tier, limit, offset)}
++        from hermes.service import TENANT_WIDE_KINDS
++        return {"memories": await ready(selected).list(
++            selected, str(tenant_id), tier, limit, offset,
++            user_id=(user_id or "").strip() or None,
++            tenant_wide_kinds=TENANT_WIDE_KINDS.get(selected, frozenset()),
++        )}
+ 
+     @app.get("/reference-corpora")
+     async def references(
+diff --git a/hermes/records.py b/hermes/records.py
+index 1a214d7..f6e1c46 100644
+--- a/hermes/records.py
++++ b/hermes/records.py
+@@ -223,22 +223,47 @@ class Records:
+         return public_row(row) if row else None
+ 
+     async def list(
+-        self, agent: str, tenant: str, tier: str = "client", limit: int = 50, offset: int = 0
++        self, agent: str, tenant: str, tier: str = "client", limit: int = 50, offset: int = 0,
++        *, user_id: str | None = None, tenant_wide_kinds: frozenset[str] | None = None,
+     ) -> list[dict]:
+         if tier not in ("client", "platform"):
+             raise ValueError("Read-only reference corpus")
+         owner = PLATFORM_TENANT if tier == "platform" else tenant
++        wide = frozenset(tenant_wide_kinds or ())
+         async with self.pool.acquire() as conn:
+-            rows = await conn.fetch(
+-                _sql(
+-                    """SELECT * FROM {schema}.memory_records
+-                WHERE tenant_id=$1 AND tier=$2 ORDER BY created_at DESC,id LIMIT $3 OFFSET $4""",
+-                    self.schema(agent),
+-                ),
+-                uuid.UUID(owner),
+-                tier,
+-                limit, offset,
+-            )
++            if user_id:
++                # Filter by user_id in SQL BEFORE any later search/list use.
++                rows = await conn.fetch(
++                    _sql(
++                        """SELECT * FROM {schema}.memory_records
++                    WHERE tenant_id=$1 AND tier=$2
++                      AND (
++                        meta->>'user_id' = $5
++                        OR (
++                          COALESCE(meta->>'user_id','') = ''
++                          AND kind = ANY($6::text[])
++                        )
++                      )
++                    ORDER BY created_at DESC,id LIMIT $3 OFFSET $4""",
++                        self.schema(agent),
++                    ),
++                    uuid.UUID(owner),
++                    tier,
++                    limit, offset,
++                    str(user_id),
++                    list(wide),
++                )
++            else:
++                rows = await conn.fetch(
++                    _sql(
++                        """SELECT * FROM {schema}.memory_records
++                    WHERE tenant_id=$1 AND tier=$2 ORDER BY created_at DESC,id LIMIT $3 OFFSET $4""",
++                        self.schema(agent),
++                    ),
++                    uuid.UUID(owner),
++                    tier,
++                    limit, offset,
++                )
+         return [public_row(row) for row in rows]
+ 
+     async def founder_get(self, row_id: uuid.UUID) -> dict | None:
+@@ -273,16 +298,49 @@ class Records:
+         kind: str | None,
+         limit: int,
+         tier: str,
++        *,
++        user_id: str | None = None,
++        tenant_wide_kinds: frozenset[str] | None = None,
+     ) -> list[dict]:
+         if tier not in ("client", "platform"):
+             raise ValueError("Read-only reference corpus")
+         owner = PLATFORM_TENANT if tier == "platform" else tenant
++        wide = frozenset(tenant_wide_kinds or ())
++        # When user_id is set, restrict candidate ids in SQL BEFORE vector search.
++        allowed_ids: set[str] | None = None
++        if user_id:
++            async with self.pool.acquire() as conn:
++                id_rows = await conn.fetch(
++                    _sql(
++                        """SELECT id FROM {schema}.memory_records
++                    WHERE tenant_id=$1 AND tier=$2
++                      AND (
++                        meta->>'user_id' = $3
++                        OR (
++                          COALESCE(meta->>'user_id','') = ''
++                          AND kind = ANY($4::text[])
++                        )
++                      )
++                      AND ($5::text IS NULL OR kind = $5)""",
++                        self.schema(agent),
++                    ),
++                    uuid.UUID(owner),
++                    tier,
++                    str(user_id),
++                    list(wide),
++                    kind,
++                )
++            allowed_ids = {str(r["id"]) for r in id_rows}
++            if not allowed_ids:
++                return []
+         vector = await asyncio.to_thread(self.encoder.embed, query)
+         hits = await asyncio.to_thread(
+             self.index.search, agent, owner, tier, vector, self.model, kind, limit
+         )
+         results = []
+         for row_id, score in hits:
++            if allowed_ids is not None and str(row_id) not in allowed_ids:
++                continue
+             row = await self.get(agent, owner, row_id, tier)
+             if (
+                 row
+diff --git a/hermes/service.py b/hermes/service.py
+index 48b7e7f..cb6248e 100644
+--- a/hermes/service.py
++++ b/hermes/service.py
+@@ -30,6 +30,26 @@ log = logging.getLogger("hermes")
+ DEDUPE_SCORE = 0.97
+ Connect = Callable[[], tuple[MemoryStore, Embedder]]
+ 
++# Per-agent record kinds that may omit meta.user_id (tenant-wide). All other
++# kinds are personal and require user_id. Products declare via this map only.
++TENANT_WIDE_KINDS: dict[str, frozenset[str]] = {
++    "trigger": frozenset(),  # Trigger: every kind is personal
++    "rig": frozenset({"rig.store_preference"}),  # store prefs visible to whole tenant
++}
++
++
++def _tenant_wide(agent: str, kind: str) -> bool:
++    return kind in TENANT_WIDE_KINDS.get(agent, frozenset())
++
++
++def _personal_user_id(meta: dict, user_id: str | None) -> str | None:
++    if user_id is not None and str(user_id).strip():
++        return str(user_id).strip()
++    raw = meta.get("user_id") if isinstance(meta, dict) else None
++    if raw is not None and str(raw).strip():
++        return str(raw).strip()
++    return None
++
+ 
+ class MemoryIn(BaseModel):
+     model_config = ConfigDict(extra="forbid", allow_inf_nan=False)
+@@ -38,6 +58,7 @@ class MemoryIn(BaseModel):
+     kind: str = Field(min_length=1, max_length=80, pattern=r"^[a-z][a-z0-9_.]{0,79}$")
+     source: str = Field(min_length=1, max_length=2000)
+     meta: dict[str, Any] = Field(default_factory=dict)
++    user_id: str | None = Field(default=None, max_length=200)
+     agent: str | None = Field(default=None, max_length=61)
+     evidence: list[str] = Field(default_factory=list, max_length=100)
+     confidence: float = Field(default=.5, ge=0, le=1)
+@@ -52,6 +73,7 @@ class RecallIn(BaseModel):
+     query: str = Field(min_length=1, max_length=2000)
+     kind: str | None = Field(default=None, max_length=80, pattern=r"^[a-z][a-z0-9_.]{0,79}$")
+     limit: int = Field(default=8, ge=1, le=50)
++    user_id: str | None = Field(default=None, max_length=200)
+     agent: str | None = Field(default=None, max_length=61)
+     tier: Literal['client', 'platform'] = 'client'
+ 
+@@ -148,11 +170,19 @@ def create_app(
+         _json_meta(body.meta)
+         caller = caller_agent(x_tank_key)
+         agent = resolve_agent(caller, body.agent, write=True)
++        meta = dict(body.meta)
++        uid = _personal_user_id(meta, body.user_id)
++        if _tenant_wide(agent, body.kind):
++            meta.pop("user_id", None)
++        else:
++            if not uid:
++                raise HTTPException(422, "user_id required for personal memory")
++            meta["user_id"] = uid
+         if holder['records'] is not None:
+             try:
+                 saved = await holder['records'].save(agent,str(body.tenant_id),body.text,
+                     list(dict.fromkeys([body.source,*body.evidence])),confidence=body.confidence,
+-                    last_verified=body.last_verified,kind=body.kind,meta=body.meta,
++                    last_verified=body.last_verified,kind=body.kind,meta=meta,
+                     row_id=str(body.id) if body.id else None, **({"index": False} if not body.index else {}))
+                 return JSONResponse(saved,status_code=201)
+             except ClaimTooLong as exc:
+@@ -176,7 +206,7 @@ def create_app(
+                 body.text,
+                 body.kind,
+                 body.source,
+-                body.meta,
++                meta,
+             )
+         except HTTPException:
+             raise
+@@ -191,15 +221,26 @@ def create_app(
+     async def recall(body: RecallIn, x_tank_key: str = Header(default="")) -> dict[str, Any]:
+         caller = caller_agent(x_tank_key)
+         agent = resolve_agent(caller, body.agent, write=False)
++        uid = (body.user_id or "").strip() or None
+         if holder['records'] is not None:
+             try:
+-                new_hits = await holder['records'].recall(agent,str(body.tenant_id),body.query,body.kind,body.limit,body.tier)
++                new_hits = await holder['records'].recall(
++                    agent, str(body.tenant_id), body.query, body.kind, body.limit, body.tier,
++                    user_id=uid,
++                    tenant_wide_kinds=TENANT_WIDE_KINDS.get(agent, frozenset()),
++                )
+                 if body.tier == 'platform':
+-                    return {'memories':new_hits}
++                    return {'memories': new_hits}
+                 # Legacy vectors remain in place and readable; never imported or rewritten.
+                 ready, model = current()
+-                legacy = await asyncio.to_thread(_recall,ready,model,collection(agent),str(body.tenant_id),body.query,body.kind,body.limit)
+-                return {'memories':sorted(new_hits+[_hit(hit) for hit in legacy],key=lambda h:h['score'],reverse=True)[:body.limit]}
++                legacy = await asyncio.to_thread(
++                    _recall, ready, model, collection(agent), str(body.tenant_id),
++                    body.query, body.kind, body.limit,
++                )
++                legacy_hits = [_hit(hit) for hit in legacy]
++                if uid:
++                    legacy_hits = _filter_user_hits(legacy_hits, uid, agent)
++                return {'memories': sorted(new_hits + legacy_hits, key=lambda h: h['score'], reverse=True)[:body.limit]}
+             except Exception:
+                 log.warning('record recall failed')
+                 raise HTTPException(503,'memory store unreachable') from None
+@@ -221,7 +262,10 @@ def create_app(
+         except Exception:
+             log.warning("recall failed")
+             raise HTTPException(status_code=503, detail="memory store unreachable") from None
+-        return {"memories": [_hit(hit) for hit in hits]}
++        mapped = [_hit(hit) for hit in hits]
++        if uid:
++            mapped = _filter_user_hits(mapped, uid, agent)
++        return {"memories": mapped}
+ 
+     @app.delete("/memories/{memory_id}")
+     async def forget(memory_id: uuid.UUID, tenant_id: uuid.UUID | None = None, x_tank_key: str = Header(default="")) -> dict[str, bool]:
+@@ -277,6 +321,21 @@ def create_app(
+     return app
+ 
+ 
++
++def _filter_user_hits(hits: list[dict[str, Any]], user_id: str, agent: str) -> list[dict[str, Any]]:
++    """Keep caller's personal rows and declared tenant-wide unscoped rows only."""
++    out = []
++    for hit in hits:
++        meta = hit.get("meta") if isinstance(hit.get("meta"), dict) else {}
++        kind = str(hit.get("kind") or "")
++        owner = str(meta.get("user_id") or "").strip()
++        if owner == user_id:
++            out.append(hit)
++        elif not owner and _tenant_wide(agent, kind):
++            out.append(hit)
++    return out
++
++
+ def _json_meta(meta: dict[str, Any]) -> None:
+     try:
+         json.dumps(meta)

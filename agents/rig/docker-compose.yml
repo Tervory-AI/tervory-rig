@@ -41,6 +41,11 @@ services:
       RIG_QUOTE_RETENTION_DAYS: ${RIG_QUOTE_RETENTION_DAYS:-30}
       RIG_FORGE_TRELLIS_ENABLED: ${RIG_FORGE_TRELLIS_ENABLED:-false}
       HERMES_URL: http://hermes:8000
+      # SETTING RIG_BRAIN_ENABLED — opt-in; default false (nothing switches on).
+      RIG_BRAIN_ENABLED: ${RIG_BRAIN_ENABLED:-false}
+      RIG_BRAIN_URL: ${RIG_BRAIN_URL:-http://rig-brain:8001}
+      # SETTING RIG_MEMORY_ENABLED — global memory switch; default on.
+      RIG_MEMORY_ENABLED: ${RIG_MEMORY_ENABLED:-true}
       DATA_DIR: /data
     volumes:
       - agent_rig_data:/data
@@ -76,6 +81,8 @@ services:
     cap_drop: [ALL]
 
   rig-brain:
+    # FRAME brain — opt-in compose profile; nothing switches on by default.
+    profiles: [brain]
     build:
       context: ../..
       dockerfile: agents/rig/Dockerfile.brain
@@ -107,6 +114,8 @@ services:
     cap_drop: [ALL]
 
   rig-sandbox:
+    # FRAME brain — sandbox only starts with the opt-in brain profile.
+    profiles: [brain]
     # The exact Base WASI runtime; a separate container and internal network.
     build:
       context: ../..

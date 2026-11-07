@@ -1,0 +1,46 @@
+# Gates 7+8 UNAPPLIED. Verified identity binding for Rig memory/* via Tank lifecycle HMAC.
+# DECISION: semantic_cache policy seed omitted from schema.sql to avoid registry golden churn;
+# product memory exact-repeat (tenant+user+task_key+input hash) remains the authority.
+# Proposed (apply with schema migration later):
+#   UPDATE tank.policy SET semantic_cache=true
+#    WHERE tenant_id IS NULL AND task_type IN ('rig.ask', 'rig.quote') AND semantic_cache=false;
+#
+diff --git a/tank/ghost_routes.py b/tank/ghost_routes.py
+index d70ed86..2e80e77 100644
+--- a/tank/ghost_routes.py
++++ b/tank/ghost_routes.py
+@@ -64,9 +64,10 @@ async def google_signing_keys(kid: str = Query(default="", max_length=200)):
+     return keys
+ 
+ 
+-async def call_room(method: str, room: str, path: str, *, body=None, params=None, tenant=None, timeout=60):
++async def call_room(method: str, room: str, path: str, *, body=None, params=None, tenant=None, timeout=60, user=None):
+     rig_lifecycle = room == "ghost" and path.startswith("/rig/rooms/")
+     lifecycle = rig_lifecycle or (room == "ghost" and path.startswith("/ghost/autumbra/enforce/"))
++    memory_lifecycle = room == "rig" and str(path).startswith("/memory/")
+     key = os.environ.get("RIG_LIFECYCLE_KEY" if rig_lifecycle else "AUTUMBRA_LIFECYCLE_KEY" if lifecycle else f"TANK_KEY_{room.upper()}", "")
+     http = runtime()._http
+     if not key or http is None:
+@@ -74,6 +75,22 @@ async def call_room(method: str, room: str, path: str, *, body=None, params=None
+     headers={"X-Tank-Key": key}
+     if tenant is not None:
+         headers["X-Tervory-Tenant"]=str(uuid.UUID(str(tenant)))
++    # Gates 7+8: bind verified tenant+user with Tank's existing lifecycle HMAC for memory/*.
++    if memory_lifecycle:
++        verified_user = (str(user).strip() if user is not None else "")
++        if tenant is None or not verified_user:
++            raise HTTPException(401, "Signed identity required")
++        content = json.dumps(body, separators=(",", ":")).encode() if body is not None else b""
++        timestamp = str(int(time.time()))
++        tenant_s = str(uuid.UUID(str(tenant)))
++        message = f"{timestamp}\n{method}\n{path}\n{tenant_s}\n{verified_user}\n".encode() + content
++        headers.update({
++            "X-Lifecycle-Timestamp": timestamp,
++            "X-Lifecycle-Signature": hmac.new(key.encode(), message, hashlib.sha256).hexdigest(),
++            "X-Tervory-Tenant": tenant_s,
++            "X-Tervory-User": verified_user,
++            "Content-Type": "application/json",
++        })
+     try:
+         base = "http://enforce-lifecycle:8000" if lifecycle else ROOMS[room]
+         if lifecycle:

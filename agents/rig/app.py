@@ -153,6 +153,10 @@ def _close_public_surface(application: FastAPI) -> None:
 _close_public_surface(app)
 mount_page(app)
 
+# Gates 7+8: memory VIEW/EDIT/FORGET/SWITCH-OFF through signed lifecycle identity.
+from memory_api import attach_memory_routes
+attach_memory_routes(app)
+
 
 @app.get("/gold/candidates")
 async def gold_candidates(
@@ -464,9 +468,79 @@ from rigbox.inference import Models
 class _TankModels(Models):
     async def complete(self, tenant_id: str, task_type: str, messages: list[dict[str, str]]) -> str:
         from rigbox.savings import model_started, model_result
+        from actor_context import get_verified_actor
+        from gates_memory import FIXED_FAKE_PER_CALL, MemoryScopeError, run_with_memory
+        from rig_brain_client import brain_then_route
         model_started()
         async with asyncio.timeout(150):
-            result = await self.tank.route(tenant_id, task_type, messages)
+            # Code/free passes first; brain only for gaps; Tank route carries the paid call.
+            http = getattr(getattr(self, "app", None), "state", None)
+            http_client = getattr(http, "http", None) if http is not None else None
+            if http_client is None:
+                http_client = getattr(self, "http", None)
+            app_state = getattr(getattr(self, "app", None), "state", None)
+            memory = getattr(app_state, "memory", None) if app_state is not None else None
+            if memory is None:
+                memory = getattr(self, "memory", None)
+
+            async def paid(task):
+                # Keep Tank ledger path explicit for the room ask contract.
+                class _TankRoute:
+                    async def route(inner, tenant, kind, msgs):
+                        return await self.tank.route(tenant, kind, msgs)
+                routed = await brain_then_route(
+                    http_client,
+                    _TankRoute(),
+                    tenant_id=tenant_id,
+                    task_type=task_type,
+                    messages=messages,
+                )
+                return {
+                    "cost_usd": float(routed.get("cost_usd") or FIXED_FAKE_PER_CALL["cost_usd"]),
+                    "tokens_in": int(routed.get("tokens_in") or FIXED_FAKE_PER_CALL["tokens_in"]),
+                    "tokens_out": int(routed.get("tokens_out") or FIXED_FAKE_PER_CALL["tokens_out"]),
+                    "result": {
+                        "content": routed.get("content") or "",
+                        "brain": routed.get("brain"),
+                        "past_builds": list((task or {}).get("past_builds") or []),
+                        "quotes": list((task or {}).get("quotes") or []),
+                    },
+                    **{k: routed[k] for k in ("content", "brain") if k in routed},
+                }
+
+            actor = get_verified_actor()
+            task = {"query": (messages[-1].get("content") if messages else "") or task_type, "text": task_type}
+            if memory is not None and actor is not None:
+                try:
+                    receipt = await run_with_memory(
+                        memory,
+                        tenant_id=actor["tenant_id"] if actor["tenant_id"] else tenant_id,
+                        user_id=actor["user_id"],
+                        task_key=str(task_type),
+                        task=task,
+                        paid_call=paid,
+                    )
+                except MemoryScopeError:
+                    raise
+                result = {
+                    "content": (receipt.get("result") or {}).get("content") or "",
+                    "cost_usd": receipt["cost_usd"],
+                    "tokens_in": receipt["tokens_in"],
+                    "tokens_out": receipt["tokens_out"],
+                    "answered_from_memory": receipt.get("answered_from_memory"),
+                    "memory_status": receipt.get("memory_status"),
+                    "receipt": receipt,
+                }
+            else:
+                paid_out = await paid(task)
+                result = {
+                    "content": paid_out.get("content") or (paid_out.get("result") or {}).get("content") or "",
+                    "cost_usd": paid_out.get("cost_usd"),
+                    "tokens_in": paid_out.get("tokens_in"),
+                    "tokens_out": paid_out.get("tokens_out"),
+                    "brain": paid_out.get("brain") or (paid_out.get("result") or {}).get("brain"),
+                    "memory_status": "skipped_unverified",
+                }
         model_result(result)
         return str(result.get('content') or '')
 

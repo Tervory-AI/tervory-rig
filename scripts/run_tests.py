@@ -40,6 +40,30 @@ def main():
         for source, name in [('registry-base.golden', 'registry_frozen.golden'),
                              ('registry_snapshot.py', 'test_registry_frozen.py')]:
             shutil.copy2(ROOT / 'scripts' / source, tree / 'tests' / name)
+        # Gates 7+8: hermes is not in Rig's vendor subset. Copy the pinned Tank
+        # hermes package into the disposable tree for offline MemoryClient contracts.
+        tank_source = Path(os.environ.get('TANK_SOURCE_DIR', '/workspace/tank-src-69832'))
+        source_pin = (VENDOR / 'SOURCE').read_text().strip()
+        hermes_src = tank_source / 'hermes'
+        if hermes_src.is_dir():
+            import subprocess as _sp
+            head = _sp.check_output(['git', '-C', str(tank_source), 'rev-parse', 'HEAD'], text=True).strip()
+            if head != source_pin:
+                raise SystemExit(f'TANK_SOURCE_DIR HEAD {head} does not match vendor SOURCE {source_pin}')
+            shutil.copytree(hermes_src, tree / 'hermes', dirs_exist_ok=True,
+                            ignore=shutil.ignore_patterns('__pycache__', '*.pyc'))
+            # Hermes Docker copies zenas.pii detect.py to hermes/pii.py; mirror that offline.
+            pii_src = tank_source / 'tank/skills/zenas.pii/1.0.0/detect.py'
+            if not pii_src.is_file():
+                pii_src = VENDOR / 'tank/skills/zenas.pii/1.0.0/detect.py'
+            if pii_src.is_file():
+                shutil.copy2(pii_src, tree / 'hermes' / 'pii.py')
+            # Pin file for contract tests that read vendor SOURCE from the check tree.
+            (tree / 'SOURCE').write_text(source_pin + '\n')
+            (tree / 'vendor' / 'tervory-tank').mkdir(parents=True, exist_ok=True)
+            (tree / 'vendor' / 'tervory-tank' / 'SOURCE').write_text(source_pin + '\n')
+        elif not (tree / 'hermes' / 'service.py').is_file():
+            raise SystemExit('hermes/service.py required: set TANK_SOURCE_DIR to Tank @ vendor SOURCE')
         for patch in sorted((ROOT / 'tank-patches').glob('*.patch')):
             subprocess.run(['git', 'apply', '--check', str(patch)], cwd=tree, check=True)
             subprocess.run(['git', 'apply', str(patch)], cwd=tree, check=True)
@@ -54,6 +78,7 @@ def main():
             (tree / name / 'node_modules').symlink_to(source.resolve(), target_is_directory=True)
         env = dict(os.environ)
         env['PYTHONPATH'] = ':'.join(map(str, [tree / 'tank', tree / 'tests', tree / 'agents/_chassis',
+                                             tree / 'agents/rig', tree / 'agents',
                                              VENDOR / 'tank', VENDOR / 'agents/_chassis', VENDOR, tree]))
         env.setdefault('READ1_CHROMIUM_EXECUTABLE', shutil.which('chromium') or '/usr/bin/chromium')
         env['RIG_SCREENSHOT_DIR'] = str(output / 'screenshots')

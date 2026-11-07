@@ -33,6 +33,9 @@ tests/rig_store_job/
 tests/rig_stress/
 tests/test_custom_nation_rig.py
 tests/test_rig.py
+tests/test_rig_memory_hermes_contract.py
+tests/test_rig_gates_7_8.py
+tests/test_rig_offline_box_journey.py
 tests/test_rig_3d_deployment.py
 tests/test_rig_3d_engine.py
 tests/test_rig_3d_static.py
