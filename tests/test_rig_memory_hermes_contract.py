@@ -57,10 +57,15 @@ if _hermes_root == TANK_SOURCE and (TANK_SOURCE / ".git").exists():
     if head != SOURCE:
         raise RuntimeError(f"TANK_SOURCE_DIR HEAD {head} != vendor SOURCE {SOURCE}")
 
-sys.path.insert(0, str(_hermes_root / "agents" / "_chassis"))
+# Prefer check-tree patched chassis (cwd) over unpatched vendor pin.
+_chassis_candidates = [
+    Path.cwd() / "agents" / "_chassis",
+    _hermes_root / "agents" / "_chassis",
+    VENDOR / "agents" / "_chassis",
+]
+for _chassis in reversed([c for c in _chassis_candidates if c.is_dir()]):
+    sys.path.insert(0, str(_chassis))
 sys.path.insert(0, str(_hermes_root))
-# Prefer CURRENT chassis from hermes root / vendor — not a product filter helper.
-sys.path.insert(0, str(VENDOR / "agents" / "_chassis"))
 
 from chassis.memory import MemoryClient
 from hermes.service import create_app
