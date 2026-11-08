@@ -127,6 +127,8 @@ def attach_memory_routes(app: FastAPI) -> None:
             )
             if owned is None:
                 raise HTTPException(status_code=403, detail="Memory ownership required")
+            if body.kind != owned.get("kind"):
+                raise HTTPException(status_code=422, detail="unsupported Rig memory kind")
         try:
             build_memory_text(summary=body.text)
         except ValueError:
