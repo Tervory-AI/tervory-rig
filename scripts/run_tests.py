@@ -5,12 +5,52 @@ import os
 import shutil
 import subprocess
 import sys
+import tarfile
 import tempfile
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 VENDOR = ROOT / 'vendor/tervory-tank'
+# Keep the review baseline immutable; never replay proposals over current main.
+CORE = '77c5c3fe4b739b5187af1bb0a78bade31448d507'
+TANK_REPOSITORY = 'https://github.com/Tervory-AI/tervory-tank.git'
+
+
+def pinned_source():
+    override = os.environ.get('TANK_SOURCE_DIR')
+    source = Path(override).resolve() if override else ROOT / '.checks/tank-source.git'
+    if not override and not source.exists():
+        source.parent.mkdir(parents=True, exist_ok=True)
+        subprocess.run(['git', 'init', '--bare', '--quiet', str(source)], check=True)
+
+    def verified():
+        result = subprocess.run(['git', '-C', str(source), 'rev-parse', '--verify', CORE + '^{commit}'],
+                                capture_output=True, text=True, timeout=30)
+        return result.returncode == 0 and result.stdout.strip() == CORE
+
+    if not verified():
+        if override:
+            raise SystemExit('TANK_SOURCE_DIR does not contain pinned Tank commit ' + CORE)
+        try:
+            subprocess.run(['git', '-C', str(source), 'fetch', '--no-tags', '--depth=1',
+                            TANK_REPOSITORY, CORE], check=True, capture_output=True, timeout=120)
+        except (subprocess.CalledProcessError, subprocess.TimeoutExpired):
+            raise SystemExit('Cannot fetch pinned Tank test commit ' + CORE) from None
+        if not verified():
+            raise SystemExit('Fetched Tank test source does not match ' + CORE)
+    return source
+
+
+def materialize_core(tree):
+    source = pinned_source()
+    # Archive the verified object, never a checkout's potentially changed files.
+    with tempfile.TemporaryFile() as archive:
+        subprocess.run(['git', '-C', str(source), 'archive', CORE], stdout=archive,
+                       check=True, timeout=120)
+        archive.seek(0)
+        with tarfile.open(fileobj=archive) as bundle:
+            bundle.extractall(tree, filter='data')
 
 
 def main():
@@ -23,14 +63,7 @@ def main():
         tree = Path(folder)
         # Current shared core is immutable and separate from the split vendor.
         # Never apply the retired lifecycle/t51 proposals over the fixed verifier.
-        core = "77c5c3fe4b739b5187af1bb0a78bade31448d507"  # Current Tank main, retaining #773 and Head's merged Rig 3D work.
-        tank_source = Path(os.environ.get('TANK_SOURCE_DIR', '/workspace/rig-gates78-platform'))
-        import tarfile
-        archive = subprocess.Popen(['git', '-C', str(tank_source), 'archive', core], stdout=subprocess.PIPE)
-        with tarfile.open(fileobj=archive.stdout, mode='r|') as bundle:
-            bundle.extractall(tree, filter='data')
-        if archive.wait():
-            raise SystemExit('Cannot read the pinned current Tank core')
+        materialize_core(tree)
         moved = (ROOT / 'MOVED-PATHS.txt').read_text().splitlines()
         for name in moved:
             source = ROOT / name
@@ -42,7 +75,7 @@ def main():
                 shutil.copy2(source, tree / name)
         shutil.copy2(tree / 'tank/skills/zenas.pii/1.0.0/detect.py', tree / 'hermes/pii.py')
         source_pin = (VENDOR / 'SOURCE').read_text().strip()
-        (tree / 'SOURCE').write_text(core + '\n')
+        (tree / 'SOURCE').write_text(CORE + '\n')
         (tree / 'vendor/tervory-tank').mkdir(parents=True, exist_ok=True)
         (tree / 'vendor/tervory-tank/SOURCE').write_text(source_pin + '\n')
         for name in ('gates-7-8-current-core.patch', 'gates-7-8-runtime-config.patch',
