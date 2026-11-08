@@ -91,16 +91,15 @@ async def test_shipped_model_client_never_fills_in_fixture_prices(monkeypatch, c
     token = savings.active.set(receipt)
     ledger = str(uuid4())
     tank = SimpleNamespace(route=AsyncMock(return_value={
-        'content': 'placeholder answer', 'cost_usd': cost, 'tokens_in': 0,
-        'tokens_out': 0, 'ledger_id': ledger}))
+        'content': 'placeholder answer', 'cost_usd': cost, 'tokens_in': 10,
+        'tokens_out': 3, 'ledger_id': ledger}))
     try:
         answer = await module._TankModels(tank).complete(str(uuid4()), 'rig.ask',
             [{'role': 'user', 'content': 'placeholder'}])
         assert answer == 'placeholder answer'
         assert receipt['cost'] == (None if cost is None else str(cost))
-        assert receipt['tokens_in'] == receipt['tokens_out'] == 0
-        if cost is not None:
-            assert receipt['model_ledger_ids'] == [ledger]
+        assert receipt['tokens_in'] == 10 and receipt['tokens_out'] == 3
+        assert receipt['model_ledger_ids'] == [ledger]
     finally:
         savings.active.reset(token)
 
