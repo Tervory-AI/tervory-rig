@@ -3,6 +3,7 @@
   "tests/rig_stress/test_harness.py",
   "tests/test_custom_nation_rig.py",
   "tests/test_rig.py",
+  "tests/test_rig_3d_batch.py",
   "tests/test_rig_3d_deployment.py",
   "tests/test_rig_3d_engine.py",
   "tests/test_rig_3d_static.py",

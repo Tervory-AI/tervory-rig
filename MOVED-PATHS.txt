@@ -121,3 +121,4 @@ tests/test_rig_gate6.py
 tests/test_rig_gate6_tank.py
 tests/fixtures/rig_savings
 tests/rig_gate6_browser.mjs
+tests/test_rig_3d_batch.py
