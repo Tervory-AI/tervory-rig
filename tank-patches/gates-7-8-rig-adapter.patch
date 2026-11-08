@@ -1,0 +1,252 @@
+diff --git a/agents/_chassis/chassis/tank.py b/agents/_chassis/chassis/tank.py
+index a315c864..e80e09cb 100644
+--- a/agents/_chassis/chassis/tank.py
++++ b/agents/_chassis/chassis/tank.py
+@@ -77,7 +77,7 @@ class TankClient:
+         from .task_contract import origin, context, check_receipt
+         base = origin(self._base)
+         tenant, run = context(actor, run_id)
+-        if self.agent != "tiger" or not self._api_key:
++        if self.agent not in {"tiger", "rig"} or not self._api_key:
+             raise ValueError("Room task client unavailable")
+         path = f"/v1/agents/{self.agent}/{operation}"
+         body = json.dumps({"tenant_id": tenant, "user_id": actor.user_id,
+diff --git a/agents/_chassis/chassis/task_contract.py b/agents/_chassis/chassis/task_contract.py
+index d97508e6..61760660 100644
+--- a/agents/_chassis/chassis/task_contract.py
++++ b/agents/_chassis/chassis/task_contract.py
+@@ -34,6 +34,8 @@ def paid_identity(tenant: str, user: str, run: str) -> str:
+ 
+ def check_receipt(data: dict[str, Any], tenant: str, user: str, run: str, room: str) -> None:
+     receipt = data["receipt"]
++    if room == "rig" and "status" in receipt:
++        return check_rig_worker(receipt, tenant, user, run)
+     if (receipt["tenant_id"] != tenant or receipt["room"] != room
+             or receipt["task_id"] != paid_identity(tenant, user, run)
+             or receipt["task_type"] != "agent." + room + ".think"):
+@@ -45,3 +47,46 @@ def check_receipt(data: dict[str, Any], tenant: str, user: str, run: str, room:
+     cost = receipt["cost_usd"]
+     if isinstance(cost, bool) or not isinstance(cost, (int, float)) or not math.isfinite(cost) or cost < 0:
+         raise ValueError("Invalid cost receipt")
++
++
++def check_rig_worker(receipt: dict[str, Any], tenant: str, user: str, run: str) -> None:
++    """Validate Rig's existing aggregate worker receipt without inventing a model row."""
++    task = paid_identity(tenant, user, run)
++    if (receipt.get("tenant_id"), receipt.get("user_id"), receipt.get("task_id"),
++            receipt.get("room"), receipt.get("region")) != (tenant, user, task, "rig", "us-east"):
++        raise ValueError("Receipt scope mismatch")
++    if receipt.get("status") not in {"running", "done", "failed", "cancelled"}:
++        raise ValueError("Invalid worker status")
++    models = receipt.get("model_receipts", [])
++    for row in [*models, *receipt.get("tank_receipts", [])]:
++        if (row.get("tenant_id"), row.get("task_id"), row.get("room")) != (tenant, task, "rig"):
++            raise ValueError("Receipt scope mismatch")
++        UUID(row["ledger_id"])
++    for row in models:
++        if row.get("task_type") != "agent.rig.think" or row.get("user_id") != user:
++            raise ValueError("Model receipt scope mismatch")
++    for field in ("tokens_in", "tokens_out", "paid_calls"):
++        value = receipt.get(field)
++        if value is None and receipt["status"] != "done":
++            continue
++        if type(value) is not int or value < 0:
++            raise ValueError("Invalid worker usage")
++    cost = receipt.get("cost_usd")
++    if cost is not None and (isinstance(cost, bool) or not isinstance(cost, (int, float))
++                             or not math.isfinite(cost) or cost < 0):
++        raise ValueError("Invalid worker cost")
++    if receipt["status"] == "done" and (not receipt.get("tank_receipts") or
++            (not models and not receipt.get("answered_from_memory"))):
++        raise ValueError("Missing worker receipts")
++    if receipt["status"] == "done" and not models and (
++            cost != 0 or any(receipt.get(field) != 0 for field in ("tokens_in", "tokens_out", "paid_calls"))):
++        raise ValueError("Invalid code-only receipt")
++    if models:
++        if receipt.get("paid_calls") != len(models):
++            raise ValueError("Model count mismatch")
++        for field in ("tokens_in", "tokens_out"):
++            if receipt.get(field) != sum(row[field] for row in models):
++                raise ValueError("Model usage mismatch")
++        actual = None if any(row.get("cost_usd") is None for row in models) else sum(row["cost_usd"] for row in models)
++        if (actual is None) != (cost is None) or (actual is not None and not math.isclose(cost, actual)):
++            raise ValueError("Model cost mismatch")
+diff --git a/tank/agent_skills.py b/tank/agent_skills.py
+index 3390831c..c111b348 100644
+--- a/tank/agent_skills.py
++++ b/tank/agent_skills.py
+@@ -605,7 +605,12 @@ def build_router(tank: Any) -> APIRouter:
+                    x_tenant_id: uuid.UUID = Header(), x_task_id: uuid.UUID | None = Header(default=None),
+                    x_home_region: str | None = Header(default=None)):
+         room_key(room, request.headers.get("authorization", ""), request.headers.get("x-tank-key", ""))
+-        result = await complete(tank, body, x_tenant_id, x_task_id, local_region(tank, x_home_region, room=room), room=room)
++        if room == "rig":
++            from rig_agent_tasks import sdk_completion
++            result = await sdk_completion(tank, body, request, x_tenant_id, x_task_id,
++                                          local_region(tank, x_home_region, room=room))
++        else:
++            result = await complete(tank, body, x_tenant_id, x_task_id, local_region(tank, x_home_region, room=room), room=room)
+         if body.stream:
+             return StreamingResponse(stream_completion(result), media_type="text/event-stream")
+         return result
+diff --git a/tank/agent_tasks.py b/tank/agent_tasks.py
+index 90d9f5d7..7fd13efd 100644
+--- a/tank/agent_tasks.py
++++ b/tank/agent_tasks.py
+@@ -63,6 +63,9 @@ def install(router, tank) -> None:
+ 
+     @router.post("/v1/agents/{room}/delegate")
+     async def delegate_task(room: str, body: DelegatedTask, request: Request):
++        if room == "rig":
++            from rig_agent_tasks import delegate_task as rig_delegate
++            return await rig_delegate(tank, body, request)
+         actor = await actor_for(room, body, request)
+         try:
+             base = origin(os.environ.get("TIGER_BRAIN_URL", "http://tiger-brain:8001"))
+diff --git a/tank/rig_agent_tasks.py b/tank/rig_agent_tasks.py
+new file mode 100644
+index 00000000..0b6d48aa
+--- /dev/null
++++ b/tank/rig_agent_tasks.py
+@@ -0,0 +1,81 @@
++"""Rig-only adapter at the existing signed Tank task and SDK boundaries."""
++import json
++import os
++from urllib.parse import urlsplit
++
++import httpx
++from fastapi import HTTPException
++from agent_skills import Chat, local_region, room_key
++from command_tools._user_assertion import HEADER, PostgresNonces, signed_user
++from product_identity import actor_scope, product_extensions
++from task_contract import check_receipt, origin, paid_identity
++
++
++async def actor_for(tank, body, request):
++    room_key('rig', request.headers.get('authorization', ''), request.headers.get('x-tank-key', ''))
++    if os.environ.get('RIG_BRAIN_ENABLED', 'false').lower() not in {'true', '1', 'yes', 'on'}:
++        raise HTTPException(409, 'Rig brain is switched off')
++    local_region(tank, request.headers.get('x-home-region'), room='rig')
++    actor = await signed_user(request, tenant_id=str(body.tenant_id), product='rig', required=True,
++                              nonces=PostgresNonces(tank.pool(), 'tank'))
++    if actor.user_id != body.user_id:
++        raise HTTPException(403, 'Actor mismatch')
++    return actor
++
++
++async def delegate_task(tank, body, request):
++    actor = await actor_for(tank, body, request)
++    if body.task_key not in {'rig.ask', 'rig.build', 'rig.quote', 'rig.fit'}:
++        raise HTTPException(422, 'Invalid brain task')
++    if set(body.input) != {'messages'}:
++        raise HTTPException(422, 'Invalid brain task')
++    # Apply the existing SDK text/tool validation before starting any work.
++    from agent_skills import validate_chat
++    try:
++        chat = Chat(messages=body.input['messages'])
++    except (ValueError, TypeError):
++        raise HTTPException(422, 'Invalid brain task') from None
++    validate_chat(chat)
++    question = json.dumps({'task_type': body.task_key, 'messages': chat.messages}, separators=(',', ':'))
++    if len(question) > 8000:
++        raise HTTPException(413, 'Task is too large')
++    try:
++        base = origin(os.environ.get('RIG_BRAIN_URL') or 'http://rig-brain:8001')
++        parsed = urlsplit(base)
++        if (parsed.scheme, parsed.hostname, parsed.port) != ('http', 'rig-brain', 8001):
++            raise ValueError('Invalid private origin')
++    except ValueError:
++        raise HTTPException(503, 'Rig is unavailable') from None
++    content = json.dumps({'tenant_id': actor.tenant_id,
++        'task_id': paid_identity(actor.tenant_id, actor.user_id, str(body.run_id)),
++        'home_region': 'us-east', 'question': question}, separators=(',', ':')).encode()
++    try:
++        with actor_scope(actor):
++            response = await tank._http.post(base + '/delegate', content=content,
++                headers={'Content-Type': 'application/json', 'X-Tank-Key': os.environ['TANK_KEY_RIG']},
++                extensions=product_extensions('rig', base), timeout=70, follow_redirects=False)
++        response.raise_for_status()
++        data = response.json()
++        check_receipt(data, actor.tenant_id, actor.user_id, str(body.run_id), 'rig')
++        return data
++    except httpx.HTTPStatusError as exc:
++        status = exc.response.status_code
++        raise HTTPException(status if 400 <= status < 600 else 502, 'Rig is unavailable') from None
++    except (httpx.HTTPError, ValueError, KeyError, TypeError, OverflowError):
++        raise HTTPException(502, 'Rig is unavailable') from None
++
++
++async def sdk_completion(tank, body, request, tenant, task, region):
++    from rig_brain_routing import complete
++    # Preserve the reviewed room-key SDK interface for existing service/CLI
++    # tasks, including their existing paid admission and receipts.
++    if not request.headers.get(HEADER):
++        from agent_skills import complete as legacy_complete
++        return await legacy_complete(tank, body, tenant, task, region, room='rig')
++    actor = await signed_user(request, tenant_id=str(tenant), product='rig', required=True,
++                              nonces=PostgresNonces(tank.pool(), 'tank'))
++    if request.query_params.get('task_id') != str(task):
++        raise HTTPException(403, 'Rig task scope mismatch')
++    # Signed worker requests additionally bind owner and task to each turn.
++    with actor_scope(actor):
++        return await complete(tank, body, tenant, task, region, user_id=actor.user_id)
+diff --git a/tank/task_contract.py b/tank/task_contract.py
+index d97508e6..61760660 100644
+--- a/tank/task_contract.py
++++ b/tank/task_contract.py
+@@ -34,6 +34,8 @@ def paid_identity(tenant: str, user: str, run: str) -> str:
+ 
+ def check_receipt(data: dict[str, Any], tenant: str, user: str, run: str, room: str) -> None:
+     receipt = data["receipt"]
++    if room == "rig" and "status" in receipt:
++        return check_rig_worker(receipt, tenant, user, run)
+     if (receipt["tenant_id"] != tenant or receipt["room"] != room
+             or receipt["task_id"] != paid_identity(tenant, user, run)
+             or receipt["task_type"] != "agent." + room + ".think"):
+@@ -45,3 +47,46 @@ def check_receipt(data: dict[str, Any], tenant: str, user: str, run: str, room:
+     cost = receipt["cost_usd"]
+     if isinstance(cost, bool) or not isinstance(cost, (int, float)) or not math.isfinite(cost) or cost < 0:
+         raise ValueError("Invalid cost receipt")
++
++
++def check_rig_worker(receipt: dict[str, Any], tenant: str, user: str, run: str) -> None:
++    """Validate Rig's existing aggregate worker receipt without inventing a model row."""
++    task = paid_identity(tenant, user, run)
++    if (receipt.get("tenant_id"), receipt.get("user_id"), receipt.get("task_id"),
++            receipt.get("room"), receipt.get("region")) != (tenant, user, task, "rig", "us-east"):
++        raise ValueError("Receipt scope mismatch")
++    if receipt.get("status") not in {"running", "done", "failed", "cancelled"}:
++        raise ValueError("Invalid worker status")
++    models = receipt.get("model_receipts", [])
++    for row in [*models, *receipt.get("tank_receipts", [])]:
++        if (row.get("tenant_id"), row.get("task_id"), row.get("room")) != (tenant, task, "rig"):
++            raise ValueError("Receipt scope mismatch")
++        UUID(row["ledger_id"])
++    for row in models:
++        if row.get("task_type") != "agent.rig.think" or row.get("user_id") != user:
++            raise ValueError("Model receipt scope mismatch")
++    for field in ("tokens_in", "tokens_out", "paid_calls"):
++        value = receipt.get(field)
++        if value is None and receipt["status"] != "done":
++            continue
++        if type(value) is not int or value < 0:
++            raise ValueError("Invalid worker usage")
++    cost = receipt.get("cost_usd")
++    if cost is not None and (isinstance(cost, bool) or not isinstance(cost, (int, float))
++                             or not math.isfinite(cost) or cost < 0):
++        raise ValueError("Invalid worker cost")
++    if receipt["status"] == "done" and (not receipt.get("tank_receipts") or
++            (not models and not receipt.get("answered_from_memory"))):
++        raise ValueError("Missing worker receipts")
++    if receipt["status"] == "done" and not models and (
++            cost != 0 or any(receipt.get(field) != 0 for field in ("tokens_in", "tokens_out", "paid_calls"))):
++        raise ValueError("Invalid code-only receipt")
++    if models:
++        if receipt.get("paid_calls") != len(models):
++            raise ValueError("Model count mismatch")
++        for field in ("tokens_in", "tokens_out"):
++            if receipt.get(field) != sum(row[field] for row in models):
++                raise ValueError("Model usage mismatch")
++        actual = None if any(row.get("cost_usd") is None for row in models) else sum(row["cost_usd"] for row in models)
++        if (actual is None) != (cost is None) or (actual is not None and not math.isclose(cost, actual)):
++            raise ValueError("Model cost mismatch")

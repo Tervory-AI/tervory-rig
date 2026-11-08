@@ -36,7 +36,7 @@ from gates_memory import (
     task_input_fingerprint,
 )
 from memory_api import attach_memory_routes
-from rig_brain_client import brain_enabled, brain_url
+from rig_brain_client import brain_enabled
 
 
 @pytest.fixture(autouse=True)
@@ -287,7 +287,9 @@ def test_brain_switch_defaults_and_url(monkeypatch):
     monkeypatch.delenv("RIG_BRAIN_URL", raising=False)
     # t9u: NOTHING SWITCHES ON — default false; opt-in compose profile separate.
     assert brain_enabled() is False
-    assert brain_url() == "http://rig-brain:8001"
+    import rig_brain_client
+    assert not hasattr(rig_brain_client, "brain_url")
+    assert "delegate_task" in (ROOT / "agents/rig/rig_brain_client.py").read_text()
     monkeypatch.setenv("RIG_BRAIN_ENABLED", "true")
     assert brain_enabled() is True
     monkeypatch.setenv("RIG_BRAIN_ENABLED", "false")
@@ -561,42 +563,37 @@ async def test_brain_actually_called_when_enabled(monkeypatch):
     from rig_brain_client import brain_then_route
 
     monkeypatch.setenv("RIG_BRAIN_ENABLED", "true")
-    calls = {"health": 0, "tasks": 0, "route": 0}
-
-    class FakeResp:
-        def __init__(self, code, data):
-            self.status_code = code
-            self._data = data
-
-        def raise_for_status(self):
-            if self.status_code >= 400:
-                raise RuntimeError("http")
-
-        def json(self):
-            return self._data
+    from actor_context import set_verified_actor, reset_verified_actor
+    tenant, user = str(uuid4()), "placeholder-owner"
+    calls = {"http": 0, "tasks": 0, "route": 0}
 
     class FakeHttp:
-        async def get(self, url, params=None):
-            calls["health"] += 1
-            return FakeResp(200, {"ok": True, "room": "rig"})
-
-        async def request(self, method, url, **kwargs):
-            calls["tasks"] += 1
-            return FakeResp(404, {})
+        async def get(self, *args, **kwargs):
+            calls["http"] += 1
+            raise AssertionError("Private discovery belongs to Tank")
 
     class FakeTank:
-        async def route(self, tenant_id, task_type, messages):
-            calls["route"] += 1
-            return {"content": "tank-answer", "cost_usd": 0.05, "tokens_in": 10, "tokens_out": 3}
+        async def delegate_task(self, actor, run_id, kind, payload, recall):
+            calls["tasks"] += 1
+            assert actor.tenant_id == tenant and actor.user_id == user and kind == "rig.ask"
+            assert payload == {"messages": [{"role": "user", "content": "q"}]}
+            return {"result": {"content": "brain-answer"}, "receipt": {
+                "task_id": run_id, "status": "done", "model_receipts": [],
+                "cost_usd": 0, "tokens_in": 0, "tokens_out": 0}}
 
-    routed = await brain_then_route(
-        FakeHttp(), FakeTank(), tenant_id=str(uuid4()), task_type="rig.ask",
-        messages=[{"role": "user", "content": "q"}],
-    )
-    assert calls["health"] == 1 and calls["tasks"] == 1 and calls["route"] == 1
-    assert routed["brain"]["called"] is True
-    assert routed["brain"]["enabled"] is True
-    assert routed["content"] == "tank-answer"
+        async def route(self, *args):
+            calls["route"] += 1
+            raise AssertionError("Accepted worker work must not pay twice")
+
+    token = set_verified_actor(tenant_id=tenant, user_id=user)
+    try:
+        routed = await brain_then_route(FakeHttp(), FakeTank(), tenant_id=tenant,
+            task_type="rig.ask", messages=[{"role": "user", "content": "q"}])
+    finally:
+        reset_verified_actor(token)
+    assert calls == {"http": 0, "tasks": 1, "route": 0}
+    assert routed["brain"]["called"] is True and routed["brain"]["enabled"] is True
+    assert routed["content"] == "brain-answer"
 
 
 @pytest.mark.asyncio

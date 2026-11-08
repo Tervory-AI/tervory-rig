@@ -40,6 +40,24 @@ gate = asyncio.Semaphore(1)
 jobs: dict[tuple[str, str], asyncio.Task] = {}
 
 
+@app.post("/delegate")
+async def delegate(body: Question, request: Request, x_tank_key: str = Header(default="")):
+    authorize(x_tank_key, body.home_region)
+    actor = await signed_user(request, tenant_id=str(body.tenant_id), product="rig", required=True)
+    await start(body, request, x_tank_key)
+    job = jobs.get((str(body.tenant_id), str(body.task_id)))
+    if job is not None:
+        try:
+            await asyncio.wait_for(asyncio.shield(job), timeout=60)
+        except asyncio.TimeoutError:
+            pass  # The durable task continues; a caller retry never resubmits it.
+    value = await poll(body.task_id, body.tenant_id, body.home_region, request, x_tank_key)
+    if isinstance(value, JSONResponse):
+        value = json.loads(value.body)
+    value.update(room="rig", user_id=actor.user_id, region=body.home_region)
+    return {"result": {"content": value.get("summary", "")}, "receipt": value}
+
+
 def directory(tenant: uuid.UUID, task: uuid.UUID) -> Path:
     root = tenant_dir(Path(os.environ.get("DATA_DIR", "/data")), str(tenant))
     work = root / "runs" / str(task)

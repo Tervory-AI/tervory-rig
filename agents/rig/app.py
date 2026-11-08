@@ -491,6 +491,9 @@ class _TankModels(Models):
                 class _TankRoute:
                     async def route(inner, tenant, kind, msgs):
                         return await self.tank.route(tenant, kind, msgs)
+
+                    async def delegate_task(inner, actor, run_id, kind, payload, recall):
+                        return await self.tank.delegate_task(actor, run_id, kind, payload, recall)
                 routed = await brain_then_route(
                     http_client,
                     _TankRoute(),

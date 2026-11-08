@@ -199,7 +199,7 @@ async def test_brain_tools_use_tank_ladder_and_existing_ledger(database, monkeyp
     else:
         assert answer['choices'][0]['message']['tool_calls'][0]['function']['name'] == 'skala_run'
     source = (Path(__file__).resolve().parents[1] / 'agents/rig/rig_brain/runner.py').read_text()
-    assert 'base_url=tank + "/v1/agents/rig/ladder"' in source
+    assert 'base_url=tank + "/v1/agents/rig"' in source
 
 
 from test_rig_3d_engine import rig

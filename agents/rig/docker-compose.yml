@@ -43,7 +43,6 @@ services:
       HERMES_URL: http://hermes:8000
       # SETTING RIG_BRAIN_ENABLED — opt-in; default false (nothing switches on).
       RIG_BRAIN_ENABLED: ${RIG_BRAIN_ENABLED:-false}
-      RIG_BRAIN_URL: ${RIG_BRAIN_URL:-http://rig-brain:8001}
       # SETTING RIG_MEMORY_ENABLED — global memory switch; opt-in only.
       RIG_MEMORY_ENABLED: ${RIG_MEMORY_ENABLED:-false}
       DATA_DIR: /data

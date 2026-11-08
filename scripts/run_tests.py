@@ -23,7 +23,7 @@ def main():
         tree = Path(folder)
         # Current shared core is immutable and separate from the split vendor.
         # Never apply the retired lifecycle/t51 proposals over the fixed verifier.
-        core = "373bc179e57c6230673058fa4c41a2325ea3d71a"  # Head's Gate 7/8 positive-recall correction.
+        core = "ea9f0d0418951ae7215a165e9df1e590902002fd"  # Head's merged typed-client/adapter baseline, including #773.
         tank_source = Path(os.environ.get('TANK_SOURCE_DIR', '/workspace/rig-gates78-platform'))
         import tarfile
         archive = subprocess.Popen(['git', '-C', str(tank_source), 'archive', core], stdout=subprocess.PIPE)
@@ -45,12 +45,11 @@ def main():
         (tree / 'SOURCE').write_text(core + '\n')
         (tree / 'vendor/tervory-tank').mkdir(parents=True, exist_ok=True)
         (tree / 'vendor/tervory-tank/SOURCE').write_text(source_pin + '\n')
-        patch = ROOT / 'tank-patches/gates-7-8-current-core.patch'
-        subprocess.run(['git', 'apply', '--check', str(patch)], cwd=tree, check=True)
-        subprocess.run(['git', 'apply', str(patch)], cwd=tree, check=True)
-        runtime_patch = ROOT / 'tank-patches/gates-7-8-runtime-config.patch'
-        subprocess.run(['git', 'apply', '--check', str(runtime_patch)], cwd=tree, check=True)
-        subprocess.run(['git', 'apply', str(runtime_patch)], cwd=tree, check=True)
+        for name in ('gates-7-8-current-core.patch', 'gates-7-8-runtime-config.patch',
+                     'gates-7-8-rig-adapter.patch', 'gates-7-8-audit-cleanup.patch'):
+            patch = ROOT / 'tank-patches' / name
+            subprocess.run(['git', 'apply', '--check', str(patch)], cwd=tree, check=True)
+            subprocess.run(['git', 'apply', str(patch)], cwd=tree, check=True)
         # Node tests need installed packages, never a second source checkout.
         for name in ('workspace', 'agents/rig/forge'):
             candidates = [ROOT / name / 'node_modules', VENDOR / name / 'node_modules']

@@ -57,7 +57,7 @@ def run(work: Path) -> None:
             raise
         record("skills", "done", len(approved))
         (home / "config.yaml").write_text(json.dumps({
-            "model": {"default": "policy", "provider": "custom", "base_url": tank + "/v1/agents/rig/ladder",
+            "model": {"default": "policy", "provider": "custom", "base_url": tank + "/v1/agents/rig",
                       "context_length": 64000, "default_headers": {k: v for k, v in headers.items() if k != "X-Tank-Key"}},
             "compression": {"enabled": False}, "skills": {"auto_load": []},
             "tools": {"tool_search": {"enabled": "off"}},
@@ -131,11 +131,14 @@ def run(work: Path) -> None:
         from hermes_state import SessionDB
         from run_agent import AIAgent
         agent = AIAgent(model="policy", provider="custom", api_mode="chat_completions",
-            base_url=tank + "/v1/agents/rig/ladder", api_key=key, enabled_toolsets=["rig_room"],
+            base_url=tank + "/v1/agents/rig", api_key=key, enabled_toolsets=["rig_room"],
             max_iterations=12, max_tokens=4096, session_id=task, session_db=SessionDB(home / "state.db"),
             skip_context_files=True, skip_memory=True, skip_background_review=True,
             load_soul_identity=False, quiet_mode=True, save_trajectories=False, fallback_model=None,
             run_budget_seconds=540, request_overrides={"extra_headers": {k: v for k, v in headers.items() if k != "X-Tank-Key"}})
+        if request.get("user_id"):
+            from rig_brain.signing import bind_sdk_actor
+            bind_sdk_actor(agent, tank, key, tenant, request["user_id"], task)
         try:
             result = agent.run_conversation(
                 "Answer this catalogue question using only the approved Rig skills and their tenant-scoped results. "

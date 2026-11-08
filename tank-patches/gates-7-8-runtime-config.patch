@@ -1,5 +1,5 @@
 diff --git a/docker-compose.yml b/docker-compose.yml
-index bf1afce5..653a260f 100644
+index bf1afce5..6b665dd2 100644
 --- a/docker-compose.yml
 +++ b/docker-compose.yml
 @@ -490,6 +490,11 @@ services:
@@ -7,7 +7,7 @@ index bf1afce5..653a260f 100644
      restart: unless-stopped
      environment:
 +      RIG_BRAIN_ENABLED: ${RIG_BRAIN_ENABLED:-false}
-+      RIG_BRAIN_URL: ${RIG_BRAIN_URL:-http://rig-brain:8001}
++      RIG_BRAIN_URL: ${RIG_BRAIN_URL:-}
 +      HF_JOBS_TOKEN: ${HF_JOBS_TOKEN:-}
 +      HF_JOBS_NAMESPACE: ${HF_JOBS_NAMESPACE:-}
 +      RIG_FORGE_TRELLIS_ENABLED: ${RIG_FORGE_TRELLIS_ENABLED:-false}
