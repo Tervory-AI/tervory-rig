@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
-"""Run unchanged Rig tests in their original layout using the verified vendor copy."""
+"""Run all Rig tests against Head’s pinned core and the proposed shared delta."""
 import json
 import os
-from pathlib import Path
 import shutil
 import subprocess
 import sys
 import tempfile
 import xml.etree.ElementTree as ET
+from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 VENDOR = ROOT / 'vendor/tervory-tank'
@@ -18,13 +18,19 @@ def main():
     output.mkdir(exist_ok=True)
     # Materialize a disposable test tree: many existing tests use ROOT / 'tank'
     # or ROOT / 'workspace'. Product files retain their exact original paths.
-    # Source stays under vendor; no sibling Tank checkout is read or changed.
+    # Vendor integrity is checked separately; the Tank source is read via git archive.
     with tempfile.TemporaryDirectory(prefix='rig-check-') as folder:
         tree = Path(folder)
-        for name in json.loads((ROOT / 'scripts/vendor-paths.json').read_text()):
-            destination = tree / name
-            destination.parent.mkdir(parents=True, exist_ok=True)
-            shutil.copy2(VENDOR / name, destination)
+        # Current shared core is immutable and separate from the split vendor.
+        # Never apply the retired lifecycle/t51 proposals over the fixed verifier.
+        core = "373bc179e57c6230673058fa4c41a2325ea3d71a"  # Head's Gate 7/8 positive-recall correction.
+        tank_source = Path(os.environ.get('TANK_SOURCE_DIR', '/workspace/rig-gates78-platform'))
+        import tarfile
+        archive = subprocess.Popen(['git', '-C', str(tank_source), 'archive', core], stdout=subprocess.PIPE)
+        with tarfile.open(fileobj=archive.stdout, mode='r|') as bundle:
+            bundle.extractall(tree, filter='data')
+        if archive.wait():
+            raise SystemExit('Cannot read the pinned current Tank core')
         moved = (ROOT / 'MOVED-PATHS.txt').read_text().splitlines()
         for name in moved:
             source = ROOT / name
@@ -34,39 +40,17 @@ def main():
             elif source.is_file():
                 (tree / name).parent.mkdir(parents=True, exist_ok=True)
                 shutil.copy2(source, tree / name)
-        # Validate shared patches only in this disposable test tree. Tank and
-        # the source-verified vendor snapshot remain untouched.
-        # Rig's additive command/routes patch also updates Tank's frozen registry.
-        for source, name in [('registry-base.golden', 'registry_frozen.golden'),
-                             ('registry_snapshot.py', 'test_registry_frozen.py')]:
-            shutil.copy2(ROOT / 'scripts' / source, tree / 'tests' / name)
-        # Gates 7+8: hermes is not in Rig's vendor subset. Copy the pinned Tank
-        # hermes package into the disposable tree for offline MemoryClient contracts.
-        tank_source = Path(os.environ.get('TANK_SOURCE_DIR', '/workspace/tank-src-69832'))
+        shutil.copy2(tree / 'tank/skills/zenas.pii/1.0.0/detect.py', tree / 'hermes/pii.py')
         source_pin = (VENDOR / 'SOURCE').read_text().strip()
-        hermes_src = tank_source / 'hermes'
-        if hermes_src.is_dir():
-            import subprocess as _sp
-            head = _sp.check_output(['git', '-C', str(tank_source), 'rev-parse', 'HEAD'], text=True).strip()
-            if head != source_pin:
-                raise SystemExit(f'TANK_SOURCE_DIR HEAD {head} does not match vendor SOURCE {source_pin}')
-            shutil.copytree(hermes_src, tree / 'hermes', dirs_exist_ok=True,
-                            ignore=shutil.ignore_patterns('__pycache__', '*.pyc'))
-            # Hermes Docker copies zenas.pii detect.py to hermes/pii.py; mirror that offline.
-            pii_src = tank_source / 'tank/skills/zenas.pii/1.0.0/detect.py'
-            if not pii_src.is_file():
-                pii_src = VENDOR / 'tank/skills/zenas.pii/1.0.0/detect.py'
-            if pii_src.is_file():
-                shutil.copy2(pii_src, tree / 'hermes' / 'pii.py')
-            # Pin file for contract tests that read vendor SOURCE from the check tree.
-            (tree / 'SOURCE').write_text(source_pin + '\n')
-            (tree / 'vendor' / 'tervory-tank').mkdir(parents=True, exist_ok=True)
-            (tree / 'vendor' / 'tervory-tank' / 'SOURCE').write_text(source_pin + '\n')
-        elif not (tree / 'hermes' / 'service.py').is_file():
-            raise SystemExit('hermes/service.py required: set TANK_SOURCE_DIR to Tank @ vendor SOURCE')
-        for patch in sorted((ROOT / 'tank-patches').glob('*.patch')):
-            subprocess.run(['git', 'apply', '--check', str(patch)], cwd=tree, check=True)
-            subprocess.run(['git', 'apply', str(patch)], cwd=tree, check=True)
+        (tree / 'SOURCE').write_text(core + '\n')
+        (tree / 'vendor/tervory-tank').mkdir(parents=True, exist_ok=True)
+        (tree / 'vendor/tervory-tank/SOURCE').write_text(source_pin + '\n')
+        patch = ROOT / 'tank-patches/gates-7-8-current-core.patch'
+        subprocess.run(['git', 'apply', '--check', str(patch)], cwd=tree, check=True)
+        subprocess.run(['git', 'apply', str(patch)], cwd=tree, check=True)
+        runtime_patch = ROOT / 'tank-patches/gates-7-8-runtime-config.patch'
+        subprocess.run(['git', 'apply', '--check', str(runtime_patch)], cwd=tree, check=True)
+        subprocess.run(['git', 'apply', str(runtime_patch)], cwd=tree, check=True)
         # Node tests need installed packages, never a second source checkout.
         for name in ('workspace', 'agents/rig/forge'):
             candidates = [ROOT / name / 'node_modules', VENDOR / name / 'node_modules']
@@ -77,6 +61,7 @@ def main():
                 raise SystemExit('Missing locked Node dependencies for ' + name + '; install with npm ci --ignore-scripts')
             (tree / name / 'node_modules').symlink_to(source.resolve(), target_is_directory=True)
         env = dict(os.environ)
+        env.setdefault('MEMORY_TEST_DATABASE_URL', env.get('RIG_TEST_DATABASE_URL', ''))
         env['PYTHONPATH'] = ':'.join(map(str, [tree / 'tank', tree / 'tests', tree / 'agents/_chassis',
                                              tree / 'agents/rig', tree / 'agents',
                                              VENDOR / 'tank', VENDOR / 'agents/_chassis', VENDOR, tree]))

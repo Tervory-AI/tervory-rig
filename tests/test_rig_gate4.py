@@ -128,6 +128,10 @@ with TestClient(app) as client:
 
 
 def test_brain_missing_key_reports_name_before_creating_task(monkeypatch, tmp_path):
+    import asyncpg
+    pool = AsyncMock(side_effect=AssertionError('Missing key must not open a database'))
+    monkeypatch.setattr(asyncpg, 'create_pool', pool)
+    monkeypatch.setenv('DATABASE_URL', 'postgresql://127.0.0.1/unneeded')
     # Match Dockerfile.brain's COPY agents/_brain /app/brain package name.
     shared = ROOT / 'agents/_brain'
     if not shared.is_dir():
@@ -148,6 +152,7 @@ def test_brain_missing_key_reports_name_before_creating_task(monkeypatch, tmp_pa
             'home_region': 'us-east', 'question': 'offline'})
         assert response.status_code == 401
     assert not list(data.iterdir())
+    pool.assert_not_awaited()
 
 
 @pytest.mark.asyncio

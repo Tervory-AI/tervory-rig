@@ -11,12 +11,12 @@ quotes, rejected designs, corrections, receipts.
 """
 from __future__ import annotations
 
+import asyncio
 import hashlib
 import json
 import os
 from copy import deepcopy
 from typing import Any, Awaitable, Callable
-
 
 FORBIDDEN_SECRET_MARKERS = (
     "api_key",
@@ -171,7 +171,7 @@ def memory_off_from_rows(rows: list[dict[str, Any]], *, tenant_id: str, user_id:
             continue
         if str(meta.get("user_id", "")) != user:
             continue
-        if MEMORY_OFF_TEXT in str(row.get("text", "")):
+        if MEMORY_OFF_TEXT in str(row.get("text", row.get("claim", ""))):
             return True
     return False
 
@@ -215,9 +215,10 @@ def select_tenant_user_memories(
         meta = row.get("meta") or {}
         if not isinstance(meta, dict):
             continue
-        if str(meta.get("user_id", "")) != user:
+        owner = str(meta.get("user_id") or "")
+        if owner != user and not (not owner and row.get("kind") == "rig.store_preference"):
             continue
-        kept.append(row)
+        kept.append({**row, "text": row.get("text", row.get("claim", ""))})
     return kept
 
 
@@ -236,7 +237,7 @@ def estimate_tokens(text: str) -> int:
 def corrections_from_memories(rows: list[dict[str, Any]]) -> list[str]:
     found: list[str] = []
     for row in rows:
-        text = str(row.get("text", ""))
+        text = str(row.get("text", row.get("claim", "")))
         marker = "correction="
         if marker in text:
             found.append(text.split(marker, 1)[1].split(";")[0].strip())
@@ -256,6 +257,7 @@ def apply_corrections(task: dict[str, Any], corrections: list[str]) -> dict[str,
             applied.append(item)
     result["applied_corrections"] = applied
     result["answered_from_memory"] = True
+    result["content"] = "; ".join(applied)
     return result
 
 
@@ -323,7 +325,7 @@ class FakeMemory:
         if _text_has_secret(text):
             raise ValueError("Rig memory refuses secret-bearing text")
         payload_meta = dict(meta or {})
-        if tenant_wide or kind == "rig.store_preference":
+        if tenant_wide:
             payload_meta.pop("user_id", None)
         else:
             uid = (user_id or payload_meta.get("user_id") or "").strip()
@@ -412,6 +414,7 @@ async def run_with_memory(
     task_key: str,
     task: dict[str, Any],
     paid_call: Callable[[dict[str, Any]], Awaitable[dict[str, Any]]],
+    on_recall=None,
 ) -> dict[str, Any]:
     """Product request → recall → correction / exact repeat / brain/Tank → remember.
 
@@ -447,11 +450,14 @@ async def run_with_memory(
         if memory_status != "ok":
             receipt["memory_enabled"] = False
         paid = await paid_call(deepcopy(task))
-        receipt["paid_calls"] = 1
+        receipt["paid_calls"] = int(paid.get("paid_calls", 1))
         receipt["cost_usd"] = float(paid["cost_usd"]) if paid.get("cost_usd") is not None else None
         receipt["tokens_in"] = int(paid.get("tokens_in") or 0)
         receipt["tokens_out"] = int(paid.get("tokens_out") or 0)
         receipt["result"] = paid.get("result", paid)
+        receipt["ledger_ids"] = paid.get("ledger_ids", [])
+        if paid.get("ledger_id"):
+            receipt["ledger_id"] = paid["ledger_id"]
         receipt["would_have_cost"] = {
             "cost_usd": receipt["cost_usd"],
             "tokens_in": receipt["tokens_in"],
@@ -464,7 +470,7 @@ async def run_with_memory(
         return await _pay("global", memory_status="off")
 
     try:
-        setting_rows = await memory.records(tenant, user_id=user)
+        setting_rows = await memory_call(memory.records(tenant, user_id=user))
     except Exception as exc:
         refuse_auth_failure(exc)
         # Service outage on settings read: continue without memory, never repeat.
@@ -475,12 +481,19 @@ async def run_with_memory(
 
     try:
         # Pass verified actor user_id; Hermes/FakeMemory scopes — no product filter.
-        recalled = await memory.recall(tenant, task_key, kind=None, limit=32, user_id=user)
+        recalled = await memory_call(memory.recall(tenant, task_key, kind=None, limit=32, user_id=user))
     except Exception as exc:
         refuse_auth_failure(exc)
         return await _pay("recall_outage", memory_status="memory unavailable")
 
-    corrections = corrections_from_memories(recalled)
+    for row in recalled:
+        owner = (row.get("meta") or {}).get("user_id")
+        if str(row.get("tenant_id")) != tenant or (owner != user and not (
+                not owner and row.get("kind") == "rig.store_preference")):
+            raise MemoryScopeError("Memory response scope mismatch")
+    if on_recall is not None:
+        await on_recall(len(recalled))
+    corrections = corrections_from_memories([r for r in recalled if (r.get("meta") or {}).get("task_key") == task_key and (r.get("meta") or {}).get("input_fingerprint", fingerprint) == fingerprint])
     approved = approved_outcome_from_memories(
         recalled, task_key=task_key, input_fingerprint=fingerprint
     )
@@ -511,12 +524,23 @@ async def run_with_memory(
             }
         )
     else:
-        paid = await paid_call(deepcopy(task))
-        receipt["paid_calls"] = 1
+        work = deepcopy(task)
+        remaining = DEFAULT_RECALL_TOKEN_BUDGET * 4
+        work["memories"] = []
+        for row in recalled:
+            text = str(row.get("text", row.get("claim", "")))[:remaining]
+            if text:
+                work["memories"].append({"id": row["id"], "kind": row.get("kind"), "text": text})
+                remaining -= len(text)
+        paid = await paid_call(work)
+        receipt["paid_calls"] = int(paid.get("paid_calls", 1))
         receipt["cost_usd"] = float(paid["cost_usd"]) if paid.get("cost_usd") is not None else None
         receipt["tokens_in"] = int(paid.get("tokens_in") or 0)
         receipt["tokens_out"] = int(paid.get("tokens_out") or 0)
         receipt["result"] = paid.get("result", paid)
+        receipt["ledger_ids"] = paid.get("ledger_ids", [])
+        if paid.get("ledger_id"):
+            receipt["ledger_id"] = paid["ledger_id"]
         receipt["would_have_cost"] = {
             "cost_usd": receipt["cost_usd"],
             "tokens_in": receipt["tokens_in"],
@@ -530,7 +554,7 @@ async def run_with_memory(
     result_obj = receipt["result"] or {}
     try:
         text_body = build_memory_text(
-            summary=f"Rig task {task_key}",
+            summary=str(result_obj.get("content") or result_obj.get("summary") or f"Rig task {task_key}")[:1000],
             past_builds=list(result_obj.get("past_builds") or result_obj.get("builds") or []) or None,
             store_preferences=list(result_obj.get("store_preferences") or []) or None,
             approved_parts=list(result_obj.get("approved_parts") or result_obj.get("parts") or []) or None,
@@ -549,9 +573,9 @@ async def run_with_memory(
             "tokens_in": receipt["tokens_in"],
             "tokens_out": receipt["tokens_out"],
         }
-        approved_flag = (receipt["paid_calls"] == 1 and receipt["cost_usd"] is not None) or bool(result_obj.get("answered_from_memory"))
+        approved_flag = (receipt["paid_calls"] >= 1 and receipt["cost_usd"] is not None) or bool(result_obj.get("answered_from_memory"))
         outcome_to_store = deepcopy(result_obj)
-        saved = await memory.remember(
+        saved = await memory_call(memory.remember(
             tenant,
             text_body,
             kind,
@@ -565,7 +589,7 @@ async def run_with_memory(
                 "outcome": outcome_to_store if approved_flag and not result_obj.get("correction") else None,
                 "would_have_cost": would,
             },
-        )
+        ))
         receipt["steps"].append({"action": "remember", "memory_id": saved["id"], "source": f"rig:task:{task_key}"})
     except Exception as exc:
         refuse_auth_failure(exc)
@@ -573,3 +597,8 @@ async def run_with_memory(
         if receipt["memory_status"] == "ok":
             receipt["memory_status"] = "memory unavailable"
     return receipt
+
+
+async def memory_call(operation):
+    """Bound each shared client operation, including a stalled transport."""
+    return await asyncio.wait_for(operation, timeout=60)

@@ -1,13 +1,7 @@
-"""Independent Rig Hermes memory contract — CURRENT pinned source (t51).
+"""Rig contract tests use Head's real SQL/Qdrant fixture and current client.
 
-Runs the production chassis MemoryClient against REAL hermes.service.create_app
-(InMemoryStore) from Tank @ vendor SOURCE. No FakeMemory, no product-side user
-filtering, no Tank /v1/memory (any method). Dummy fixture keys only.
-
-t51: user scoping belongs in shared chassis + Hermes SQL, not in the product.
-This file asserts the required behaviour against CURRENT source. Where the pin
-lacks user_id parameters / SQL user scope, tests FAIL honestly and name the
-upstream dependency (see tank-patches/UNAPPLIED-t51-central-user-memory.diff).
+These client-level checks supplement the signed entry-path acceptance suite.
+The original split vendor remains source-verified and unchanged.
 """
 from __future__ import annotations
 
@@ -17,7 +11,6 @@ import math
 import os
 import sys
 from pathlib import Path
-from uuid import uuid4
 
 import httpx
 import pytest
@@ -27,7 +20,7 @@ ROOT = Path(__file__).resolve().parents[1]
 VENDOR = ROOT / "vendor" / "tervory-tank"
 TANK_SOURCE = Path(os.environ.get("TANK_SOURCE_DIR", "/workspace/tank-src-69832")).resolve()
 _source_file = next(
-    (c for c in (VENDOR / "SOURCE", ROOT / "SOURCE", TANK_SOURCE / "SOURCE") if c.is_file()),
+    (c for c in (ROOT / "SOURCE", VENDOR / "SOURCE", TANK_SOURCE / "SOURCE") if c.is_file()),
     None,
 )
 if _source_file is None:
@@ -68,8 +61,9 @@ for _chassis in reversed([c for c in _chassis_candidates if c.is_dir()]):
 sys.path.insert(0, str(_hermes_root))
 
 from chassis.memory import MemoryClient
-from hermes.service import create_app
-from hermes.store import InMemoryStore
+from gates78.conftest import gate78_database, gate78_memory, sql_memory
+
+__all__ = ["gate78_memory", "gate78_database", "sql_memory"]
 
 RIG_AGENT_KEY = "fixture-rig-" + hashlib.sha256(b"rig-contract").hexdigest()[:24]
 OTHER_AGENT_KEY = "fixture-tiger-" + hashlib.sha256(b"tiger-contract").hexdigest()[:24]
@@ -104,9 +98,11 @@ def _clear_agent_keys(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 @pytest_asyncio.fixture
-async def hermes_memory(monkeypatch: pytest.MonkeyPatch):
+async def hermes_memory(monkeypatch: pytest.MonkeyPatch, gate78_memory):
     _clear_agent_keys(monkeypatch)
-    app = create_app(InMemoryStore(), StubEmbedder())
+    stack = await gate78_memory("rig")
+    monkeypatch.setenv("TANK_KEY_RIG", RIG_AGENT_KEY)
+    app = stack.app
     transport = httpx.ASGITransport(app=app)
     async with httpx.AsyncClient(transport=transport, base_url=HERMES_BASE) as http:
         client = MemoryClient(
@@ -146,13 +142,13 @@ def test_t51_chassis_remember_and_recall_accept_user_id():
         "UPSTREAM GAP @ SOURCE "
         + SOURCE
         + ": chassis MemoryClient.remember lacks user_id; "
-        "see tank-patches/UNAPPLIED-t51-central-user-memory.diff"
+        "see tank-patches/gates-7-8-current-core.patch"
     )
     assert "user_id" in recall_params, (
         "UPSTREAM GAP @ SOURCE "
         + SOURCE
         + ": chassis MemoryClient.recall lacks user_id; "
-        "see tank-patches/UNAPPLIED-t51-central-user-memory.diff"
+        "see tank-patches/gates-7-8-current-core.patch"
     )
 
 
@@ -169,10 +165,10 @@ async def test_hermes_contract_write_recall_forget_with_agent_key(hermes_memory)
     )
     assert isinstance(saved, dict) and saved.get("id")
     memory_id = saved["id"]
-    recalled = await client.recall(TENANT_A, "alpha build note", kind=PERSONAL_KIND, limit=8)
+    recalled = await client.recall(TENANT_A, "alpha build note", kind=PERSONAL_KIND, limit=8, user_id=USER_A)
     assert any(row.get("id") == memory_id or "alpha" in str(row.get("text", "")) for row in recalled)
-    await client.forget(memory_id, TENANT_A)
-    after = await client.recall(TENANT_A, "alpha build note", kind=PERSONAL_KIND, limit=8)
+    await client.forget(memory_id, TENANT_A, user_id=USER_A)
+    after = await client.recall(TENANT_A, "alpha build note", kind=PERSONAL_KIND, limit=8, user_id=USER_A)
     assert not any(row.get("id") == memory_id for row in after)
 
 
@@ -217,8 +213,8 @@ async def test_hermes_contract_kind_format_and_tenant_scope(hermes_memory):
         user_id=USER_B,
         meta={"user_id": USER_B},
     )
-    hits_a = await client.recall(TENANT_A, "secret-build-note", kind=PERSONAL_KIND, limit=8)
-    hits_b = await client.recall(TENANT_B, "secret-build-note", kind=PERSONAL_KIND, limit=8)
+    hits_a = await client.recall(TENANT_A, "secret-build-note", kind=PERSONAL_KIND, limit=8, user_id=USER_A)
+    hits_b = await client.recall(TENANT_B, "secret-build-note", kind=PERSONAL_KIND, limit=8, user_id=USER_B)
     assert any(h.get("id") == a.get("id") or "tenant-a" in str(h.get("text", "")) for h in hits_a)
     assert not any("tenant-b" in str(h.get("text", "")) for h in hits_a)
     assert not any("tenant-a" in str(h.get("text", "")) for h in hits_b)
@@ -240,7 +236,7 @@ async def test_t51_two_users_personal_isolation_via_hermes_not_product(hermes_me
             + SOURCE
             + ": MemoryClient lacks user_id; Hermes cannot be asked to SQL-scope "
             "personal rows. Unapplied proposal: "
-            "tank-patches/UNAPPLIED-t51-central-user-memory.diff"
+            "tank-patches/gates-7-8-current-core.patch"
         )
 
     await client.remember(
@@ -276,7 +272,7 @@ async def test_t51_tenant_wide_visible_to_both_users(hermes_memory):
             "UPSTREAM DEPENDENCY @ SOURCE "
             + SOURCE
             + ": cannot prove tenant-wide visibility without chassis user_id; "
-            "see tank-patches/UNAPPLIED-t51-central-user-memory.diff"
+            "see tank-patches/gates-7-8-current-core.patch"
         )
     await client.remember(
         TENANT_A, "store-wide-pref", TENANT_WIDE_KIND, "rig:task:store",
@@ -300,7 +296,7 @@ async def test_t51_personal_kind_missing_user_id_refused(hermes_memory):
             "UPSTREAM DEPENDENCY @ SOURCE "
             + SOURCE
             + ": MemoryClient.remember has no user_id to refuse; "
-            "see tank-patches/UNAPPLIED-t51-central-user-memory.diff"
+            "see tank-patches/gates-7-8-current-core.patch"
         )
     with pytest.raises((RuntimeError, TypeError, ValueError)):
         await client.remember(

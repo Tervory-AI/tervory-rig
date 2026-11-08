@@ -15,9 +15,18 @@ function load(file, dependencies) {
   return module.exports;
 }
 const hosts = load('workspace/lib/product-hosts.ts', {});
+const origin = load('workspace/lib/workspace-origin.ts', {'./product-hosts': hosts});
+process.env.TANK_URL = 'http://placeholder-tank';
+process.env.TANK_API_KEY = 'placeholder-workspace';
+process.env.TRIGGER_SIGNIN_WORKSPACE_SECRET = 'placeholder-signin';
+const setup = load('workspace/lib/workspace-setup.ts', {});
+const requests = load('workspace/lib/request.ts', {});
 let signed = true;
 const middleware = load('workspace/middleware.ts', {
   '@/lib/product-hosts': hosts,
+  './lib/workspace-origin': origin,
+  './lib/workspace-setup': setup,
+  './lib/request': requests,
   'next-auth/jwt': {getToken: async () => signed ? {principal: {expiresAt: Date.now() + 3600000}} : null},
   'next/server': { NextResponse: {
     rewrite: url => ({ type: 'rewrite', url: url.href }),
@@ -28,7 +37,7 @@ const middleware = load('workspace/middleware.ts', {
 function request(path, forwarded = true) {
   const nextUrl = new URL('http://0.0.0.0:3000' + path);
   nextUrl.clone = () => new URL(nextUrl);
-  return { nextUrl, cookies: {get: () => undefined}, headers: new Headers(forwarded ? { 'x-forwarded-host': 'rig.tervory.com', host: 'internal:3000' } : { host: 'rig.tervory.com' }) };
+  return { method: 'GET', url: nextUrl.href, nextUrl, cookies: {get: () => undefined}, headers: new Headers(forwarded ? { 'x-forwarded-host': 'rig.tervory.com', host: 'rig.tervory.com' } : { host: 'rig.tervory.com' }) };
 }
 (async () => {
   for (const forwarded of [true, false]) {

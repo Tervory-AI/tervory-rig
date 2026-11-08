@@ -49,51 +49,44 @@ async def ask_brain_tasks(
 
     Standby brains have no /tasks API; a 404/405 means fall through to Tank.
     """
+    import asyncio
+    import json
+
+    import httpx
+    from actor_context import get_verified_actor
+    from chassis.user_assertion import HEADER, SignedUser, sign_assertion
     task_id = str(uuid.uuid4())
-    payload = {
-        "tenant_id": str(tenant_id),
-        "task_id": task_id,
-        "home_region": os.environ.get("TANK_REGION", "us-east"),
-        "task_type": task_type,
-        "messages": messages,
-        "room": "rig",
-        "batch": task_type,
-        "count": 1,
-    }
-    response = await http.post(brain_url() + "/tasks", json=payload)
-    if response.status_code in {404, 405}:
-        return {"status": "standby", "task_id": task_id, "gap_filled": False}
-    if response.status_code == 202:
-        poll = await http.get(
-            brain_url() + "/tasks/" + task_id,
-            params={"tenant_id": str(tenant_id), "home_region": payload["home_region"]},
-        )
-        if poll.status_code == 202:
-            return {"status": "running", "task_id": task_id, "gap_filled": False}
-        poll.raise_for_status()
-        data = poll.json()
-        if not isinstance(data, dict):
-            raise RuntimeError("Rig brain task was not an object")
-        content = data.get("summary") or data.get("content")
-        return {
-            "status": data.get("status") or "done",
-            "task_id": task_id,
-            "gap_filled": bool(content),
-            "content": content,
-            "receipt": data,
-        }
-    response.raise_for_status()
-    data = response.json()
-    if not isinstance(data, dict):
-        raise RuntimeError("Rig brain task was not an object")
-    content = data.get("summary") or data.get("content")
-    return {
-        "status": data.get("status") or "done",
-        "task_id": task_id,
-        "gap_filled": bool(content),
-        "content": content,
-        "receipt": data,
-    }
+    payload = {"tenant_id": str(tenant_id), "task_id": task_id,
+               "home_region": os.environ.get("TANK_REGION", "us-east"),
+               "question": json.dumps({"task_type": task_type, "messages": messages}, separators=(",", ":"))}
+    actor = get_verified_actor()
+    key = os.environ.get("TANK_KEY_RIG") or os.environ.get("TANK_KEY", "")
+
+    async def send(method, path, *, body=None, params=None):
+        raw = json.dumps(body, separators=(",", ":")).encode() if body is not None else b""
+        url = httpx.URL(brain_url() + path, params=params)
+        headers = {"X-Tank-Key": key, "Content-Type": "application/json"}
+        if actor:
+            if actor["tenant_id"] != str(tenant_id):
+                raise PermissionError("Rig actor scope mismatch")
+            user = SignedUser(actor["tenant_id"], actor["user_id"], "member")
+            headers[HEADER] = sign_assertion("rig", user, method, url.raw_path.decode(), raw, key=key)
+        return await http.request(method, str(url), content=raw, headers=headers, timeout=30)
+
+    async with asyncio.timeout(140):
+        response = await send("POST", "/tasks", body=payload)
+        if response.status_code in {404, 405}:
+            return {"status": "standby", "task_id": task_id, "gap_filled": False}
+        while response.status_code == 202:
+            await asyncio.sleep(0.1)
+            response = await send("GET", "/tasks/" + task_id,
+                params={"tenant_id": str(tenant_id), "home_region": payload["home_region"]})
+        response.raise_for_status()
+        data = response.json()
+        if not isinstance(data, dict) or data.get("status") != "done" or not data.get("summary"):
+            raise RuntimeError("Rig brain did not complete; retained Tank receipts describe any work")
+        return {"status": "done", "task_id": task_id, "gap_filled": True,
+                "content": data["summary"], "receipt": data}
 
 
 async def brain_then_route(
@@ -112,22 +105,16 @@ async def brain_then_route(
         "called": False,
     }
     if brain_enabled() and http is not None:
-        try:
-            brain_meta.update(await ping_brain(http))
-            gap = await ask_brain_tasks(
-                http, tenant_id=str(tenant_id), task_type=task_type, messages=messages
-            )
-            brain_meta["called"] = True
-            brain_meta["tasks"] = {
-                "status": gap.get("status"),
-                "task_id": gap.get("task_id"),
-                "gap_filled": bool(gap.get("gap_filled")),
-            }
-            if gap.get("gap_filled") and gap.get("content") and not gap.get("receipt", {}).get("model_receipts"):
-                brain_meta["gap_content_chars"] = len(str(gap["content"]))
-        except Exception as exc:
-            brain_meta["error"] = type(exc).__name__
-            brain_meta["called"] = True
-            brain_meta["tasks"] = {"status": "unavailable", "gap_filled": False}
+        brain_meta.update(await ping_brain(http))
+        gap = await ask_brain_tasks(http, tenant_id=str(tenant_id), task_type=task_type, messages=messages)
+        brain_meta["called"] = True
+        brain_meta["tasks"] = {"status": gap["status"], "task_id": gap["task_id"], "gap_filled": gap["gap_filled"]}
+        if gap["gap_filled"]:
+            receipt = gap["receipt"]
+            return {"content": gap["content"], "brain": brain_meta,
+                    "paid_calls": receipt.get("paid_calls", 0),
+                    "answered_from_memory": receipt.get("answered_from_memory", False),
+                    "ledger_ids": [r["ledger_id"] for r in receipt.get("model_receipts", [])],
+                    **{k: receipt.get(k) for k in ("cost_usd", "tokens_in", "tokens_out", "ledger_id")}}
     routed = await tank.route(str(tenant_id), task_type, messages)
     return {**routed, "brain": brain_meta}

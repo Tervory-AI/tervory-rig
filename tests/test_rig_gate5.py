@@ -368,7 +368,8 @@ async def test_brain_io_stalls_without_replaying_mutations(monkeypatch, tmp_path
     async def stalled(*args, **kwargs): await asyncio.Future()
     client = SimpleNamespace(post=AsyncMock(side_effect=stalled))
     wait_for = asyncio.wait_for
-    module = forge if kind == 'relay' else brain
+    import gates_memory
+    module = forge if kind == 'relay' else gates_memory if kind == 'memory' else brain
     monkeypatch.setattr(module, 'asyncio', SimpleNamespace(wait_for=lambda awaitable, timeout: wait_for(awaitable, .01)))
     if kind == 'relay':
         from contextlib import asynccontextmanager
@@ -377,7 +378,7 @@ async def test_brain_io_stalls_without_replaying_mutations(monkeypatch, tmp_path
         monkeypatch.setattr(forge.httpx, 'AsyncClient', connection)
         operation = forge.relay('steps', {})
     elif kind == 'memory':
-        operation = brain.memory(client, '/memories', {})
+        operation = gates_memory.memory_call(client.post('/memories', json={}))
     else:
         operation = brain.step(client, SimpleNamespace(tenant_id=TENANT, task_id=TENANT, home_region='us-east'), 'recall', 'done')
     with pytest.raises(TimeoutError): await operation

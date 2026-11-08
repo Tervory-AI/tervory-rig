@@ -6,10 +6,13 @@ from unittest.mock import AsyncMock
 from uuid import uuid4
 
 import pytest
-
 from gates_memory import (
-    FakeMemory, MemoryScopeError, is_cache_eligible, memory_enabled,
-    run_with_memory, task_input_fingerprint,
+    FakeMemory,
+    MemoryScopeError,
+    is_cache_eligible,
+    memory_enabled,
+    run_with_memory,
+    task_input_fingerprint,
 )
 
 
@@ -100,3 +103,35 @@ async def test_shipped_model_client_never_fills_in_fixture_prices(monkeypatch, c
             assert receipt['model_ledger_ids'] == [ledger]
     finally:
         savings.active.reset(token)
+
+
+@pytest.mark.asyncio
+async def test_model_bracket_rejects_actor_tenant_mismatch_before_any_work(monkeypatch):
+    from actor_context import reset_verified_actor, set_verified_actor
+    from test_rig import _load_rig_app
+    module = _load_rig_app()
+    tank = SimpleNamespace(route=AsyncMock())
+    models = module._TankModels(tank)
+    token = set_verified_actor(tenant_id=str(uuid4()), user_id='placeholder-owner')
+    try:
+        with pytest.raises(MemoryScopeError):
+            await models.complete(str(uuid4()), 'rig.ask', [{'role': 'user', 'content': 'placeholder'}])
+    finally:
+        reset_verified_actor(token)
+    tank.route.assert_not_called()
+
+
+def test_savings_preserves_all_worker_ledger_ids_and_code_repeat_zero():
+    from rigbox.savings import active, memory_result, model_result, model_started
+    run = {'tokens_in': 0, 'tokens_out': 0}
+    token = active.set(run)
+    try:
+        model_started()
+        memory_result()
+        assert run['cost'] == '0' and run['cost_status'] == 'recorded'
+        ids = [str(uuid4()), str(uuid4())]
+        model_started()
+        model_result({'cost_usd': 0.1, 'tokens_in': 20, 'tokens_out': 6, 'ledger_ids': ids})
+        assert run['model_ledger_ids'] == ids and run['cost'] == '0.1'
+    finally:
+        active.reset(token)

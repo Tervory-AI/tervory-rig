@@ -117,7 +117,7 @@ async def test_private_brain_tasks_require_room_key_and_local_region(monkeypatch
     params = {"tenant_id": str(body.tenant_id), "home_region": "us-east"}
     path = f"/tasks/{body.task_id}"
 
-    async def perform(body):
+    async def perform(body, actor=None):
         await asyncio.Event().wait()
 
     monkeypatch.setattr(service, "perform", perform)
@@ -134,7 +134,7 @@ async def test_private_brain_tasks_require_room_key_and_local_region(monkeypatch
             assert (await client.get(path, params={**params, "tenant_id": str(uuid.uuid4())}, headers=headers)).status_code == 404
             assert (await client.delete(path, params=params, headers=headers)).json() == {"cancelled": True}
         finally:
-            await service.cancel(body.task_id, body.tenant_id, "us-east", key)
+            await service.cancel(body.task_id, body.tenant_id, "us-east", task_request(), key)
 
 
 @pytest.mark.asyncio
@@ -143,13 +143,17 @@ async def test_recall_work_remember_and_tank_receipts(monkeypatch, tmp_path):
     monkeypatch.setenv("DATA_DIR", str(tmp_path))
     monkeypatch.setenv("TANK_KEY", uuid.uuid4().hex)
     monkeypatch.setenv("R2_SECRET_ACCESS_KEY_RIG", uuid.uuid4().hex)
+    monkeypatch.setenv("RIG_MEMORY_ENABLED", "true")
     events, receipts = [], []
     original = httpx.AsyncClient
     def remote(request):
+        if request.url.path == "/records":
+            return httpx.Response(200, json={"memories": []})
         if request.url.path == "/recall":
             events.append("recall")
-            assert json.loads(request.content)["kind"] == "rig.task"
-            return httpx.Response(200, json={"memories": [{"id": str(uuid.uuid4()), "tenant_id": str(body.tenant_id), "text": "old evidence"}]})
+            assert json.loads(request.content)["user_id"] == "placeholder-owner"
+            assert request.headers.get("X-Tervory-User-Assertion")
+            return httpx.Response(200, json={"memories": [{"id": str(uuid.uuid4()), "tenant_id": str(body.tenant_id), "text": "old evidence", "meta": {"user_id": "placeholder-owner"}}]})
         if request.url.path == "/memories":
             events.append("remember")
             assert json.loads(request.content)["tenant_id"] == str(body.tenant_id)
@@ -176,7 +180,8 @@ async def test_recall_work_remember_and_tank_receipts(monkeypatch, tmp_path):
             "task_id": str(body.task_id), "steps": [], "model_receipts": [], "summary": "The sample lamp is available."}))
         return Child()
     monkeypatch.setattr(asyncio, "create_subprocess_exec", child)
-    result = await service.run_task(body)
+    from chassis.user_assertion import SignedUser
+    result = await service.run_task(body, SignedUser(str(body.tenant_id), "placeholder-owner", "member"))
     assert events == ["recall", "work", "remember"]
     assert result["status"] == "done"
     assert [r["action"] for r in result["tank_receipts"]] == ["recall", "remember"]
@@ -186,15 +191,22 @@ async def test_recall_work_remember_and_tank_receipts(monkeypatch, tmp_path):
 @pytest.mark.asyncio
 async def test_foreign_memory_fails_before_starting_hermes(monkeypatch, tmp_path):
     monkeypatch.setenv("DATA_DIR", str(tmp_path))
-    async def memory(*args):
-        return {"memories": [{"id": str(uuid.uuid4()), "tenant_id": str(uuid.uuid4()), "text": "foreign"}]}
+    monkeypatch.setenv("TANK_KEY", "placeholder-rig-key")
+    monkeypatch.setenv("RIG_MEMORY_ENABLED", "true")
     async def child(*args, **kwargs):
         pytest.fail("Foreign memory reached Hermes")
-    monkeypatch.setattr(service, "memory", memory)
     monkeypatch.setattr(asyncio, "create_subprocess_exec", child)
     original = httpx.AsyncClient
-    monkeypatch.setattr(service.httpx, "AsyncClient", lambda **kw: original(transport=httpx.MockTransport(lambda r: httpx.Response(503))))
-    result = await service.run_task(room.Question(tenant_id=uuid.uuid4(), task_id=uuid.uuid4(), home_region="us-east", question="Question"))
+    def remote(request):
+        if request.url.path == "/records":
+            return httpx.Response(200, json={"memories": []})
+        if request.url.path == "/recall":
+            return httpx.Response(200, json={"memories": [{"id": str(uuid.uuid4()), "tenant_id": str(uuid.uuid4()), "text": "foreign"}]})
+        return httpx.Response(503)
+    monkeypatch.setattr(service.httpx, "AsyncClient", lambda **kw: original(transport=httpx.MockTransport(remote)))
+    body = room.Question(tenant_id=uuid.uuid4(), task_id=uuid.uuid4(), home_region="us-east", question="Question")
+    from chassis.user_assertion import SignedUser
+    result = await service.run_task(body, SignedUser(str(body.tenant_id), "placeholder-owner", "member"))
     assert result["status"] == "failed" and "foreign" not in json.dumps(result)
 
 
@@ -206,22 +218,28 @@ async def test_tasks_are_durable_deduplicated_and_tenant_scoped(monkeypatch, tmp
     monkeypatch.setenv("DATA_DIR", str(tmp_path))
     body = room.Question(tenant_id=uuid.uuid4(), task_id=uuid.uuid4(), home_region="us-east", question="Catalogue question")
     started = []
-    async def perform(body):
+    async def perform(body, actor=None):
         started.append(body.task_id)
         await asyncio.Event().wait()
     monkeypatch.setattr(service, "perform", perform)
     try:
-        assert (await service.start(body, key)).status_code == 202
+        assert (await service.start(body, task_request(), key)).status_code == 202
         await asyncio.sleep(0)
-        assert (await service.start(body, key)).status_code == 202
+        assert (await service.start(body, task_request(), key)).status_code == 202
         with pytest.raises(HTTPException) as conflict:
-            await service.start(body.model_copy(update={"question": "different"}), key)
+            await service.start(body.model_copy(update={"question": "different"}), task_request(), key)
         assert conflict.value.status_code == 409 and len(started) == 1
         with pytest.raises(HTTPException) as missing:
-            await service.poll(body.task_id, uuid.uuid4(), "us-east", key)
+            await service.poll(body.task_id, uuid.uuid4(), "us-east", task_request(), key)
         assert missing.value.status_code == 404
     finally:
-        await service.cancel(body.task_id, body.tenant_id, "us-east", key)
-    assert (await service.poll(body.task_id, body.tenant_id, "us-east", key))["status"] == "failed"
-    assert (await service.start(body, key))["status"] == "failed"
+        await service.cancel(body.task_id, body.tenant_id, "us-east", task_request(), key)
+    assert (await service.poll(body.task_id, body.tenant_id, "us-east", task_request(), key))["status"] == "failed"
+    assert (await service.start(body, task_request(), key))["status"] == "failed"
     assert len(started) == 1  # A restart never automatically repeats billed work.
+
+
+def task_request():
+    from starlette.requests import Request
+    return Request({"type": "http", "app": service.app, "method": "POST", "path": "/tasks",
+                    "headers": [], "query_string": b""})

@@ -156,6 +156,8 @@ mount_page(app)
 # Gates 7+8: memory VIEW/EDIT/FORGET/SWITCH-OFF through signed lifecycle identity.
 from memory_api import attach_memory_routes
 attach_memory_routes(app)
+from actor_context import VerifiedActorMiddleware
+app.add_middleware(VerifiedActorMiddleware)
 
 
 @app.get("/gold/candidates")
@@ -421,6 +423,7 @@ async def _lifespan(app: FastAPI):
         retention_days()
         service = QuoteService(store, _TankModels(app.state.tank), RetailerHandoff(app.state.http),
                                PgQuotes(app.state.pool))
+        service.models.app = app
         # Locate confirm re-reads offers live: approved-source API or Tiger
         # check-now. Accept only hands the quote to the store.
         from rigbox.locate_live import product_checkers
@@ -471,7 +474,6 @@ class _TankModels(Models):
         from actor_context import get_verified_actor
         from gates_memory import MemoryScopeError, run_with_memory
         from rig_brain_client import brain_then_route
-        model_started()
         async with asyncio.timeout(150):
             # Code/free passes first; brain only for gaps; Tank route carries the paid call.
             http = getattr(getattr(self, "app", None), "state", None)
@@ -484,6 +486,7 @@ class _TankModels(Models):
                 memory = getattr(self, "memory", None)
 
             async def paid(task):
+                model_started()
                 # Keep Tank ledger path explicit for the room ask contract.
                 class _TankRoute:
                     async def route(inner, tenant, kind, msgs):
@@ -499,7 +502,10 @@ class _TankModels(Models):
                     "cost_usd": routed.get("cost_usd"),
                     "tokens_in": int(routed.get("tokens_in") or 0),
                     "tokens_out": int(routed.get("tokens_out") or 0),
+                    "paid_calls": routed.get("paid_calls", 1),
+                    "ledger_ids": routed.get("ledger_ids", []),
                     "result": {
+                        "answered_from_memory": bool(routed.get("answered_from_memory")),
                         "content": routed.get("content") or "",
                         "brain": routed.get("brain"),
                         "past_builds": list((task or {}).get("past_builds") or []),
@@ -509,6 +515,8 @@ class _TankModels(Models):
                 }
 
             actor = get_verified_actor()
+            if actor is not None and actor["tenant_id"] != str(tenant_id):
+                raise MemoryScopeError("Rig actor scope mismatch")
             task = {"query": (messages[-1].get("content") if messages else "") or task_type, "text": task_type, "messages": messages}
             if memory is not None and actor is not None:
                 try:
@@ -530,6 +538,8 @@ class _TankModels(Models):
                     "answered_from_memory": receipt.get("answered_from_memory"),
                     "memory_status": receipt.get("memory_status"),
                     "receipt": receipt,
+                    "ledger_ids": receipt.get("ledger_ids", []),
+                    **({"ledger_id": receipt["ledger_id"]} if receipt.get("ledger_id") else {}),
                 }
             else:
                 paid_out = await paid(task)
@@ -540,9 +550,14 @@ class _TankModels(Models):
                     "tokens_out": paid_out.get("tokens_out"),
                     "brain": paid_out.get("brain") or (paid_out.get("result") or {}).get("brain"),
                     "memory_status": "skipped_unverified",
+                    "ledger_ids": paid_out.get("ledger_ids", []),
                     **({"ledger_id": paid_out["ledger_id"]} if paid_out.get("ledger_id") else {}),
                 }
-        model_result(result)
+        if result.get("answered_from_memory") or (result.get("receipt") or {}).get("paid_calls") == 0:
+            from rigbox.savings import memory_result
+            memory_result()
+        else:
+            model_result(result)
         return str(result.get('content') or '')
 
 

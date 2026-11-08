@@ -1,6 +1,6 @@
 """Live Rig memory controls (view / edit / forget / switch-off).
 
-Auth: signed-in tenant + user from Tank lifecycle request-signing only.
+Auth: signed-in tenant + user from Tank shared nonce-protected assertions.
 Body/query must never supply a forged tenant or user selector that overrides
 the actor. Target records must match actor tenant AND user or the call is
 refused before any read or mutation. Agent key is not user identity proof.
@@ -10,9 +10,8 @@ from __future__ import annotations
 from typing import Any
 from uuid import UUID
 
+from chassis.user_assertion import signed_user
 from fastapi import FastAPI, HTTPException, Query, Request
-from pydantic import BaseModel, ConfigDict, Field
-
 from gates_memory import (
     MEMORY_OFF_KIND,
     MEMORY_OFF_SOURCE,
@@ -24,7 +23,7 @@ from gates_memory import (
     owned_memory_row,
     select_tenant_user_memories,
 )
-from request_signing import room_key, verify_signed_actor
+from pydantic import BaseModel, ConfigDict, Field
 
 
 class MemoryForgetBody(BaseModel):
@@ -52,22 +51,17 @@ class MemorySwitchBody(BaseModel):
     user_id: str | None = Field(default=None, max_length=200)
 
 
-def _signed_actor(request: Request, body: bytes = b"") -> tuple[str, str]:
-    key = room_key()
+async def _signed_actor(request: Request, body: bytes = b"") -> tuple[str, str]:
+    import json
     try:
-        tenant, user = verify_signed_actor(
-            key=key,
-            method=request.method,
-            path=request.url.path,
-            timestamp=request.headers.get("x-lifecycle-timestamp", ""),
-            signature=request.headers.get("x-lifecycle-signature", ""),
-            tenant_header=request.headers.get("x-tervory-tenant", ""),
-            user_header=request.headers.get("x-tervory-user", ""),
-            body=body,
-        )
-    except PermissionError as exc:
-        raise HTTPException(status_code=401, detail="signed identity required") from exc
-    return str(tenant), user
+        payload = json.loads(body) if body else {}
+        if not isinstance(payload, dict):
+            raise ValueError("Object required")
+        tenant = request.headers.get("x-tervory-tenant") or request.query_params.get("tenant_id") or payload.get("tenant_id")
+        actor = await signed_user(request, tenant_id=str(tenant), product="rig", required=True)
+    except (ValueError, TypeError):
+        raise HTTPException(401, "Signed user required for memory") from None
+    return actor.tenant_id, actor.user_id
 
 
 def _refuse_scope_widen(actor_tenant: str, actor_user: str, *, body_tenant: Any = None, body_user: Any = None) -> None:
@@ -94,7 +88,7 @@ def attach_memory_routes(app: FastAPI) -> None:
         user_id: str | None = Query(default=None),
         tier: str = Query(default="client"),
     ) -> dict[str, Any]:
-        actor_tenant, actor_user = _signed_actor(request)
+        actor_tenant, actor_user = await _signed_actor(request)
         _refuse_scope_widen(actor_tenant, actor_user, body_tenant=tenant_id, body_user=user_id)
         if not memory_enabled():
             return {"memories": [], "memory_enabled": False, "count": 0}
@@ -108,7 +102,7 @@ def attach_memory_routes(app: FastAPI) -> None:
     @app.post("/memory/edit")
     async def memory_edit(request: Request) -> dict[str, Any]:
         raw = await request.body()
-        actor_tenant, actor_user = _signed_actor(request, raw)
+        actor_tenant, actor_user = await _signed_actor(request, raw)
         try:
             body = MemoryEditBody.model_validate_json(raw)
         except Exception as exc:
@@ -133,12 +127,18 @@ def attach_memory_routes(app: FastAPI) -> None:
             )
             if owned is None:
                 raise HTTPException(status_code=403, detail="Memory ownership required")
+        try:
+            build_memory_text(summary=body.text)
+        except ValueError:
+            raise HTTPException(422, "Invalid memory text") from None
+        await invalidate_outcomes(memory, rows, actor_tenant, actor_user, exclude=body.memory_id)
         saved = await memory.remember(
             actor_tenant,
             body.text,
             body.kind,
             body.source,
             user_id=actor_user,
+            record_id=body.memory_id, replace=bool(body.memory_id),
             meta={
                 "user_id": actor_user,
                 "task_key": body.task_key,
@@ -151,7 +151,7 @@ def attach_memory_routes(app: FastAPI) -> None:
     @app.post("/memory/forget")
     async def memory_forget(request: Request) -> dict[str, Any]:
         raw = await request.body()
-        actor_tenant, actor_user = _signed_actor(request, raw)
+        actor_tenant, actor_user = await _signed_actor(request, raw)
         try:
             body = MemoryForgetBody.model_validate_json(raw)
         except Exception as exc:
@@ -171,13 +171,14 @@ def attach_memory_routes(app: FastAPI) -> None:
         )
         if owned is None:
             raise HTTPException(status_code=403, detail="Memory ownership required")
+        await invalidate_outcomes(memory, rows, actor_tenant, actor_user, exclude=body.memory_id)
         await memory.forget(body.memory_id, actor_tenant, user_id=actor_user)
         return {"ok": True, "forgotten": body.memory_id, "user_id": actor_user}
 
     @app.post("/memory/switch")
     async def memory_switch(request: Request) -> dict[str, Any]:
         raw = await request.body()
-        actor_tenant, actor_user = _signed_actor(request, raw)
+        actor_tenant, actor_user = await _signed_actor(request, raw)
         try:
             body = MemorySwitchBody.model_validate_json(raw)
         except Exception as exc:
@@ -212,3 +213,13 @@ def attach_memory_routes(app: FastAPI) -> None:
                 await memory.forget(str(row["id"]), actor_tenant, user_id=actor_user)
             return {"ok": True, "memory_enabled": True, "user_id": actor_user}
         return {"ok": True, "memory_enabled": not currently_off, "user_id": actor_user}
+
+
+async def invalidate_outcomes(memory, rows, tenant, user, *, exclude=None):
+    # Any changed personal evidence invalidates derived outcomes. Never delete
+    # another user's receipt or an explicitly shared store row.
+    for row in rows:
+        if (str(row.get("id")) != exclude and
+                (row.get("meta") or {}).get("user_id") == user and
+                (row.get("meta") or {}).get("outcome")):
+            await memory.forget(str(row["id"]), tenant, user_id=user)

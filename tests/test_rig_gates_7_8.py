@@ -36,7 +36,6 @@ from gates_memory import (
     task_input_fingerprint,
 )
 from memory_api import attach_memory_routes
-from request_signing import sign_request
 from rig_brain_client import brain_enabled, brain_url
 
 
@@ -339,7 +338,19 @@ def _fixture_key() -> str:
 
 def _make_app(memory, key: str, monkeypatch):
     monkeypatch.setenv("TANK_KEY", key)
+    monkeypatch.setenv("TANK_KEY_RIG", key)
     app = FastAPI()
+    class Nonces:
+        pool = object()
+        seen = set()
+        async def claim(self, tenant, nonce, expires):
+            if (tenant, nonce) in self.seen:
+                return False
+            self.seen.add((tenant, nonce))
+            return True
+    nonces = Nonces()
+    app.state.pool = nonces.pool
+    app.state.product_nonce_stores = {"rig": nonces}
     app.state.memory = memory
     attach_memory_routes(app)
     return app
@@ -349,9 +360,10 @@ async def _signed_request(client, key, *, method, path, tenant, user, json_body=
     body = b""
     if json_body is not None:
         body = json.dumps(json_body, separators=(",", ":"), sort_keys=True).encode()
-    headers = sign_request(
-        key=key, method=method, path=path, tenant_id=str(tenant), user_id=str(user), body=body
-    )
+    from chassis.user_assertion import HEADER, SignedUser, sign_assertion
+    target = httpx.URL("http://rig" + path, params=params).raw_path.decode()
+    headers = {"X-Tervory-Tenant": str(tenant), HEADER: sign_assertion("rig", SignedUser(str(tenant), str(user), "member"),
+                                     method, target, body, key=key)}
     if method.upper() == "GET":
         return await client.get(path, params=params, headers=headers)
     headers = {**headers, "Content-Type": "application/json"}
@@ -568,7 +580,7 @@ async def test_brain_actually_called_when_enabled(monkeypatch):
             calls["health"] += 1
             return FakeResp(200, {"ok": True, "room": "rig"})
 
-        async def post(self, url, json=None):
+        async def request(self, method, url, **kwargs):
             calls["tasks"] += 1
             return FakeResp(404, {})
 
