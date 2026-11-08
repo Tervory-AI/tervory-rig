@@ -52,20 +52,12 @@ const browser = await chromium.launch({headless:true,executablePath:process.env.
 try {
   for(const viewport of [{width:1920,height:1080},{width:1080,height:1920}]) {
     state = empty(); deny = false; completedRows = [];
-    const context = await browser.newContext({viewport,hasTouch:true,deviceScaleFactor:1});
+    let context = await browser.newContext({viewport,hasTouch:true,deviceScaleFactor:1});
     await context.route('**/*',route=>route.request().url().startsWith(url) ? route.continue() : route.abort());
-    const page = await context.newPage(), errors=[];
+    let page = await context.newPage();
+    const errors=[];
     await page.clock.install();
     page.on('pageerror',error=>errors.push(error.message));
-    await page.addInitScript(() => {
-      window.draws = 0;
-      for(const Class of [WebGLRenderingContext,WebGL2RenderingContext]) {
-        for(const name of ['drawElements','drawArrays']) {
-          const original = Class.prototype[name];
-          Class.prototype[name] = function(...args) {window.draws++;return original.apply(this,args);};
-        }
-      }
-    });
     const unconfiguredStart = requested.length;
     configured = false;
     await page.goto(url + '/3d/');
@@ -85,7 +77,25 @@ try {
     const connected = page.waitForResponse(response=>response.url().endsWith('/v1/rig/3d/terminal/events'));
     await page.clock.fastForward(31000);
     assert.equal((await connected).status(),200);
-    await page.clock.setSystemTime(new Date());
+    // The empty/configuration polling journey uses a fake clock. Run the real
+    // WebGL journey in a fresh context so RAF, touch and screenshots stay native.
+    await context.close();
+    // Reuse Head's bounded software-GPU raster scale; retain the full CSS
+    // viewport, real WebGL/RAF, touch targets and screenshot dimensions.
+    context = await browser.newContext({viewport,hasTouch:true,deviceScaleFactor:.5});
+    await context.route('**/*',route=>route.request().url().startsWith(url) ? route.continue() : route.abort());
+    page = await context.newPage();
+    page.on('pageerror',error=>errors.push(error.message));
+    await page.clock.setFixedTime(new Date());
+    await page.addInitScript(() => {
+      window.draws = 0;
+      for(const Class of [WebGLRenderingContext,WebGL2RenderingContext]) {
+        for(const name of ['drawElements','drawArrays']) {
+          const original = Class.prototype[name];
+          Class.prototype[name] = function(...args) {window.draws++;return original.apply(this,args);};
+        }
+      }
+    });
     const before = requested.length;
     await page.goto(url + '/3d/');
     await page.waitForFunction(()=>document.querySelector('#connection').textContent === '3D product view');
@@ -94,9 +104,12 @@ try {
     assert.match(await page.locator('#intro').innerText(),/Prepare and approve your first product/);
     assert(!requested.slice(before).some(name=>name.includes('/assets/') || name.includes('terminal-runtime')));
     assert(await page.evaluate(()=>document.documentElement.scrollWidth === innerWidth && document.documentElement.scrollHeight === innerHeight));
-    await page.clock.setSystemTime(new Date(Date.now()+61000)); await page.waitForTimeout(1100);
+    await page.clock.setFixedTime(new Date(await page.evaluate(()=>Date.now()) + 61000));
+    await page.waitForFunction(()=>document.body.dataset.attract === 'true');
     assert.equal(await page.locator('body').getAttribute('data-attract'),'true');
     assert.equal(await page.locator('#model').isVisible(),false);
+    await page.touchscreen.tap(50, 150);
+    assert.equal(await page.locator('body').getAttribute('data-attract'),'false');
     state = { ...empty(), counts:{approved:2,today:2,active:0}, approved:[build(1),build(2)], latest:build(1)}; publish();
     await page.waitForFunction(()=>document.querySelector('#model').dataset.phase === 'wireframe',{},{timeout:20000});
     await page.waitForFunction(()=>document.querySelector('#model').dataset.phase === 'solid');
@@ -117,10 +130,11 @@ try {
     await page.locator('#rotate-left').focus(); await page.keyboard.press('Enter');
     assert.equal(await page.evaluate(()=>document.activeElement.id),'rotate-left');
     const directory = process.env.RIG_SCREENSHOT_DIR;
-    if(directory) {fs.mkdirSync(directory,{recursive:true});await page.screenshot({path:path.join(directory,`r3d-${viewport.width}.png`)});}
-    await page.clock.setSystemTime(new Date(Date.now()+130000)); await page.waitForTimeout(1100);
+    if(directory) {fs.mkdirSync(directory,{recursive:true});await page.screenshot({path:path.join(directory,`r3d-${viewport.width}.png`),scale:'css'});}
+    await page.clock.setFixedTime(new Date(await page.evaluate(()=>Date.now()) + 130000));
     try {await page.waitForFunction(()=>document.querySelector('#product-name').textContent === 'Approved fixture 2');}
     catch(error) {console.error(await page.evaluate(()=>({body:document.body.innerText,attract:document.body.dataset.attract,now:Date.now()})));throw error;}
+    await page.touchscreen.tap(50, 150);
     await page.waitForFunction(()=>document.querySelector('#model').dataset.phase === 'solid');
     assert(requested.some(name=>name.endsWith('basis_transcoder.wasm')),'Real Forge KTX2 output must use the existing texture decoder');
     const live = {...build(100),status:'running',model:null,receipt:null,events:[event('understand',500),event('design',1800)]};
