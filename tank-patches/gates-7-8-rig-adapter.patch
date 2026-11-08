@@ -105,7 +105,7 @@ index 90d9f5d7..7fd13efd 100644
              base = origin(os.environ.get("TIGER_BRAIN_URL", "http://tiger-brain:8001"))
 diff --git a/tank/rig_agent_tasks.py b/tank/rig_agent_tasks.py
 new file mode 100644
-index 00000000..0b6d48aa
+index 00000000..cf42daa0
 --- /dev/null
 +++ b/tank/rig_agent_tasks.py
 @@ -0,0 +1,81 @@
@@ -180,7 +180,7 @@ index 00000000..0b6d48aa
 +    from rig_brain_routing import complete
 +    # Preserve the reviewed room-key SDK interface for existing service/CLI
 +    # tasks, including their existing paid admission and receipts.
-+    if not request.headers.get(HEADER):
++    if HEADER not in request.headers and 'task_id' not in request.query_params:
 +        from agent_skills import complete as legacy_complete
 +        return await legacy_complete(tank, body, tenant, task, region, room='rig')
 +    actor = await signed_user(request, tenant_id=str(tenant), product='rig', required=True,

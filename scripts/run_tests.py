@@ -23,7 +23,7 @@ def main():
         tree = Path(folder)
         # Current shared core is immutable and separate from the split vendor.
         # Never apply the retired lifecycle/t51 proposals over the fixed verifier.
-        core = "ea9f0d0418951ae7215a165e9df1e590902002fd"  # Head's merged typed-client/adapter baseline, including #773.
+        core = "77c5c3fe4b739b5187af1bb0a78bade31448d507"  # Current Tank main, retaining #773 and Head's merged Rig 3D work.
         tank_source = Path(os.environ.get('TANK_SOURCE_DIR', '/workspace/rig-gates78-platform'))
         import tarfile
         archive = subprocess.Popen(['git', '-C', str(tank_source), 'archive', core], stdout=subprocess.PIPE)
