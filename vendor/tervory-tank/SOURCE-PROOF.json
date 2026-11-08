@@ -141,9 +141,17 @@
       "mode": "100644",
       "oid": "4a241ab8326f07067f345293844879a552d4e414"
     },
+    "agents/_chassis/chassis/task_contract.py": {
+      "mode": "100644",
+      "oid": "d97508e683fd2c1632f2ac13db16eb02ebf9c774"
+    },
     "agents/_chassis/chassis/tenant_db.py": {
       "mode": "100644",
       "oid": "18d72687ab0e33ba52860641e14c851ef02be1d2"
+    },
+    "agents/_chassis/chassis/user_assertion.py": {
+      "mode": "100644",
+      "oid": "2e3429d94c904ff74ba0469f7fe87d9727046213"
     },
     "agents/_chassis/chassis/worker.py": {
       "mode": "100644",
