@@ -13,9 +13,10 @@ from fastapi import FastAPI
 
 import rig_savings
 import rig_forge_provider
-from test_train1 import database
+from test_train1 import database as _database
 from test_rig_forge_tank import setup as forge_setup
 
+database = _database
 
 @pytest.mark.asyncio
 async def test_code_receipts_pricing_retry_scope_and_actual_tokens(database, monkeypatch):
@@ -202,7 +203,9 @@ async def test_brain_tools_use_tank_ladder_and_existing_ledger(database, monkeyp
     assert 'base_url=tank + "/v1/agents/rig"' in source
 
 
-from test_rig_3d_engine import rig
+from test_rig_3d_engine import rig as _rig
+
+rig = _rig
 
 
 @pytest.mark.asyncio

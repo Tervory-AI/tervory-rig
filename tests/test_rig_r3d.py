@@ -5,7 +5,6 @@ import io
 import json
 import os
 import subprocess
-import time
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
@@ -14,7 +13,7 @@ from uuid import uuid4
 import httpx
 import pytest
 
-from test_rig_3d_engine import rig, job, approve_all, TENANT, WITHOUT_3D, PUBLIC_KEY, PLAIN_KEY
+from test_rig_3d_engine import rig as _rig, job, TENANT, WITHOUT_3D, PUBLIC_KEY, PLAIN_KEY
 from test_rig_3d_uploads import files
 from rigbox.three_d import command
 from rigbox.three_d.assets import R2Assets
@@ -25,6 +24,8 @@ from agents.rig.forge import service as worker
 from agents.rig.forge.gpu import GPU, GPUError
 from agents.rig.forge.progress import cost
 from agents.rig.forge.storage import Storage
+
+rig = _rig
 
 ROOT = Path(__file__).resolve().parents[1]
 
