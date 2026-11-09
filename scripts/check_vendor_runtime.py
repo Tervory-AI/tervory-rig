@@ -1,0 +1,68 @@
+#!/usr/bin/env python3
+"""Bounded offline runtime checks for the immutable vendor dependency closure."""
+import os
+from pathlib import Path
+import re
+import subprocess
+import sys
+
+ROOT = Path(__file__).resolve().parents[1]
+# Reuse exact versions and wheel hashes from the existing checked-in lock.
+# This closure excludes the model, browser and GPU tooling used by the full suite.
+PACKAGES = set("""
+annotated-doc annotated-types anyio certifi charset-normalizer fastapi h11 httpcore
+httpx idna iniconfig opentelemetry-api packaging pluggy pydantic pydantic-core
+pygments pytest pytest-asyncio pytest-socket pytest-timeout pyyaml regex requests
+starlette tiktoken typing-extensions typing-inspection urllib3
+""".split())
+TESTS = [
+    "tests/test_rig_vendor_clients.py",
+    "tests/test_rig_gate6.py::test_recorded_catalogue_calls_use_code_with_zero_model_tokens",
+    "tests/test_rig_gate6.py::test_cache_is_tenant_content_and_time_scoped",
+    "tests/test_rig_gate6.py::test_actual_catalogue_journey_failure_empty_receipt_and_tenant_scope",
+    "tests/test_rig_gate6.py::test_outbox_retries_only_delivery_handles_unpriced_and_rejects_foreign_reply",
+    "tests/test_rig_gate6.py::test_command_room_tools_auth_identity_admin_and_same_receipts",
+    "tests/test_rig_r3d_page.py::test_no_file_serves_empty_defaults_without_auth_or_writes",
+    "tests/test_rig_r3d_page.py::test_first_admin_save_creates_settings_checks_tenant_and_survives_reload",
+    "tests/test_rig_r3d_page.py::test_existing_invalid_settings_fail_closed_without_overwrite",
+]
+
+
+def requirements():
+    lock = (ROOT / "scripts/requirements-check.lock").read_text()
+    found = set()
+    output = []
+    for block in re.split(r"(?=^[A-Za-z0-9][A-Za-z0-9_.-]*==)", lock, flags=re.MULTILINE):
+        match = re.match(r"([A-Za-z0-9_.-]+)==", block)
+        if match and (name := re.sub(r"[-_.]+", "-", match[1]).lower()) in PACKAGES:
+            if name in found or "--hash=sha256:" not in block:
+                raise ValueError("Invalid runtime lock entry: " + name)
+            found.add(name)
+            output.append(block)
+    if found != PACKAGES:
+        raise ValueError("Missing runtime lock entries: " + ", ".join(sorted(PACKAGES - found)))
+    return "".join(output)
+
+
+def main():
+    if sys.argv[1:] == ["--requirements"]:
+        print(requirements(), end="")
+        return 0
+    if sys.argv[1:]:
+        raise SystemExit("Usage: check_vendor_runtime.py [--requirements]")
+    for script in ("check_vendor.py", "test_vendor.py"):
+        subprocess.run([sys.executable, str(ROOT / "scripts" / script)], cwd=ROOT, check=True)
+    env = dict(os.environ, PYTHONDONTWRITEBYTECODE="1", PYTEST_DISABLE_PLUGIN_AUTOLOAD="1")
+    env["PYTHONPATH"] = os.pathsep.join(str(ROOT / path) for path in (
+        "agents/rig", "vendor/tervory-tank/agents/_chassis", "tests"))
+    (ROOT / ".checks").mkdir(exist_ok=True)
+    return subprocess.run([
+        sys.executable, "-m", "pytest", "-q", "-ra", "-c", "/dev/null",
+        "-p", "pytest_asyncio.plugin", "-p", "pytest_socket", "-p", "pytest_timeout",
+        "--disable-socket", "--allow-unix-socket", "--timeout=30",
+        "--junitxml=.checks/vendor-runtime.xml", *TESTS,
+    ], cwd=ROOT, env=env, timeout=180).returncode
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

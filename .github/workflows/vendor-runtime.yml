@@ -1,0 +1,29 @@
+name: vendor-runtime
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: vendor-runtime-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  vendor-runtime:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - name: Install the bounded runtime closure from the existing hash lock
+        run: |
+          python3.12 -m venv "$RUNNER_TEMP/rig-runtime"
+          python3.12 scripts/check_vendor_runtime.py --requirements > "$RUNNER_TEMP/rig-runtime.lock"
+          "$RUNNER_TEMP/rig-runtime/bin/python" -m pip install --require-hashes -r "$RUNNER_TEMP/rig-runtime.lock"
+      - name: Verify vendor proofs and run offline client and Rig journeys
+        run: '"$RUNNER_TEMP/rig-runtime/bin/python" scripts/check_vendor_runtime.py'
