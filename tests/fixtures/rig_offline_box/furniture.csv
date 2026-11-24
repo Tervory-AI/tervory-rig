@@ -1,0 +1,3 @@
+sku,name,brand,category,price,image_url,active
+DESK-OAK,Oak writing desk,Neutral Workshop,desks,420.00,https://furniture.example/desk.png,true
+CHAIR-OAK,Oak desk chair,Neutral Workshop,chairs,180.00,https://furniture.example/chair.png,true

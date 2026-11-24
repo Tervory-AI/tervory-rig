@@ -1,17 +1,17 @@
 diff --git a/docker-compose.yml b/docker-compose.yml
-index 01ac34b..7ced5d0 100644
+index 2813727..219b15c 100644
 --- a/docker-compose.yml
 +++ b/docker-compose.yml
-@@ -254,6 +254,9 @@ services:
+@@ -491,6 +491,9 @@ services:
          GIT_SHA: ${GIT_SHA:-}
      restart: unless-stopped
      environment:
 +      HF_JOBS_TOKEN: ${HF_JOBS_TOKEN:-}
 +      HF_JOBS_NAMESPACE: ${HF_JOBS_NAMESPACE:-}
 +      RIG_FORGE_TRELLIS_ENABLED: ${RIG_FORGE_TRELLIS_ENABLED:-false}
-       TRIGGER_SIGNIN_CONFIG_TOKEN: ${TRIGGER_SIGNIN_CONFIG_TOKEN:?founder sets read-only directory capability}
-       TRIGGER_SIGNIN_SETUP_TOKEN: ${TRIGGER_SIGNIN_SETUP_TOKEN:?founder sets Boston setup token}
-       FOUNDER_REPORT_TO: ${FOUNDER_REPORT_TO:-}
+       GHOST_BRAIN_ENABLED: ${GHOST_BRAIN_ENABLED:-false}
+       ENGINE_C1_ENABLED: ${ENGINE_C1_ENABLED:-0}
+       ENGINE_C4_ENABLED: ${ENGINE_C4_ENABLED:-0}
 diff --git a/tank/command_tools/rig.py b/tank/command_tools/rig.py
 index 076a232..842dad6 100644
 --- a/tank/command_tools/rig.py
@@ -117,7 +117,7 @@ index 076a232..842dad6 100644
 +ADMIN_ONLY_TOOLS = frozenset(['rig.quote.confirm_payment', 'rig.store.onboard', 'rig.rooms.list', 'rig.store.destroy', *ADMIN])
 +REQUEST_BODY_TOOLS = frozenset(MAIN)
 +CONFIRMED = frozenset(['rig.quote.confirm_payment', 'rig.store.onboard', 'rig.store.destroy', *MAIN])
-
+ 
  def adapters(command):
      return {
 -        'rig.search': command.Adapter('GET', '/v1/rig/search', command.QueryArgs, 'Search the product catalogue'),
@@ -146,7 +146,7 @@ index 076a232..842dad6 100644
 +                ('add', CartAdd, 'Add'), ('remove', CartRemove, 'Remove'),
 +                ('checkout', CartSession, 'Checkout'), ('order', CartOrder, 'Order')]},
      }
-diff --git a/tank/rig_brain_routing.py b/tank/rig_brain_routing.py
+diff --git b/tank/rig_brain_routing.py b/tank/rig_brain_routing.py
 new file mode 100644
 index 0000000..3d024f3
 --- /dev/null
@@ -247,7 +247,7 @@ index 0000000..3d024f3
 +        result = await complete(tank, body, x_tenant_id, x_task_id, region)
 +        return StreamingResponse(stream_completion(result), media_type='text/event-stream') if body.stream else result
 +    return router
-diff --git a/tank/rig_forge_provider.py b/tank/rig_forge_provider.py
+diff --git b/tank/rig_forge_provider.py b/tank/rig_forge_provider.py
 new file mode 100644
 index 0000000..90d7de3
 --- /dev/null
@@ -401,7 +401,7 @@ index 0000000..90d7de3
 +            raise HTTPException(503, 'The GPU cancellation is unconfirmed. Its reservation remains recorded.') from None
 +
 +    return router
-diff --git a/tank/rig_savings.py b/tank/rig_savings.py
+diff --git b/tank/rig_savings.py b/tank/rig_savings.py
 new file mode 100644
 index 0000000..054f929
 --- /dev/null
@@ -550,15 +550,15 @@ index f880bb4..3c8a201 100644
 --- a/tank/rig_three_d.py
 +++ b/tank/rig_three_d.py
 @@ -9,7 +9,7 @@ from fastapi.responses import Response
-
+ 
  def build_router(tank):
      router = APIRouter()
 -    operations = {"capabilities", "dashboard", "submit", "approve", "mounts", "reset", "preview", "runtime"}
 +    operations = {"capabilities", "dashboard", "submit", "approve", "mounts", "reset", "preview", "runtime", "poll", "page-settings"}
-
+ 
      @router.post("/v1/rig/3d/workspace/{operation}", dependencies=[Depends(tank.require_key)])
      async def call(operation: str, request: Request):
-diff --git a/tank/rig_tools.py b/tank/rig_tools.py
+diff --git b/tank/rig_tools.py b/tank/rig_tools.py
 new file mode 100644
 index 0000000..6fe72e4
 --- /dev/null
@@ -599,10 +599,10 @@ index 0000000..6fe72e4
 +
 +    return router
 diff --git a/tank/routes_registry.py b/tank/routes_registry.py
-index 8bf1e83..44a0bc5 100644
+index 0fb163e..a633249 100644
 --- a/tank/routes_registry.py
 +++ b/tank/routes_registry.py
-@@ -50,6 +50,10 @@ ROUTES = (
+@@ -53,6 +53,10 @@ ROUTES = (
      ('late', 'access', 'router', None, True),
      ('late', 'rig_forge_routes', 'build_router', ('tank',), True),
      ('late', 'rig_three_d', 'build_router', ('tank',), True),
@@ -612,9 +612,9 @@ index 8bf1e83..44a0bc5 100644
 +    ('late', 'rig_forge_provider', 'build_router', ('tank',), True),
      ('late', 'market_lab_routes', 'build_router', ('tank',), True),
      ('late', 'radix_passive_routes', 'build_router', ('tank',), True),
-     ('late', 'semantic_cache', 'build_router', ('tank',), True),
+     ('late', 'radix_memory_routes', 'build_router', (), True),
 diff --git a/tank/schema.sql b/tank/schema.sql
-index fd140d4..b332ea2 100644
+index 528eb6d..a9752e4 100644
 --- a/tank/schema.sql
 +++ b/tank/schema.sql
 @@ -1645,6 +1645,37 @@ CREATE TABLE IF NOT EXISTS tank.rig_forge_jobs (
@@ -652,7 +652,7 @@ index fd140d4..b332ea2 100644
 +            FOR EACH ROW EXECUTE FUNCTION tank.rig_code_comparison();
 +    END IF;
 +END $$;
-
+ 
  -- ONE-DOOR Part B: foreground ladder, tenant cache, learning windows and batches.
  ALTER TABLE tank.policy ADD COLUMN IF NOT EXISTS escalation_model text;
 diff --git a/tests/registry_frozen.golden b/tests/registry_frozen.golden
@@ -2169,18 +2169,18 @@ index bbeaa4b..dbfe1ea 100644
    }
  }
 diff --git a/workspace/app/rig/admin/retailer-admin.tsx b/workspace/app/rig/admin/retailer-admin.tsx
-index 430a164..b7031b8 100644
+index 929fdf8..c011454 100644
 --- a/workspace/app/rig/admin/retailer-admin.tsx
 +++ b/workspace/app/rig/admin/retailer-admin.tsx
-@@ -4,6 +4,7 @@ import { request } from "../request";
+@@ -5,6 +5,7 @@ import { request } from "../request";
  import { useState, useRef, type FormEvent } from "react";
  import type { AdminOperation, AdminResult, FitReview, RetailerPanel, MappingPreview } from "./types";
  import { Products } from "./products";
 +import { SavingsReceipts } from './savings-receipts';
-
+ 
  const PROVIDERS = [["catalogue", "Any catalogue"], ["shopify", "Shopify"], ["woocommerce", "WooCommerce"], ["google", "Google Merchant"], ["zanders", "Zanders"], ["sports_south", "Sports South"], ["rsr", "RSR"], ["jerrys", "Jerry’s"]];
  const providerName = (id: string) => id === "delete-products" ? "Products" : PROVIDERS.find(([key]) => key === id)?.[1] ?? id;
-@@ -182,6 +183,7 @@ export function RetailerAdmin({ initial, act = sendRetailer }: { initial: Retail
+@@ -183,6 +184,7 @@ export function RetailerAdmin({ initial, act = sendRetailer }: { initial: Retail
        </section>
        <section className="retailer-card"><div className="retailer-section-heading"><span>05</span><h2>What shoppers couldn’t find</h2></div><p>Search counts for your catalogue. No shopper identities.</p>{panel.missed_searches.length ? <ul className="retailer-searches">{panel.missed_searches.map(row => <li key={row.query}><span>{row.query}</span><strong>{row.count}</strong></li>)}</ul> : <div><b>0</b><p className="retailer-empty">No unmatched searches in the last 90 days.</p><p><a href="/rig">Search</a></p></div>}</section>
        <section className="retailer-card retailer-wide"><div className="retailer-section-heading"><span>06</span><h2>Import history</h2></div><p>Each file is applied in full, or nothing changes.</p>{panel.receipts.length ? <div className="retailer-history">{panel.receipts.map(row => <article key={row.id}><div><strong>{providerName(row.provider)}</strong><small>{row.site} {row.feed_id}</small><small>{new Date(row.created_at).toLocaleString()}</small></div><p>{row.provider === "delete-products" ? `${row.updated} deleted.` : <><b>{row.added}</b> added · <b>{row.updated}</b> updated · <b>{row.rejected}</b> rejected</>}</p></article>)}</div> : <div><b>0</b><p className="retailer-empty">Import a file to see the result here.</p></div>}</section>
@@ -2188,7 +2188,7 @@ index 430a164..b7031b8 100644
      </div>
    </main>;
  }
-diff --git a/workspace/app/rig/admin/savings-receipts.tsx b/workspace/app/rig/admin/savings-receipts.tsx
+diff --git b/workspace/app/rig/admin/savings-receipts.tsx b/workspace/app/rig/admin/savings-receipts.tsx
 new file mode 100644
 index 0000000..f5017e0
 --- /dev/null
