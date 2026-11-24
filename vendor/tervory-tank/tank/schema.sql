@@ -3141,8 +3141,91 @@ CREATE TABLE IF NOT EXISTS tank.rig_rooms (
     state text NOT NULL,
     updated_at timestamptz NOT NULL DEFAULT now()
 );
+ALTER TABLE tank.rig_forge_jobs ADD COLUMN IF NOT EXISTS provider_started boolean NOT NULL DEFAULT false;
+ALTER TABLE tank.rig_forge_jobs ADD COLUMN IF NOT EXISTS provider_namespace text;
+ALTER TABLE tank.rig_forge_jobs ADD COLUMN IF NOT EXISTS provider_job_id text;
+
+-- Rig savings comparisons keep reference work separate from actual model tokens.
+ALTER TABLE tank.ledger ADD COLUMN IF NOT EXISTS rig_reference_tokens_in integer;
+ALTER TABLE tank.ledger ADD COLUMN IF NOT EXISTS rig_reference_tokens_out integer;
+CREATE OR REPLACE FUNCTION tank.rig_code_comparison() RETURNS trigger LANGUAGE plpgsql AS $$
+DECLARE chosen text; price tank.proof_prices%ROWTYPE;
+BEGIN
+    IF NEW.agent <> 'rig' OR NEW.model <> 'code' OR NEW.rig_reference_tokens_in IS NULL
+       OR NEW.rig_reference_tokens_out IS NULL THEN RETURN NEW; END IF;
+    SELECT coalesce((SELECT override_model FROM tank.baseline_settings WHERE task_type=NEW.task_type),
+                    tank.standard_model_for('openai')) INTO chosen;
+    SELECT * INTO price FROM tank.proof_prices WHERE model=chosen AND active;
+    NEW.standard_model := chosen;
+    NEW.baseline_model := chosen;
+    NEW.standard_cost_usd := NEW.rig_reference_tokens_in*price.input_usd + NEW.rig_reference_tokens_out*price.output_usd;
+    NEW.baseline_cost_usd := NEW.standard_cost_usd;
+    NEW.top_model := NULL;
+    NEW.top_cost_usd := NULL;
+    NEW.baseline_status := CASE WHEN NEW.standard_cost_usd IS NULL THEN 'unpriced' ELSE 'measured' END;
+    NEW.baseline_priced_at := now();
+    RETURN NEW;
+END $$;
+DO $$ BEGIN
+    IF NOT EXISTS (SELECT 1 FROM pg_trigger WHERE tgname='zzz_rig_code_comparison' AND tgrelid='tank.ledger'::regclass) THEN
+        CREATE TRIGGER zzz_rig_code_comparison BEFORE INSERT OR UPDATE OF comparison_revision ON tank.ledger
+            FOR EACH ROW EXECUTE FUNCTION tank.rig_code_comparison();
+    END IF;
+END $$;
+
 -- END rig
 -- BEGIN tisan (new blocks for tisan go here)
+DO $$ BEGIN
+    -- Bootstrap before command ingress, but leave an independently owned room
+    -- to its own migration role when Tank reapplies its schema.
+    IF NOT EXISTS (SELECT 1 FROM pg_namespace WHERE nspname='agent_tisan') THEN
+        CREATE SCHEMA IF NOT EXISTS agent_tisan;
+    ELSIF NOT EXISTS (SELECT 1 FROM pg_namespace
+                      WHERE nspname='agent_tisan' AND pg_has_role(current_user,nspowner,'USAGE')) THEN
+        RETURN;
+    END IF;
+    IF EXISTS (SELECT 1 FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
+               WHERE n.nspname='agent_tisan' AND c.relname='run_receipts'
+                 AND NOT pg_has_role(current_user,c.relowner,'USAGE')) THEN
+        RETURN;
+    END IF;
+
+-- Run snapshots are separate from billed model ledger rows.
+CREATE TABLE IF NOT EXISTS agent_tisan.run_receipts (
+    tenant_id uuid NOT NULL,
+    id uuid NOT NULL,
+    input_hash text NOT NULL,
+    kind text NOT NULL,
+    route_ids jsonb NOT NULL DEFAULT '[]' CHECK (jsonb_typeof(route_ids)='array'),
+    uncertain boolean NOT NULL DEFAULT false,
+    cost_usd numeric,
+    baseline_model text,
+    baseline_cost_usd numeric,
+    baseline_tokens_in integer NOT NULL CHECK (baseline_tokens_in>=0),
+    baseline_tokens_out integer NOT NULL CHECK (baseline_tokens_out>=0),
+    tokens_in integer NOT NULL CHECK (tokens_in>=0),
+    tokens_out integer NOT NULL CHECK (tokens_out>=0),
+    created_at timestamptz NOT NULL DEFAULT now(),
+    PRIMARY KEY(tenant_id,id)
+);
+    IF EXISTS (SELECT 1 FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
+               WHERE n.nspname='tank' AND c.relname='command_threads' AND c.relrowsecurity) THEN
+        ALTER TABLE agent_tisan.run_receipts ENABLE ROW LEVEL SECURITY;
+        ALTER TABLE agent_tisan.run_receipts FORCE ROW LEVEL SECURITY;
+    ELSE
+        ALTER TABLE agent_tisan.run_receipts NO FORCE ROW LEVEL SECURITY;
+        ALTER TABLE agent_tisan.run_receipts DISABLE ROW LEVEL SECURITY;
+    END IF;
+    IF NOT EXISTS(SELECT 1 FROM pg_policies WHERE schemaname='agent_tisan' AND tablename='run_receipts' AND policyname='tenant_scope') THEN
+        CREATE POLICY tenant_scope ON agent_tisan.run_receipts
+            USING(tenant_id=NULLIF(current_setting('app.tenant_id',true),'')::uuid)
+            WITH CHECK(tenant_id=NULLIF(current_setting('app.tenant_id',true),'')::uuid);
+    END IF;
+    IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname='agent_tisan') THEN
+        GRANT SELECT,INSERT,UPDATE ON agent_tisan.run_receipts TO agent_tisan;
+    END IF;
+END $$;
+
 -- END tisan
 -- BEGIN radix (new blocks for radix go here)
 -- END radix
@@ -3201,6 +3284,9 @@ CREATE TABLE IF NOT EXISTS tank.engine_receipts (
     created_at timestamptz NOT NULL DEFAULT now(), PRIMARY KEY(tenant_id,ledger_id)
 );
 ALTER TABLE tank.training_pairs ADD COLUMN IF NOT EXISTS teacher_model text;
+-- ENGINE LEARNING (engine_rollback.py): a graduation whose live answers slipped.
+ALTER TABLE tank.engine_graduations ADD COLUMN IF NOT EXISTS rolled_back_at timestamptz;
+ALTER TABLE tank.engine_graduations ADD COLUMN IF NOT EXISTS rollback_reason text;
 
 -- Home is assigned at onboarding; changing it requires a separate data migration.
 CREATE TABLE IF NOT EXISTS tank.tenants (
@@ -3666,6 +3752,234 @@ CREATE SCHEMA IF NOT EXISTS agent_ghost;
 -- Counterfactual tokens reuse the shared comparison columns, never billed usage.
 ALTER TABLE tank.ledger ADD COLUMN IF NOT EXISTS autumbra_reference_hash text;
 -- END autumbra
+-- BEGIN engine_router
+-- Per-request router scoreboard (tank/router_scoreboard.py). difficulty -1 is the whole
+-- task type; 0..4 are fifths of RouteLLM's strong-win-rate. Written only while
+-- ENGINE_ROUTER_ENABLED=true; read only by the router, always by tenant_id.
+CREATE TABLE IF NOT EXISTS tank.router_scoreboard (
+    tenant_id uuid NOT NULL,
+    region text NOT NULL,
+    task_type text NOT NULL,
+    model text NOT NULL,
+    difficulty smallint NOT NULL DEFAULT -1 CHECK (difficulty BETWEEN -1 AND 4),
+    gold_agreement numeric, gold_n integer NOT NULL DEFAULT 0,
+    bench_score numeric, bench_n integer NOT NULL DEFAULT 0, bench_cost_usd numeric, bench_at timestamptz,
+    shadow_agreement numeric, shadow_n integer NOT NULL DEFAULT 0,
+    deepeval_score numeric, deepeval_n integer NOT NULL DEFAULT 0,
+    quality numeric, quality_n integer NOT NULL DEFAULT 0,
+    p50_ms integer, p95_ms integer, error_rate numeric, calls integer NOT NULL DEFAULT 0,
+    price_usd numeric,
+    available boolean NOT NULL DEFAULT false,
+    cooldown_until timestamptz,
+    refreshed_at timestamptz NOT NULL DEFAULT now(),
+    PRIMARY KEY (tenant_id, region, task_type, model, difficulty)
+);
+CREATE TABLE IF NOT EXISTS tank.router_decisions (
+    tenant_id uuid NOT NULL,
+    region text NOT NULL,
+    task_type text NOT NULL,
+    ledger_id uuid NOT NULL,
+    mode text NOT NULL CHECK (mode IN ('shadow','served','fallback')),
+    ladder_model text NOT NULL,
+    chosen_model text,
+    served_model text NOT NULL,
+    difficulty double precision,
+    bucket smallint,
+    decision_ms double precision NOT NULL CHECK (decision_ms >= 0),
+    reason text NOT NULL,
+    created_at timestamptz NOT NULL DEFAULT now(),
+    PRIMARY KEY (tenant_id, ledger_id)
+);
+CREATE INDEX IF NOT EXISTS router_decisions_task ON tank.router_decisions (tenant_id, region, task_type, created_at DESC);
+CREATE TABLE IF NOT EXISTS tank.router_promotions (
+    tenant_id uuid NOT NULL,
+    region text NOT NULL,
+    task_type text NOT NULL,
+    proven boolean NOT NULL DEFAULT false,
+    decisions integer NOT NULL DEFAULT 0,
+    compared integer NOT NULL DEFAULT 0,
+    agreement numeric,
+    checked_at timestamptz NOT NULL DEFAULT now(),
+    PRIMARY KEY (tenant_id, region, task_type)
+);
+-- END engine_router
+
+-- BEGIN engine_ledger
+-- Savings ledger and dated baselines. Code reads and writes these only when
+-- ENGINE_LEDGER_ENABLED is the literal true; unset leaves both tables empty.
+-- A baseline fixes the comparison model and its list price (per token, as in
+-- tank.proof_prices) from effective_from forward. Rows are never back-dated,
+-- updated or deleted, so a provider price change never moves past savings.
+CREATE TABLE IF NOT EXISTS tank.savings_baselines (
+    id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    task_type text NOT NULL,
+    baseline_model text NOT NULL,
+    input_usd numeric(20,12) NOT NULL CHECK (input_usd>=0),
+    output_usd numeric(20,12) NOT NULL CHECK (output_usd>=0),
+    top_model text,
+    top_input_usd numeric(20,12) CHECK (top_input_usd>=0),
+    top_output_usd numeric(20,12) CHECK (top_output_usd>=0),
+    effective_from timestamptz NOT NULL DEFAULT now(),
+    recorded_by text NOT NULL,
+    recorded_at timestamptz NOT NULL DEFAULT now(),
+    UNIQUE (task_type,effective_from)
+);
+-- One row per receipt, per tenant, chained: row_hash covers prev_hash and every
+-- stored value, so any edit made outside these triggers breaks the chain.
+CREATE TABLE IF NOT EXISTS tank.savings_ledger (
+    tenant_id uuid NOT NULL,
+    seq bigint NOT NULL,
+    ledger_id uuid NOT NULL,
+    region text NOT NULL,
+    created_at timestamptz NOT NULL DEFAULT now(),
+    receipt_at timestamptz NOT NULL,
+    task_type text NOT NULL,
+    rung smallint NOT NULL,
+    cache_layer text,
+    model text NOT NULL,
+    tokens_in integer NOT NULL,
+    tokens_out integer NOT NULL,
+    cost_usd numeric(18,8) NOT NULL,
+    would_have_cost_usd numeric(18,8),
+    top_cost_usd numeric(18,8),
+    baseline_id bigint REFERENCES tank.savings_baselines(id),
+    baseline_model text,
+    input_usd numeric(20,12),
+    output_usd numeric(20,12),
+    price_date date,
+    top_model text,
+    prev_hash text NOT NULL,
+    row_hash text NOT NULL,
+    PRIMARY KEY (tenant_id,seq),
+    UNIQUE (tenant_id,ledger_id)
+);
+CREATE INDEX IF NOT EXISTS savings_ledger_period ON tank.savings_ledger(tenant_id,created_at);
+CREATE OR REPLACE FUNCTION tank.savings_ledger_digest(r tank.savings_ledger) RETURNS text
+LANGUAGE sql STABLE AS $$
+    SELECT encode(sha256(convert_to(concat_ws('|', r.prev_hash, r.tenant_id::text, r.seq::text,
+        r.ledger_id::text, r.region, to_char(r.created_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"'),
+        to_char(r.receipt_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"'), r.task_type, r.rung::text,
+        coalesce(r.cache_layer,''), r.model, r.tokens_in::text, r.tokens_out::text, r.cost_usd::text,
+        coalesce(r.would_have_cost_usd::text,''), coalesce(r.top_cost_usd::text,''),
+        coalesce(r.baseline_id::text,''), coalesce(r.baseline_model,''), coalesce(r.input_usd::text,''),
+        coalesce(r.output_usd::text,''), coalesce(to_char(r.price_date,'YYYY-MM-DD'),''),
+        coalesce(r.top_model,'')),'UTF8')),'hex')
+$$;
+CREATE OR REPLACE FUNCTION tank.savings_ledger_chain() RETURNS trigger LANGUAGE plpgsql AS $$
+DECLARE last_seq bigint; last_hash text;
+BEGIN
+    -- One writer per tenant chain at a time; other tenants never wait.
+    PERFORM pg_advisory_xact_lock(hashtextextended('tank.savings_ledger:'||NEW.tenant_id::text,0));
+    SELECT seq,row_hash INTO last_seq,last_hash FROM tank.savings_ledger
+      WHERE tenant_id=NEW.tenant_id ORDER BY seq DESC LIMIT 1;
+    NEW.seq := coalesce(last_seq,0)+1;
+    NEW.prev_hash := coalesce(last_hash,repeat('0',64));
+    NEW.created_at := now(); -- never back-dated into a period already billed
+    NEW.row_hash := tank.savings_ledger_digest(NEW);
+    RETURN NEW;
+END $$;
+CREATE OR REPLACE FUNCTION tank.savings_append_only() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+    RAISE EXCEPTION 'tank.% is append-only: % refused', TG_TABLE_NAME, TG_OP
+      USING ERRCODE='restrict_violation';
+END $$;
+CREATE OR REPLACE FUNCTION tank.savings_baseline_forward() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+    IF NEW.effective_from < now() THEN
+      RAISE EXCEPTION 'A baseline applies from its date forward, never to past receipts'
+        USING ERRCODE='check_violation';
+    END IF;
+    NEW.recorded_at := now();
+    RETURN NEW;
+END $$;
+DO $$ BEGIN
+    IF NOT EXISTS (SELECT 1 FROM pg_trigger WHERE tgname='savings_ledger_chain' AND tgrelid='tank.savings_ledger'::regclass) THEN
+      CREATE TRIGGER savings_ledger_chain BEFORE INSERT ON tank.savings_ledger
+        FOR EACH ROW EXECUTE FUNCTION tank.savings_ledger_chain();
+    END IF;
+    IF NOT EXISTS (SELECT 1 FROM pg_trigger WHERE tgname='savings_ledger_append_only' AND tgrelid='tank.savings_ledger'::regclass) THEN
+      CREATE TRIGGER savings_ledger_append_only BEFORE UPDATE OR DELETE ON tank.savings_ledger
+        FOR EACH ROW EXECUTE FUNCTION tank.savings_append_only();
+    END IF;
+    IF NOT EXISTS (SELECT 1 FROM pg_trigger WHERE tgname='savings_ledger_no_truncate' AND tgrelid='tank.savings_ledger'::regclass) THEN
+      CREATE TRIGGER savings_ledger_no_truncate BEFORE TRUNCATE ON tank.savings_ledger
+        FOR EACH STATEMENT EXECUTE FUNCTION tank.savings_append_only();
+    END IF;
+    IF NOT EXISTS (SELECT 1 FROM pg_trigger WHERE tgname='savings_baselines_forward' AND tgrelid='tank.savings_baselines'::regclass) THEN
+      CREATE TRIGGER savings_baselines_forward BEFORE INSERT ON tank.savings_baselines
+        FOR EACH ROW EXECUTE FUNCTION tank.savings_baseline_forward();
+    END IF;
+    IF NOT EXISTS (SELECT 1 FROM pg_trigger WHERE tgname='savings_baselines_append_only' AND tgrelid='tank.savings_baselines'::regclass) THEN
+      CREATE TRIGGER savings_baselines_append_only BEFORE UPDATE OR DELETE ON tank.savings_baselines
+        FOR EACH ROW EXECUTE FUNCTION tank.savings_append_only();
+    END IF;
+    IF NOT EXISTS (SELECT 1 FROM pg_trigger WHERE tgname='savings_baselines_no_truncate' AND tgrelid='tank.savings_baselines'::regclass) THEN
+      CREATE TRIGGER savings_baselines_no_truncate BEFORE TRUNCATE ON tank.savings_baselines
+        FOR EACH STATEMENT EXECUTE FUNCTION tank.savings_append_only();
+    END IF;
+END $$;
+-- Stripe meter sends (ENGINE_STRIPE_METERING_ENABLED): one per tenant and closed period.
+CREATE TABLE IF NOT EXISTS tank.savings_meter_events (
+    tenant_id uuid NOT NULL,
+    period text NOT NULL CHECK (period ~ '^[0-9]{4}-[0-9]{2}$'),
+    identifier text NOT NULL UNIQUE,
+    value_cents bigint NOT NULL CHECK (value_cents>=0),
+    rows_digest text NOT NULL,
+    sent_at timestamptz NOT NULL DEFAULT now(),
+    PRIMARY KEY (tenant_id,period)
+);
+-- Follow an existing RLS rollout exactly like personal_tokens; never switch it on alone.
+DO $$
+DECLARE tab text;
+BEGIN
+    IF EXISTS (SELECT 1 FROM pg_class WHERE oid='tank.command_threads'::regclass AND relrowsecurity) THEN
+        FOREACH tab IN ARRAY ARRAY['savings_ledger','savings_meter_events'] LOOP
+            EXECUTE format('ALTER TABLE tank.%I ENABLE ROW LEVEL SECURITY',tab);
+            EXECUTE format('ALTER TABLE tank.%I FORCE ROW LEVEL SECURITY',tab);
+            IF NOT EXISTS (SELECT 1 FROM pg_policy WHERE polrelid=format('tank.%I',tab)::regclass AND polname='tenant_access') THEN
+                EXECUTE format($policy$CREATE POLICY tenant_access ON tank.%I FOR ALL TO PUBLIC
+                    USING (tenant_id=NULLIF(current_setting('app.tenant_id',true),'')::uuid)
+                    WITH CHECK (tenant_id=NULLIF(current_setting('app.tenant_id',true),'')::uuid)$policy$,tab);
+            END IF;
+            IF NOT EXISTS (SELECT 1 FROM pg_policy WHERE polrelid=format('tank.%I',tab)::regclass AND polname='tenant_boundary') THEN
+                EXECUTE format($policy$CREATE POLICY tenant_boundary ON tank.%I AS RESTRICTIVE FOR ALL TO PUBLIC
+                    USING (tenant_id=NULLIF(current_setting('app.tenant_id',true),'')::uuid)
+                    WITH CHECK (tenant_id=NULLIF(current_setting('app.tenant_id',true),'')::uuid)$policy$,tab);
+            END IF;
+        END LOOP;
+    END IF;
+END
+$$;
+-- END engine_ledger
+
+-- GATE BEFORE (finish), code_caps.py: a tenant's own cap per code task. No row keeps the
+-- platform caps (ENGINE_CODE_BUDGET_TOKENS / ENGINE_CODE_BUDGET_USD), which stay the ceiling.
+-- Tenant-keyed like every tank table, so the tenant RLS rollout covers it.
+CREATE TABLE IF NOT EXISTS tank.code_task_caps (
+    tenant_id uuid PRIMARY KEY,
+    max_tokens bigint CHECK (max_tokens IS NULL OR max_tokens > 0),
+    max_usd numeric(18,6) CHECK (max_usd IS NULL OR max_usd > 0),
+    updated_by text NOT NULL,
+    updated_at timestamptz NOT NULL DEFAULT now(),
+    CHECK (max_tokens IS NOT NULL OR max_usd IS NOT NULL)
+);
+-- GATE BEFORE (finish), code_fix_memory.py: an error a later change fixed, per tenant.
+CREATE TABLE IF NOT EXISTS tank.code_fix_memory (
+    tenant_id uuid NOT NULL,
+    signature text NOT NULL CHECK (signature ~ '^[a-f0-9]{64}$'),
+    command text NOT NULL CHECK (length(command) BETWEEN 1 AND 8000),
+    diffs text[] NOT NULL CHECK (cardinality(diffs) BETWEEN 1 AND 3),
+    files text[] NOT NULL CHECK (cardinality(files) BETWEEN 1 AND 2),
+    status text NOT NULL DEFAULT 'good' CHECK (status IN ('good','bad')),
+    bad_reason text CHECK (bad_reason IS NULL OR bad_reason IN ('did_not_fix','did_not_apply')),
+    hits integer NOT NULL DEFAULT 0,
+    misses integer NOT NULL DEFAULT 0,
+    created_by text NOT NULL,
+    created_at timestamptz NOT NULL DEFAULT now(),
+    updated_at timestamptz NOT NULL DEFAULT now(),
+    PRIMARY KEY (tenant_id, signature)
+);
+CREATE INDEX IF NOT EXISTS code_fix_memory_recent ON tank.code_fix_memory(tenant_id, updated_at DESC);
 
 -- BEGIN GENERATED AGENT MEMORY (hermes/record_schema.py)
 CREATE SCHEMA IF NOT EXISTS agent_tank;

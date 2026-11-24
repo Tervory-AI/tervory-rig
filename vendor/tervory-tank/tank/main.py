@@ -672,6 +672,7 @@ async def require_key(request: Request, x_tank_key: str = Header(default="")) ->
     path = request.url.path
     skill_run = path.startswith("/v1/skala/") and path.endswith("/run") and path.count("/") == 4
     ghost_route = matched == "ghost" and __import__("ghost_routes").room_method(request.method, path)
+    zenas_evidence = matched == "zenas" and request.method == "POST" and path in {"/v1/zenas/savings/quote", "/v1/zenas/law/embeddings", "/v1/zenas/law/vectors"}
     vendor_write = request.method == "POST" and path == "/v1/ledger/vendor"
     batch_route = path == "/v1/route/batch" or (request.method == "GET" and path.startswith("/v1/route/batch/"))
     # Its own queued background calls only; route_job checks the caller.
@@ -680,7 +681,7 @@ async def require_key(request: Request, x_tank_key: str = Header(default="")) ->
     tiger_savings = matched == "tiger" and request.method == "POST" and path == "/v1/tiger/savings"
     paid_status = request.method == "GET" and re.fullmatch(r"/v1/paid-steps/approvals/[0-9a-fA-F-]{36}", path)
     paid_admit = matched == "base" and request.method == "POST" and path == "/v1/paid-steps/admit"
-    if path not in {"/health", "/v1/route"} and not tiger_savings and not paid_status and not paid_admit and not batch_route and not job_route and not skill_run and not vendor_write and not ghost_route and not event_route:
+    if path not in {"/health", "/v1/route"} and not tiger_savings and not paid_status and not paid_admit and not batch_route and not job_route and not skill_run and not vendor_write and not ghost_route and not event_route and not zenas_evidence:
         raise HTTPException(status_code=403, detail="This agent key cannot call that.")
     return matched
 
@@ -1226,6 +1227,9 @@ def _cache_identity(req: RouteRequest, policy: dict[str, Any], messages: list[di
                     max_tokens: int, route_seat: str | None) -> tuple[str, str, str]:
     # Whole policy revision, pinned skill, system messages, matter and generation
     # limits participate. Even legacy platform/region scopes stay tenant-local.
+    if policy.get('_coverage'):
+        # ENGINE LEARNING: the coverage overlay never changes a cache key.
+        policy = {k: v for k, v in {**policy, **policy['_coverage']['stored']}.items() if k != '_coverage'}
     c1 = __import__('exact_cache')
     identity_policy = policy if c1.enabled() else {k: v for k, v in policy.items() if k != 'cache_ttl_s'}
     context = [identity_policy, req.skill, req.case_ref, route_seat, max_tokens, box_region()]
@@ -1332,6 +1336,12 @@ async def _paid_route(req: RouteRequest,task_id=None,caller=None,**kwargs):
         original = await __import__('engine_ladder').select(engine_rt, req, original, caller)
         if original.get('_engine'):
             original['_engine']['memory'] = recalled
+        # BEGIN ENGINE ROUTER: per-request router, off unless ENGINE_ROUTER_ENABLED=true.
+        if __import__('request_router').enabled():
+            original = await __import__('request_router').route(engine_rt, req, original, caller)
+        # END ENGINE ROUTER
+        # ENGINE LEARNING: shadow coverage for client requests; unset returns the policy unchanged.
+        original = await __import__('engine_coverage').overlay(engine_rt, req, original)
     policy = original
     attempted = set()
     while True:
@@ -1348,8 +1358,14 @@ async def _paid_route(req: RouteRequest,task_id=None,caller=None,**kwargs):
         if "error" not in value:
             answer = (priority_queue.QueuedResponse if value["queued"] else RouteResponse).model_validate(value["answer"])
             answer = await __import__('engine_ladder').receipt(engine_rt, req, policy, answer)
+            if policy.get('_router'):  # ENGINE ROUTER: decision and its time on the receipt
+                answer = await __import__('request_router').receipt(engine_rt, req, policy, answer)
             answer = await __import__('exact_cache').record(engine_rt, req, policy, answer)
-            return await prompt_cache.receipt(engine_rt, req, answer)
+            answer = await prompt_cache.receipt(engine_rt, req, answer)
+            # C5 on every provider: receipt line; off unless ENGINE_C5_ALL_PROVIDERS_ENABLED=true.
+            answer = await __import__('prompt_cache_providers').receipt(engine_rt, req, answer)
+            # Savings ledger: returns the same answer; off unless ENGINE_LEDGER_ENABLED=true.
+            return await __import__('savings_ledger').record(engine_rt, req, answer)
         attempted.add(policy["model"])
         if policy["model"].startswith("skill:") and policy.get("escalation_model"):
             attempted.add(policy["escalation_model"])
@@ -1614,6 +1630,9 @@ async def _run_route(
     cache_options = await __import__('exact_cache').gateway_options(
         __import__('sys').modules[__name__], req, policy, identity, model, safe=not holds_identifier,
         streaming=_on_token is not None)
+    # C5 on every provider: per-tenant cache key where documented; off: {}.
+    cache_options = {**cache_options, **await __import__('prompt_cache_providers').request_options(
+        __import__('sys').modules[__name__], req, model, messages)}
     try:
         if _on_token is not None and req.task_type in {"command.turn", "command.code"}:
             r = await stream_completion(LITELLM_URL, LITELLM_MASTER_KEY,
@@ -2104,7 +2123,8 @@ async def _shadow_work(req: RouteRequest, policy: dict[str, Any], messages: list
         log.warning("shadow %s skipped %s: a paid tool is not started from here", req.task_type, cand)
         return
     code = graduate.is_skill(cand)
-    budget_open = code or await _shadow_budget_open(req.task_type)
+    # ENGINE LEARNING: zero-price local shadows are unbudgeted only when coverage is on.
+    budget_open = code or await __import__('engine_coverage').unmetered(__import__('sys').modules[__name__], cand) or await _shadow_budget_open(req.task_type)
     if not cache and not budget_open:
         log.warning("shadow %s skipped %s: daily budget spent", req.task_type, cand)
         return
@@ -3889,6 +3909,14 @@ async def _run_one_skill(
     if state != "approved" and not body.preview:
         raise HTTPException(status_code=409, detail=f"{pkg.ref} is {state!r}; only approved versions run for clients")
     ctx = make_ctx(pkg, body.tenant_id, preview=body.preview)
+    zenas_ledgers=[]
+    if caller == 'zenas':
+        original_model=ctx._model
+        async def with_zenas_receipt(**kw):
+            result=await original_model(**kw)
+            if result.get('ledger_id'): zenas_ledgers.append(str(result['ledger_id']))
+            return result
+        ctx._model=with_zenas_receipt
     if caller == 'tiger':
         ctx._tiger_run_id = uuid.uuid4()
         ctx._tiger_ledger_ids = []
@@ -3929,6 +3957,7 @@ async def _run_one_skill(
         out["_ledger_id"] = str(receipt.ledger_id)
         out["_receipt"] = receipt.model_dump(mode="json")
     out["_cost_usd"] = round(ctx.cost_usd, 6)
+    if caller == "zenas": out["_ledger_ids"] = zenas_ledgers
     if caller == "tiger" and not body.preview:
         out['_savings'] = await __import__('tiger_savings').skill_receipt(__import__('sys').modules[__name__], pkg, body, ctx, out)
     if getattr(ctx, "memory_receipts", None):
@@ -3939,7 +3968,8 @@ async def _run_one_skill(
 # ---------- Base: the room owns the worker; Tank only proxies ----------
 
 BASE_AGENT_URL = os.environ.get("BASE_AGENT_URL", "http://agent-base:8000")
-_BASE_ROUTES = {"run", "retry", "rerun", "batches", "engines", "records"}
+_BASE_ROUTES = {"run", "retry", "rerun", "batches", "engines", "records",
+                "memory", "memory/edit", "memory/forget", "memory/control"}
 
 
 @app.post("/v1/base/context-dev/trial", dependencies=[Depends(__import__("admin").require_admin)])
@@ -3993,6 +4023,8 @@ async def base_proxy(path: str, request: Request) -> Response:
 _LOCAL_ZENAS_HOSTS = frozenset({"agent-zenas", "localhost", "127.0.0.1"})
 _ZENAS_PATH = re.compile(
     r"^(consents|matters|pool|pool/status|health|review|selftest|review-switch|cases/convert|rule-cards|worked|matches|training-pairs|drafts|playbooks|tenants|answers|contract-reviews|moot/published)$"
+    r"|^(receipts|memory/records|memory/edit|memory/forget|memory/switch|ladder/retrieve|ladder/apply|ladder/compose|ladder/plain)$"
+    r"|^memory/records/[0-9a-fA-F-]{36}$"
     r"|^(matters|documents|rule-cards|worked)/[0-9a-fA-F-]{36}$"
     r"|^matters/[0-9a-fA-F-]{36}/documents$"
     r"|^matters/[0-9a-fA-F-]{36}/release$"
