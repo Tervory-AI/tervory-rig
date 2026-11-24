@@ -122,3 +122,5 @@ tests/test_rig_gate6_tank.py
 tests/fixtures/rig_savings
 tests/rig_gate6_browser.mjs
 tests/test_rig_vendor_clients.py
+tests/test_rig_offline_box.py
+tests/fixtures/rig_offline_box/

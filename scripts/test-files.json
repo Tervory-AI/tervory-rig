@@ -58,6 +58,7 @@
   "tests/test_rig_locate_checkout.py",
   "tests/test_rig_no_live_demo.py",
   "tests/test_rig_no_payments.py",
+  "tests/test_rig_offline_box.py",
   "tests/test_rig_optional_auto_order.py",
   "tests/test_rig_optional_blind_ship.py",
   "tests/test_rig_page.py",

@@ -127,6 +127,9 @@ from rigbox.cart_api import mount as mount_cart
 mount_cart(app)
 mount_quotes(app)
 mount_widget(app)
+# Offline box sync receiver: mounted only when RIG_OFFLINE_BOX_ENABLED is literally true.
+from rigbox.offline_box.receiver import mount as mount_offline_box
+mount_offline_box(app)
 app.add_middleware(RoomGateway)
 
 # Chassis job intake and the generated docs are not part of the shopper API.

@@ -1,0 +1,14 @@
+{
+  "rig": {
+    "fits": [
+      {"part_sku": "FOOTPRINT-2P", "fits_sku": "TENT-2P", "note": "Cut to this tent's floor"},
+      {"part_sku": "STAKES-AL", "fits_sku": "TENT-2P", "note": "Matches the guy-out loops"}
+    ]
+  },
+  "products": [
+    {"sku": "TENT-2P", "name": "Two-person tent", "brand": "Neutral Outdoor", "category": "tents", "price": "249.00", "image_url": "https://outdoor.example/tent.png", "active": "true"},
+    {"sku": "FOOTPRINT-2P", "name": "Tent footprint", "brand": "Neutral Outdoor", "category": "footprints", "price": "39.00", "image_url": "https://outdoor.example/footprint.png", "active": "true"},
+    {"sku": "STAKES-AL", "name": "Aluminium stakes", "brand": "Neutral Outdoor", "category": "stakes", "price": "19.00", "image_url": "https://outdoor.example/stakes.png", "active": "true"},
+    {"sku": "LANTERN", "name": "Camp lantern", "brand": "Neutral Outdoor", "category": "lighting", "price": "29.00", "image_url": "https://outdoor.example/lantern.png", "active": "true"}
+  ]
+}
