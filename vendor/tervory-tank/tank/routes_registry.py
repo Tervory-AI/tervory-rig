@@ -23,7 +23,10 @@ ROUTES = (
     ('early', 'case_studies', 'router', None, True),
     ('early', 'trigger_signin_config', 'router', None, True),
     ('early', 'event_bus', 'router', None, True),
+    ('early', 'tisan_tasks', 'build_router', ('tank',), True),
     ('early', 'agent_skills', 'build_router', ('tank',), True),
+    ('early', 'zenas_savings', 'install', ('tank',), False),
+    ('early', 'zenas_law', 'install', ('tank',), False),
     ('early', 'base_product', 'build_router', ('tank',), True),
     ('early', 'base_lists', 'build_router', (), True),
     ('early', 'base_compare', 'build_router', (), True),
@@ -53,6 +56,10 @@ ROUTES = (
     ('late', 'access', 'router', None, True),
     ('late', 'rig_forge_routes', 'build_router', ('tank',), True),
     ('late', 'rig_three_d', 'build_router', ('tank',), True),
+    ('late', 'rig_savings', 'build_router', ('tank',), True),
+    ('late', 'rig_user_routes', 'build_router', ('tank',), True),
+    ('late', 'rig_tools', 'build_router', ('tank',), True),
+    ('late', 'rig_forge_provider', 'build_router', ('tank',), True),
     ('late', 'market_lab_routes', 'build_router', ('tank',), True),
     ('late', 'radix_passive_routes', 'build_router', ('tank',), True),
     ('late', 'radix_memory_routes', 'build_router', (), True),
@@ -67,6 +74,10 @@ ROUTES = (
     ('early', 'workspace_board', 'build_router', ('tank',), True),
     ('early', 'morning_report', 'build_router', ('tank',), True),
     ('early', 'engine_admin', 'build_router', ('tank',), True),
+    # Empty router unless ENGINE_LEDGER_ENABLED=true at start-up.
+    ('early', 'savings_ledger', 'build_router', ('tank',), True),
+    # Empty router unless ENGINE_SHARED_WORK_ENABLED=true at start-up.
+    ('early', 'shared_work', 'build_router', ('tank',), True),
 )
 
 def register_routes(tank: Any, phase: str) -> None:

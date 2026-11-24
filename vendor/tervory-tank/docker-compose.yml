@@ -261,6 +261,7 @@ services:
   # its tervory-gw-<agent> network here, and TANK_KEY_<AGENT> in the environment
   # below. No public domain. Agents call this service. They never call Qdrant.
   hermes:
+    image: ghcr.io/tervory-ai/tervory-tank/main-hermes:live
     build:
       context: .
       dockerfile: hermes/Dockerfile
@@ -312,6 +313,7 @@ services:
   # Provider-token cost is zero; CPU, RAM and electricity are not free.
   local-model:
     profiles: [engine]
+    image: ghcr.io/tervory-ai/tervory-tank/main-local-model:live
     build: ./litellm/local-model
     platform: linux/amd64
     restart: unless-stopped
@@ -332,6 +334,7 @@ services:
   # DECISION reuse the pinned runtime, with a larger Apache-2.0 model for answers.
   local-model-large:
     profiles: [engine]
+    image: ghcr.io/tervory-ai/tervory-tank/main-local-model-large:live
     build: ./litellm/local-model
     platform: linux/amd64
     restart: unless-stopped
@@ -350,6 +353,7 @@ services:
       start_period: 60s
 
   litellm:
+    image: ghcr.io/tervory-ai/tervory-tank/main-litellm:live
     build: ./litellm
     restart: unless-stopped
     command: ["--config", "/app/config.yaml", "--port", "4000"]
@@ -376,6 +380,14 @@ services:
       PERPLEXITY_API_KEY: ${PERPLEXITY_API_KEY:-}
       # MODELS-3: inference-only Hugging Face token. LiteLLM only; never Tank or a room.
       HF_INFERENCE_TOKEN: ${HF_INFERENCE_TOKEN:-}
+      # Maker first-party keys (2026-11-07). Empty until Coolify fill; no paid calls from this PR.
+      MINIMAX_API_KEY: ${MINIMAX_API_KEY:-}
+      ZAI_API_KEY: ${ZAI_API_KEY:-}
+      DASHSCOPE_API_KEY: ${DASHSCOPE_API_KEY:-}
+      STEPFUN_API_KEY: ${STEPFUN_API_KEY:-}
+      ARCEE_API_KEY: ${ARCEE_API_KEY:-}
+      TINKER_API_KEY: ${TINKER_API_KEY:-}
+      SARVAM_API_KEY: ${SARVAM_API_KEY:-}
       # Build-only ChatGPT sign-in. Not a secret value: the token file lives on the volume below.
       CHATGPT_TOKEN_DIR: /var/lib/litellm-chatgpt
     volumes:
@@ -399,7 +411,7 @@ services:
   Ferry:
     environment:
       TRIGGER_SIGNIN_SETUP_TOKEN: "disabled"
-    image: ferry
+    image: ghcr.io/tervory-ai/tervory-tank/main-ferry:live
     build: ./tor
     restart: unless-stopped
     networks:
@@ -414,6 +426,7 @@ services:
       start_period: 60s
 
   searxng:
+    image: ghcr.io/tervory-ai/tervory-tank/main-searxng:live
     build: ./searxng
     restart: unless-stopped
     environment:
@@ -439,6 +452,7 @@ services:
   # No host port, provider key, shared history, or connection to LiteLLM/stores.
   # The public network is only for reading search-result pages.
   market-research:
+    image: ghcr.io/tervory-ai/tervory-tank/main-market-research:live
     build: ./researcher
     restart: unless-stopped
     environment:
@@ -460,6 +474,7 @@ services:
       start_period: 60s
 
   tiger:
+    image: ghcr.io/tervory-ai/tervory-tank/main-tiger:live
     build: ./tiger
     restart: unless-stopped
     shm_size: "1gb"            # Chromium needs shared memory
@@ -482,6 +497,7 @@ services:
       start_period: 30s
 
   tank:
+    image: ghcr.io/tervory-ai/tervory-tank/main-tank:live
     build:
       context: ./tank
       args:
@@ -491,6 +507,11 @@ services:
         GIT_SHA: ${GIT_SHA:-}
     restart: unless-stopped
     environment:
+      RIG_BRAIN_ENABLED: ${RIG_BRAIN_ENABLED:-false}
+      RIG_BRAIN_URL: ${RIG_BRAIN_URL:-}
+      HF_JOBS_TOKEN: ${HF_JOBS_TOKEN:-}
+      HF_JOBS_NAMESPACE: ${HF_JOBS_NAMESPACE:-}
+      RIG_FORGE_TRELLIS_ENABLED: ${RIG_FORGE_TRELLIS_ENABLED:-false}
       GHOST_BRAIN_ENABLED: ${GHOST_BRAIN_ENABLED:-false}
       ENGINE_C1_ENABLED: ${ENGINE_C1_ENABLED:-0}
       ENGINE_C4_ENABLED: ${ENGINE_C4_ENABLED:-0}
@@ -626,6 +647,7 @@ services:
   # Boston only. Keep the founder-enabled backup in every normal redeployment.
   # Public recipient and UPLOADS credential values stay in Coolify.
   r2-backup:
+    image: ghcr.io/tervory-ai/tervory-tank/main-r2-backup:live
     build:
       context: .
       dockerfile: jobs/train/Dockerfile.backup
@@ -666,6 +688,7 @@ services:
   # One shot. Creates agent_<name> roles, then exits. Tank does not wait on it
   # and does not mount this code. restart on-failure retries a failed run only.
   agent-roles:
+    image: ghcr.io/tervory-ai/tervory-tank/main-agent-roles:live
     build:
       context: ./agents
       dockerfile: Dockerfile.roles
@@ -692,6 +715,7 @@ services:
       - default
 
   workspace:
+    image: ghcr.io/tervory-ai/tervory-tank/main-workspace:live
     build:
       context: ./workspace
       # The image builds the self-hosted CLI release from cli/ (served at /cli/).
@@ -768,6 +792,7 @@ services:
   site:
     environment:
       TRIGGER_SIGNIN_SETUP_TOKEN: "disabled"
+    image: ghcr.io/tervory-ai/tervory-tank/main-site:live
     build: ./site
     restart: unless-stopped
     volumes:
@@ -805,6 +830,7 @@ services:
   mcp:
     environment:
       TRIGGER_SIGNIN_SETUP_TOKEN: "disabled"
+    image: ghcr.io/tervory-ai/tervory-tank/main-mcp:live
     build: ./mcp
     restart: unless-stopped
     depends_on:

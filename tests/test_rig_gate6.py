@@ -162,7 +162,8 @@ def test_mcp_adapters_validate_all_main_actions_and_do_not_allow_identity(monkey
     listed = {row['name']: row for row in mcp_server.tools(actor)['tools']}
     assert set(MAIN) <= listed.keys()
     assert listed['rig.search']['annotations']['readOnlyHint']
-    assert not command.ADAPTERS['rig.ask'].paid
+    # Preserve main's paid preflight; optional code/cache work must not remove it.
+    assert command.ADAPTERS['rig.ask'].paid
     for name in MAIN:
         assert 'tenant_id' not in listed[name]['inputSchema']['properties']
         assert listed[name]['inputSchema']['additionalProperties'] is False
