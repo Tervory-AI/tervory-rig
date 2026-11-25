@@ -102,6 +102,13 @@ class Journal:
             return [_row(r) for r in self._db.execute("SELECT * FROM outbox WHERE stream=? ORDER BY seq", (stream,))]
         return await self._run(work)
 
+    async def stream_all(self, limit: int = 500) -> list[dict[str, Any]]:
+        """The latest items of every stream, in order (the staff view reads, never changes them)."""
+        def work():
+            rows = [_row(r) for r in self._db.execute("SELECT * FROM outbox ORDER BY seq DESC LIMIT ?", (limit,))]
+            return rows[::-1]
+        return await self._run(work)
+
     async def queued(self, limit: int = 500) -> list[dict[str, Any]]:
         def work():
             return [_row(r) for r in self._db.execute(

@@ -162,6 +162,8 @@ def create_app(env=None, *, post=None) -> FastAPI:
     mount_cart(application)
     mount_widget(application)
     application.include_router(three_d_router)
+    from .staff import mount as mount_staff
+    mount_staff(application)
     from rigbox.three_d.static import ViewerFiles
     bundle = Path(__file__).resolve().parents[1] / "three_d" / "widget"
     if bundle.is_dir():
