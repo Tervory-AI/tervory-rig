@@ -14,7 +14,7 @@ click==8.5.0
 courts-db==0.10.27
 cryptography==50.0.2
 distro==1.9.0
-dnspython==2.9.0
+dnspython==2.9.2
 docxtpl==0.20.2
 execnet==2.1.2
 eyecite==2.7.8
@@ -69,7 +69,7 @@ networkx==3.4.2
 numpy==2.2.6
 onnxruntime==1.31.1
 openai==2.54.0
-opentelemetry-api==1.45.1
+opentelemetry-api==1.45.2
 orjson==3.13.0
 ormsgpack==1.13.0
 packaging==26.3
