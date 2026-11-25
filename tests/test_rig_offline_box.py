@@ -484,3 +484,79 @@ def test_compose_profile_is_one_internal_box_on_4_cpu_8_gb():
     assert "no-new-privileges:true" in box["security_opt"]
     assert "/health" in " ".join(box["healthcheck"]["test"])
     assert all(not str(volume).startswith("/") for volume in box["volumes"])
+
+
+@pytest.mark.asyncio
+async def test_staff_view_shows_each_approved_state_from_the_real_journal(tmp_path, monkeypatch):
+    """Approved Figma states (24 Nov): each appears only for its journal condition."""
+    from rigbox.offline_box import staff
+
+    env = write_box(tmp_path)
+    with NoNetworkBox(tmp_path, env) as box:
+        assert box.client.get("/staff").status_code == 404  # Two stores: staff choose theirs.
+        assert box.client.get("/staff", params={"store": "not-a-store"}).status_code == 404
+        assert box.client.get("/staff/assets/stand-in.svg").status_code == 200
+        assert box.client.get("/staff/assets/..%2Fapp.py.svg").status_code == 404
+        empty = box.client.get("/staff", params={"store": OUTDOOR}).text
+        assert "Store box" in empty and "This box is offline" not in empty and "<strong>Offline</strong><span>0 waiting to send</span>" in empty
+        assert "Needs a connection" in empty and empty.count("disabled>") == 4
+        for name in staff.CONNECTION_ACTIONS:
+            assert f'alt="">{name}</button>' in empty
+
+        box.call("POST", "/v1/rig/cart/add", OUTDOOR, json={"session": SESSION, "product_id": "TENT-2P", "quantity": 1})
+        saved = box.client.get("/staff", params={"store": OUTDOOR}).text
+        assert 'data-state="saved"' in saved and "Saved on this box" in saved
+        assert "It&#39;s added to the store&#39;s cart when the box is back online." in saved
+        assert '<p class="sb-title">Two-person tent</p><p class="sb-sku">TENT-2P</p><p class="sb-price">$249.00</p></div></div><p class="sb-foot">Saved</p>' in saved
+        assert "<strong>Offline</strong><span>1 waiting to send</span>" in saved
+        assert "This box is offline" in saved and "<strong>1</strong><p>waiting</p>" in saved
+        assert 'data-state="handoff"' not in saved and "visitor@example.test" not in saved
+
+        box.call("POST", "/v1/rig/cart/checkout", OUTDOOR, json={"session": SESSION})
+        box.call("POST", "/v1/rig/quote", OUTDOOR, json={"product_id": "LANTERN", "contact": {"name": "Expo Visitor", "email": "visitor@example.test"}})
+        waiting = box.client.get("/staff", params={"store": OUTDOOR}).text
+        assert 'data-state="handoff"' in waiting and "Ready to send to the store" in waiting
+        assert "Saved on this box. It goes to the store as soon as the box is back online." in waiting
+        assert "<p>TENT-2P</p><p>Two-person tent</p>" in waiting and "<p>Waiting to send</p>" in waiting
+        assert 'data-state="saved"' not in waiting  # The hand-off now carries that line.
+        assert "<strong>Offline</strong><span>3 waiting to send</span>" in waiting and "<strong>3</strong>" in waiting
+        assert "Camp lantern" in waiting and "visitor@example.test" not in waiting and "Expo Visitor" not in waiting
+        furniture = box.client.get("/staff", params={"store": FURNITURE}).text
+        assert "Two-person tent" not in furniture  # One store never sees another's items.
+
+    app, state = await cloud(env, monkeypatch)
+    calls: list = []
+    post, client = poster(app, calls)
+    sync, journals = syncer(env, post)
+    try:
+        original = receiver.apply
+
+        async def lost_quote(service, tenant, kind, body):
+            if kind == "quote":
+                raise RuntimeError("lost")
+            return await original(service, tenant, kind, body)
+        monkeypatch.setattr(receiver, "apply", lost_quote)
+        with pytest.raises(RuntimeError):
+            await sync.run_once()
+        monkeypatch.setattr(receiver, "apply", original)
+        # The cart synced before the lost quote; the quote now comes back uncertain.
+        assert await sync.run_once() == {"synced": 0, "failed": 1, "online": True}
+        assert len(state["woo"].orders) == 1
+        products = {p["sku"]: p["name"] for p in await state["store"].products(OUTDOOR)}
+        online = await staff.staff_state(journals(OUTDOOR), products, True)
+        assert [card["state"] for card in online["cards"]] == ["uncertain", "sent"] and online["waiting"] == 0
+        page = staff.render(online)
+        assert "Sent to the store" in page and "The store has it and takes it from here." in page
+        handoff = next(row for row in await journals(OUTDOOR).stream_all() if row["kind"] == "cart_handoff")
+        assert f"<p>Sent {staff._time(handoff['synced_at'])}</p>" in page and staff._time(handoff["synced_at"])
+        assert "Check this item" in page and "<p>Needs staff to check</p>" in page and "<p>LANTERN</p><p>Camp lantern</p>" in page
+        assert "We couldn&#39;t confirm it reached the store, so it won&#39;t be sent again automatically." in page
+        assert "Offline" not in page and "Needs a connection" not in page and "This box is offline" not in page
+        # As the state says: an uncertain item is not sent again automatically.
+        sent = len(calls)
+        assert await sync.run_once() == {"synced": 0, "failed": 0, "online": True} and len(calls) == sent
+        assert (await journals(OUTDOOR).get(handoff["key"]))["status"] == "synced"
+    finally:
+        journals.close()
+        await client.aclose()
+        await state["http"].aclose()

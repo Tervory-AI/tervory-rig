@@ -68,6 +68,11 @@ class Syncer:
         for item in await journal.queued():
             if item["stream"] in held:
                 continue
+            if item["reason"] == "uncertain":
+                # The cloud could not confirm it: never sent again automatically.
+                # It holds its own stream until staff check it.
+                held.add(item["stream"])
+                continue
             value = envelope(self.box_id, tenant, item)
             try:
                 status, body = await self.post(value, sign(key, value))
