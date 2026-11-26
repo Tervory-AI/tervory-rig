@@ -96,6 +96,11 @@ async def commerce_operation(service, tenant, operation, data):
                             'requires_ffl': ffl_required(row['lines']), 'min_age': strictest_age(row['lines']),
                             **({'jurisdiction': row['jurisdiction']} if 'jurisdiction' in row else {})}
                            for row in await service.rows.checkouts(tenant)]}
+    if operation == 'jurisdiction-proof':
+        from rigbox.jurisdiction import live_proof
+        if set(data) != {'tenant_id', 'site'} or data['tenant_id'] != tenant:
+            raise CommerceError('store_mismatch')
+        return await live_proof(service, tenant, data['site'])
     if operation == 'jurisdiction-timeout':
         timeout = data.get('seconds')
         if set(data) != {'seconds'} or type(timeout) is not int or timeout <= 0:

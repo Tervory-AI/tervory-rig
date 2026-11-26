@@ -1,5 +1,6 @@
 """Durable decisions for paid orders. Zin.Zan owns the rules and condition receipts."""
 from datetime import timedelta
+from urllib.parse import urlsplit
 
 from rigbox import tax_reports
 from rigbox.commerce import CommerceError, tax_order
@@ -137,3 +138,35 @@ async def advance(cart, tenant, candidate):
             report['reconciliation'] = 'mismatch'
         result = await cart.paid_review(tenant, checkout, report, verified_ship_to=order['verified_ship_to'])
         await apply_result(cart, tenant, checkout, order_id, result, expected=review)
+
+
+async def live_proof(cart, tenant, site):
+    config = await cart.config(tenant)
+    if not site or urlsplit(config.get('site') or '').hostname != site:
+        raise CommerceError('store_mismatch')
+    platform = await cart.platform(tenant, config)
+    checked = 0
+    for row in await cart.rows.checkouts(tenant):
+        if not row.get('paid_order_id') or any(row['config'].get(k) != config.get(k)
+                                               for k in ('site', 'store_id', 'store_hash', 'platform')):
+            continue
+        review = row.get('jurisdiction') or {}
+        if not review and not any(map(restricted, row['lines'])):
+            continue
+        status = review.get('status')
+        if not review.get('held_at') or status not in ('passed', 'pending', 'blocked', 'awaiting_store'):
+            raise CommerceError('missing_review')
+        if status == 'passed':
+            if not review.get('review') or row['state'] not in ('paid_pending', 'placing', 'placed', 'needs_person'):
+                raise CommerceError('invalid_release')
+        elif row['state'] != HELD or any(line.get('fulfilment_state') for line in row['lines']):
+            raise CommerceError('invalid_hold')
+        if status == 'blocked' and not (review.get('reason') and review.get('store_alert') == 'cancel_or_refund'):
+            raise CommerceError('missing_alert')
+        paid = await tax_order(platform, str(row['paid_order_id']))
+        if not paid.get('paid_at') or not paid.get('lines'):
+            raise CommerceError('missing_paid_order')
+        checked += 1
+    if not checked:
+        raise CommerceError('awaiting_paid_order')
+    return {'tenant_id': str(tenant), 'site': site, 'checked': checked}

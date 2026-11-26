@@ -176,3 +176,29 @@ async def test_legacy_paid_retry_checks_catalogue_and_honours_the_release(monkey
         assert (await cart.rows.get(TENANT, checkout))['state'] == jurisdiction.HELD and not calls
         result = await jurisdiction.apply_result(cart, TENANT, checkout, '1', {'status': 'passed', 'review': 'accepted'})
         assert result['state'] == 'placed' and len(calls) == 1
+
+
+@pytest.mark.asyncio
+async def test_live_proof_requires_held_payment_and_real_store_readback(monkeypatch):
+    cart, shop, config, _, _, client = await base.setup(monkeypatch)
+    target = {'tenant_id': TENANT, 'site': 'store.example'}
+    async with aclosing(client):
+        with pytest.raises(CommerceError, match='store_mismatch'):
+            await commerce_operation(cart, TENANT, 'jurisdiction-proof', {**target, 'tenant_id': base.OTHER})
+        with pytest.raises(CommerceError, match='store_mismatch'):
+            await commerce_operation(cart, TENANT, 'jurisdiction-proof', {**target, 'site': 'other.example'})
+        with pytest.raises(CommerceError, match='awaiting_paid_order'):
+            await commerce_operation(cart, TENANT, 'jurisdiction-proof', target)
+        await product(cart, 'stock', min_age=18)
+        await cart.add(TENANT, base.SESSION, 'stock', 1)
+        checkout = (await cart.checkout(TENANT, base.SESSION))['id']
+        shop.orders['1']['line_items'][0].update(id=1, total_tax='0')
+        assert await paid(cart, shop) == checkout
+        before = len(shop.calls)
+        assert await commerce_operation(cart, TENANT, 'jurisdiction-proof', target) == {**target, 'checked': 1}
+        assert any(method == 'GET' and path.endswith('/orders/1') for method, path, _ in shop.calls[before:])
+        row = await cart.rows.get(TENANT, checkout)
+        row['state'] = 'placed'
+        await cart.rows.put(TENANT, checkout, row)
+        with pytest.raises(CommerceError, match='invalid_hold'):
+            await commerce_operation(cart, TENANT, 'jurisdiction-proof', target)
