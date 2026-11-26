@@ -1,0 +1,206 @@
+{
+ "order": {
+  "id": 120,
+  "cart_id": "cart-7",
+  "status_id": 11,
+  "status": "Awaiting Fulfillment",
+  "payment_status": "captured",
+  "date_created": "Tue, 03 Nov 2026 12:00:00 +0000",
+  "currency_code": "USD",
+  "subtotal_ex_tax": "65.0000",
+  "subtotal_tax": "4.9900",
+  "shipping_cost_ex_tax": "8.0000",
+  "shipping_cost_inc_tax": "8.6600",
+  "shipping_cost_tax": "0.6600",
+  "handling_cost_ex_tax": "1.0000",
+  "handling_cost_inc_tax": "1.0800",
+  "handling_cost_tax": "0.0800",
+  "wrapping_cost_ex_tax": "0.0000",
+  "wrapping_cost_inc_tax": "0.0000",
+  "wrapping_cost_tax": "0.0000",
+  "discount_amount": "4.5000",
+  "total_ex_tax": "71.0000",
+  "total_inc_tax": "76.7300",
+  "total_tax": "5.7300",
+  "fees": [
+   {
+    "id": 1,
+    "type": "custom_fee",
+    "display_name_customer": "Card surcharge",
+    "display_name_merchant": "Surcharge",
+    "source": "app",
+    "base_cost": "1.5000",
+    "cost_ex_tax": "1.5000",
+    "cost_inc_tax": "1.5000",
+    "tax_class_id": null
+   }
+  ],
+  "customer_message": "Call Jordan Placeholder at +1 555 0100",
+  "billing_address": {
+   "first_name": "Jordan",
+   "last_name": "Placeholder",
+   "street_1": "1 Invented Way",
+   "street_2": "",
+   "city": "Austin",
+   "state": "Texas",
+   "zip": "78701",
+   "country": "United States",
+   "country_iso2": "US",
+   "phone": "+1 555 0100",
+   "email": "buyer@example.com"
+  }
+ },
+ "products": [
+  {
+   "id": 31,
+   "order_id": 120,
+   "product_id": 1,
+   "variant_id": 5,
+   "name": "Stock item",
+   "sku": "stock-bc",
+   "quantity": 1,
+   "total_ex_tax": "40.0000",
+   "total_inc_tax": "43.3000",
+   "total_tax": "3.3000",
+   "applied_discounts": []
+  },
+  {
+   "id": 32,
+   "order_id": 120,
+   "product_id": 0,
+   "variant_id": 0,
+   "name": "Located item",
+   "sku": "li_custom",
+   "quantity": 2,
+   "total_ex_tax": "25.0000",
+   "total_inc_tax": "22.1900",
+   "total_tax": "1.6900",
+   "applied_discounts": [
+    {
+     "id": "coupon",
+     "amount": "4.5000",
+     "name": "SAVE",
+     "code": "SAVE",
+     "target": "product"
+    }
+   ]
+  }
+ ],
+ "shipping_addresses": [
+  {
+   "id": 5,
+   "order_id": 120,
+   "first_name": "Jordan",
+   "last_name": "Placeholder",
+   "street_1": "1 Invented Way",
+   "street_2": "",
+   "city": "Austin",
+   "state": "Texas",
+   "zip": "78701",
+   "country": "United States",
+   "country_iso2": "US",
+   "phone": "+1 555 0100",
+   "email": "buyer@example.com"
+  }
+ ],
+ "taxes": [
+  {
+   "id": 1,
+   "order_id": 120,
+   "name": "Texas State",
+   "rate": "6.2500",
+   "priority_amount": "2.5000",
+   "line_amount": "2.5000",
+   "order_product_id": 31,
+   "line_item_type": "item"
+  },
+  {
+   "id": 2,
+   "order_id": 120,
+   "name": "Austin Local",
+   "rate": "2.0000",
+   "priority_amount": "0.8000",
+   "line_amount": "0.8000",
+   "order_product_id": 31,
+   "line_item_type": "item"
+  },
+  {
+   "id": 3,
+   "order_id": 120,
+   "name": "Texas State",
+   "rate": "6.2500",
+   "priority_amount": "1.2800",
+   "line_amount": "1.2800",
+   "order_product_id": 32,
+   "line_item_type": "item"
+  },
+  {
+   "id": 4,
+   "order_id": 120,
+   "name": "Austin Local",
+   "rate": "2.0000",
+   "priority_amount": "0.4100",
+   "line_amount": "0.4100",
+   "order_product_id": 32,
+   "line_item_type": "item"
+  },
+  {
+   "id": 5,
+   "order_id": 120,
+   "name": "Texas State",
+   "rate": "6.2500",
+   "priority_amount": "0.5000",
+   "line_amount": "0.5000",
+   "order_product_id": null,
+   "line_item_type": "shipping"
+  },
+  {
+   "id": 6,
+   "order_id": 120,
+   "name": "Austin Local",
+   "rate": "2.0000",
+   "priority_amount": "0.1600",
+   "line_amount": "0.1600",
+   "order_product_id": null,
+   "line_item_type": "shipping"
+  },
+  {
+   "id": 7,
+   "order_id": 120,
+   "name": "Texas State",
+   "rate": "6.2500",
+   "priority_amount": "0.0600",
+   "line_amount": "0.0600",
+   "order_product_id": null,
+   "line_item_type": "handling"
+  },
+  {
+   "id": 8,
+   "order_id": 120,
+   "name": "Austin Local",
+   "rate": "2.0000",
+   "priority_amount": "0.0200",
+   "line_amount": "0.0200",
+   "order_product_id": null,
+   "line_item_type": "handling"
+  }
+ ],
+ "transactions": {
+  "data": [
+   {
+    "id": 1,
+    "order_id": "120",
+    "event": "authorization",
+    "status": "ok",
+    "date_created": "2026-11-03T12:00:00+00:00"
+   },
+   {
+    "id": 2,
+    "order_id": "120",
+    "event": "capture",
+    "status": "ok",
+    "date_created": "2026-11-03T12:09:00+00:00"
+   }
+  ]
+ }
+}

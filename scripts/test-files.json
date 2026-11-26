@@ -84,6 +84,7 @@
   "tests/test_rig_search_input_safety.py",
   "tests/test_rig_store_job.py",
   "tests/test_rig_supply_locate.py",
+  "tests/test_rig_tax_reports.py",
   "tests/test_rig_v5_page.py",
   "tests/test_rig_vendor_clients.py"
 ]

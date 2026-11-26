@@ -1,0 +1,139 @@
+{
+ "id": 501,
+ "status": "processing",
+ "currency": "USD",
+ "prices_include_tax": false,
+ "date_created_gmt": "2026-11-03T12:00:00",
+ "date_paid": "2026-11-03T06:05:00",
+ "date_paid_gmt": "2026-11-03T12:05:00",
+ "customer_note": "Leave with Jordan Placeholder",
+ "billing": {
+  "first_name": "Jordan",
+  "last_name": "Placeholder",
+  "company": "",
+  "address_1": "1 Invented Way",
+  "address_2": "Unit 9",
+  "city": "Austin",
+  "state": "TX",
+  "postcode": "78701",
+  "country": "US",
+  "email": "buyer@example.com",
+  "phone": "+1 555 0100"
+ },
+ "shipping": {
+  "first_name": "Jordan",
+  "last_name": "Placeholder",
+  "company": "",
+  "address_1": "1 Invented Way",
+  "address_2": "Unit 9",
+  "city": "Austin",
+  "state": "TX",
+  "postcode": "78701",
+  "country": "US",
+  "phone": "+1 555 0100"
+ },
+ "line_items": [
+  {
+   "id": 11,
+   "name": "Stock item",
+   "product_id": 1,
+   "variation_id": 0,
+   "quantity": 2,
+   "sku": "stock",
+   "subtotal": "20.00",
+   "subtotal_tax": "1.65",
+   "total": "20.00",
+   "total_tax": "1.65",
+   "taxes": [
+    {
+     "id": 1,
+     "total": "1.25",
+     "subtotal": "1.25"
+    },
+    {
+     "id": 2,
+     "total": "0.40",
+     "subtotal": "0.40"
+    }
+   ],
+   "meta_data": [
+    {
+     "id": 900,
+     "key": "_tervory_line_id",
+     "value": "li_stock"
+    }
+   ]
+  }
+ ],
+ "tax_lines": [
+  {
+   "id": 71,
+   "rate_code": "US-TX-TEXAS STATE-1",
+   "rate_id": 1,
+   "label": "Texas State",
+   "compound": false,
+   "tax_total": "1.25",
+   "shipping_tax_total": "0.31",
+   "rate_percent": 6.25
+  },
+  {
+   "id": 72,
+   "rate_code": "US-TX-AUSTIN CITY-2",
+   "rate_id": 2,
+   "label": "Austin City",
+   "compound": false,
+   "tax_total": "0.57",
+   "shipping_tax_total": "0.10",
+   "rate_percent": 2
+  }
+ ],
+ "shipping_lines": [
+  {
+   "id": 81,
+   "method_title": "Flat rate",
+   "method_id": "flat_rate",
+   "total": "5.00",
+   "total_tax": "0.41",
+   "taxes": [
+    {
+     "id": 1,
+     "total": "0.31",
+     "subtotal": ""
+    },
+    {
+     "id": 2,
+     "total": "0.10",
+     "subtotal": ""
+    }
+   ]
+  }
+ ],
+ "fee_lines": [
+  {
+   "id": 91,
+   "name": "Handling",
+   "tax_class": "",
+   "tax_status": "taxable",
+   "total": "2.00",
+   "total_tax": "0.17",
+   "taxes": [
+    {
+     "id": 1,
+     "total": "0.13",
+     "subtotal": ""
+    },
+    {
+     "id": 2,
+     "total": "0.04",
+     "subtotal": ""
+    }
+   ]
+  }
+ ],
+ "discount_total": "0.00",
+ "shipping_total": "5.00",
+ "shipping_tax": "0.41",
+ "cart_tax": "1.82",
+ "total_tax": "2.23",
+ "total": "29.23"
+}

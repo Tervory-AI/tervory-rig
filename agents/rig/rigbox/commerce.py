@@ -311,3 +311,223 @@ class Platform:
 
 def event_digest(raw: bytes) -> str:
     return hashlib.sha256(raw).hexdigest()
+
+
+# Paid-order tax projection. Only jurisdiction fields leave the store data: no
+# buyer name, email, phone or street line is read into the result. Platforms
+# round tax per line, so a reconciliation allows one cent per taxed component.
+CENT = Decimal('0.01')
+
+
+def amount(value) -> str:
+    """Signed decimal string; refunds and discounts may be negative later."""
+    try:
+        number = Decimal(str(value if value not in (None, '') else '0'))
+        if not number.is_finite():
+            raise ValueError()
+        return format(number.quantize(CENT), '.2f')
+    except (ValueError, InvalidOperation, TypeError):
+        raise CommerceError('invalid_amount') from None
+
+
+def rate(value, *, percent):
+    if value in (None, ''):
+        return None
+    try:
+        number = Decimal(str(value))
+        if not number.is_finite() or number < 0:
+            raise ValueError()
+    except (ValueError, InvalidOperation, TypeError):
+        raise CommerceError('invalid_rate') from None
+    number = number / 100 if percent else number
+    return format(number.normalize(), 'f') if number else '0'
+
+
+def utc(value) -> str | None:
+    from datetime import datetime, timezone
+    from email.utils import parsedate_to_datetime
+    if not value:
+        return None
+    text = str(value)
+    try:
+        moment = datetime.fromisoformat(text.replace('Z', '+00:00'))
+    except ValueError:
+        try:
+            moment = parsedate_to_datetime(text)  # BigCommerce v2 uses RFC 2822 dates.
+        except (TypeError, ValueError):
+            raise CommerceError('invalid_time') from None
+    if moment.tzinfo is None:
+        moment = moment.replace(tzinfo=timezone.utc)  # Woo *_gmt fields carry no offset.
+    return moment.astimezone(timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ')
+
+
+def place(country, state, city, postal):
+    """Jurisdiction only. Street lines, names and contact fields are never read."""
+    def text(value):
+        value = str(value or '').strip()
+        return value[:100] or None
+    code = text(country)
+    code = code.upper() if code and re.fullmatch('[A-Za-z]{2}', code) else None
+    return {'country': code, 'state': text(state), 'county': None, 'city': text(city), 'postal_code': text(postal)}
+
+
+def woocommerce_tax(p: dict) -> dict:
+    """WooCommerce REST v3 GET /orders/{id} (woocommerce.github.io/woocommerce-rest-api-docs/#order-properties).
+
+    line_items[].total is after discounts and before tax; line_items[].total_tax and
+    taxes[] ({id: rate id, total}) are per line; tax_lines[] carries label and
+    rate_percent per rate id; shipping_lines[] and fee_lines[] carry total and
+    total_tax; date_paid_gmt is the payment time in UTC; shipping (else billing)
+    gives country, state, city and postcode.
+    """
+    rates = {t.get('rate_id'): t for t in p.get('tax_lines') or []}
+
+    def taxes(values):
+        return [{'name': str(rates.get(t.get('id'), {}).get('label') or rates.get(t.get('id'), {}).get('rate_code') or 'tax'),
+                 'rate': rate(rates.get(t.get('id'), {}).get('rate_percent'), percent=True), 'amount': amount(t['total'])}
+                for t in values or [] if t.get('total') not in (None, '')]
+
+    lines = []
+    for item in p.get('line_items') or []:
+        meta = {m.get('key'): m.get('value') for m in item.get('meta_data') or [] if isinstance(m, dict)}
+        lines.append({'line_id': str(item['id']), 'sku': item.get('sku') or None, 'title': item.get('name'),
+                      'rig_line': meta.get('_tervory_line_id'),
+                      'store_product': {'product_id': item.get('product_id'), 'variant_id': item.get('variation_id') or None},
+                      'quantity': item['quantity'], 'net_amount': amount(item.get('total')),
+                      'tax_charged': amount(item.get('total_tax')), 'tax_lines': taxes(item.get('taxes'))})
+    shipping = p.get('shipping_lines') or []
+    address = p.get('shipping') if (p.get('shipping') or {}).get('country') else p.get('billing') or {}
+    return {'paid_at': utc(p.get('date_paid_gmt') or p.get('date_paid')), 'currency': p.get('currency'),
+            'ship_to': place(address.get('country'), address.get('state'), address.get('city'), address.get('postcode')),
+            'lines': lines,
+            'shipping': {'net_amount': amount(sum(Decimal(amount(s.get('total'))) for s in shipping) if shipping else p.get('shipping_total')),
+                         'tax_charged': amount(sum(Decimal(amount(s.get('total_tax'))) for s in shipping) if shipping else p.get('shipping_tax'))},
+            'fees': [{'name': str(f.get('name') or 'fee')[:100], 'net_amount': amount(f.get('total')),
+                      'tax_charged': amount(f.get('total_tax'))} for f in p.get('fee_lines') or []],
+            'tax_total': amount(p.get('total_tax')), 'order_total': amount(p.get('total'))}
+
+
+SHOPIFY_TAX = ('query($id:ID!){order(id:$id){id processedAt currencyCode taxesIncluded '
+               'shippingAddress{countryCodeV2 provinceCode city zip} billingAddress{countryCodeV2 provinceCode city zip} '
+               'totalPriceSet{shopMoney{amount currencyCode}} totalTaxSet{shopMoney{amount}} '
+               'originalTotalDutiesSet{shopMoney{amount}} transactions(first:50){kind status processedAt} '
+               'lineItems(first:250){nodes{id sku title quantity variant{id} originalTotalSet{shopMoney{amount}} '
+               'discountAllocations{allocatedAmountSet{shopMoney{amount}}} taxLines{title rate priceSet{shopMoney{amount}}}}} '
+               'shippingLines(first:50){nodes{discountedPriceSet{shopMoney{amount}} taxLines{title rate priceSet{shopMoney{amount}}}}} '
+               'additionalFees{name price{shopMoney{amount}} taxLines{title rate priceSet{shopMoney{amount}}}}}}')
+
+
+def shopify_tax(order: dict) -> dict:
+    """Shopify Admin GraphQL Order (shopify.dev/docs/api/admin-graphql/latest/objects/Order).
+
+    LineItem.originalTotalSet less discountAllocations[].allocatedAmountSet is the
+    line's net; taxLines[] ({title, rate as a fraction, priceSet}) are per line;
+    shippingLines and additionalFees carry their own taxLines; taxesIncluded means
+    those amounts include tax; a SUCCESS SALE or CAPTURE transaction gives the
+    payment time; shippingAddress (else billingAddress) gives countryCodeV2,
+    provinceCode, city and zip only.
+    """
+    def shop(value):
+        return Decimal(amount(((value or {}).get('shopMoney') or {}).get('amount')))
+
+    included = order.get('taxesIncluded') is True
+
+    def taxes(values):
+        return [{'name': str(t.get('title') or 'tax'), 'rate': rate(t.get('rate'), percent=False),
+                 'amount': amount(shop(t.get('priceSet')))} for t in values or []]
+
+    def part(gross, tax_lines):
+        tax = sum((Decimal(t['amount']) for t in tax_lines), Decimal(0))
+        return amount(gross - tax if included else gross), amount(tax)
+
+    lines = []
+    for item in ((order.get('lineItems') or {}).get('nodes') or []):
+        tax_lines = taxes(item.get('taxLines'))
+        gross = shop(item.get('originalTotalSet')) - sum((shop(d.get('allocatedAmountSet'))
+                                                         for d in item.get('discountAllocations') or []), Decimal(0))
+        net, tax = part(gross, tax_lines)
+        lines.append({'line_id': str(item['id']), 'sku': item.get('sku') or None, 'title': item.get('title'),
+                      'rig_line': None, 'store_product': {'variant_id': (item.get('variant') or {}).get('id')},
+                      'quantity': item['quantity'], 'net_amount': net, 'tax_charged': tax, 'tax_lines': tax_lines})
+    shipping_net, shipping_tax = Decimal(0), Decimal(0)
+    for line in ((order.get('shippingLines') or {}).get('nodes') or []):
+        net, tax = part(shop(line.get('discountedPriceSet')), taxes(line.get('taxLines')))
+        shipping_net, shipping_tax = shipping_net + Decimal(net), shipping_tax + Decimal(tax)
+    fees = []
+    for fee in order.get('additionalFees') or []:
+        net, tax = part(shop(fee.get('price')), taxes(fee.get('taxLines')))
+        fees.append({'name': str(fee.get('name') or 'fee')[:100], 'net_amount': net, 'tax_charged': tax})
+    if order.get('originalTotalDutiesSet'):
+        fees.append({'name': 'duties', 'net_amount': amount(shop(order['originalTotalDutiesSet'])), 'tax_charged': '0.00'})
+    paid = [t.get('processedAt') for t in order.get('transactions') or []
+            if t.get('status') == 'SUCCESS' and t.get('kind') in ('SALE', 'CAPTURE') and t.get('processedAt')]
+    address = order.get('shippingAddress') or order.get('billingAddress') or {}
+    total = order['totalPriceSet']['shopMoney']
+    return {'paid_at': utc(max(paid, key=utc) if paid else order.get('processedAt')),
+            'currency': total.get('currencyCode') or order.get('currencyCode'),
+            'ship_to': place(address.get('countryCodeV2'), address.get('provinceCode'), address.get('city'), address.get('zip')),
+            'lines': lines, 'shipping': {'net_amount': amount(shipping_net), 'tax_charged': amount(shipping_tax)},
+            'fees': fees, 'tax_total': amount(shop(order.get('totalTaxSet'))), 'order_total': amount(total.get('amount'))}
+
+
+def bigcommerce_tax(p: dict, products: list, addresses: list, taxes: list, transactions: list) -> dict:
+    """BigCommerce Orders v2 and v3 (developer.bigcommerce.com/docs/rest-management/orders).
+
+    GET /v2/orders/{id}: shipping_cost_ex_tax/_tax, handling_cost_*, wrapping_cost_*,
+    fees[] (cost_ex_tax, cost_inc_tax), total_tax, total_inc_tax, currency_code and
+    billing_address; GET /v2/orders/{id}/products: total_ex_tax, total_tax and
+    applied_discounts[].amount per line; GET /v2/orders/{id}/taxes?details=true:
+    name, rate (percent), line_amount, order_product_id and line_item_type;
+    GET /v2/orders/{id}/shipping_addresses: country_iso2, state, city and zip;
+    GET /v3/orders/{id}/transactions: a purchase or capture with status ok gives
+    the payment time, else date_created.
+    """
+    by_line = {}
+    for t in taxes or []:
+        if t.get('line_item_type', 'item') == 'item':
+            by_line.setdefault(t.get('order_product_id'), []).append(
+                {'name': str(t.get('name') or 'tax'), 'rate': rate(t.get('rate'), percent=True),
+                 'amount': amount(t.get('line_amount'))})
+    lines = []
+    for item in products or []:
+        discount = sum((Decimal(amount(d.get('amount'))) for d in item.get('applied_discounts') or []), Decimal(0))
+        lines.append({'line_id': str(item['id']), 'sku': item.get('sku') or None, 'title': item.get('name'),
+                      'rig_line': item.get('sku') if not item.get('product_id') else None,
+                      'store_product': {'product_id': item.get('product_id'), 'variant_id': item.get('variant_id') or None},
+                      'quantity': item['quantity'], 'net_amount': amount(Decimal(amount(item.get('total_ex_tax'))) - discount),
+                      'tax_charged': amount(item.get('total_tax')), 'tax_lines': by_line.get(item['id'], [])})
+    fees = [{'name': name, 'net_amount': amount(p.get(key + '_ex_tax')), 'tax_charged': amount(p.get(key + '_tax'))}
+            for key, name in (('handling_cost', 'handling'), ('wrapping_cost', 'gift wrapping'))
+            if Decimal(amount(p.get(key + '_ex_tax'))) or Decimal(amount(p.get(key + '_tax')))]
+    for fee in p.get('fees') or []:
+        net = Decimal(amount(fee.get('cost_ex_tax')))
+        fees.append({'name': str(fee.get('display_name_customer') or fee.get('display_name_merchant') or 'fee')[:100],
+                     'net_amount': amount(net), 'tax_charged': amount(Decimal(amount(fee.get('cost_inc_tax'))) - net)})
+    paid = [t.get('date_created') for t in transactions or []
+            if t.get('event') in ('purchase', 'capture') and t.get('status') == 'ok' and t.get('date_created')]
+    address = (addresses or [None])[0] or p.get('billing_address') or {}
+    return {'paid_at': utc(max(paid, key=utc) if paid else p.get('date_created')), 'currency': p.get('currency_code'),
+            'ship_to': place(address.get('country_iso2'), address.get('state'), address.get('city'), address.get('zip')),
+            'lines': lines, 'shipping': {'net_amount': amount(p.get('shipping_cost_ex_tax')),
+                                         'tax_charged': amount(p.get('shipping_cost_tax'))},
+            'fees': fees, 'tax_total': amount(p.get('total_tax')), 'order_total': amount(p.get('total_inc_tax'))}
+
+
+async def tax_order(platform: Platform, order_id: str) -> dict:
+    """Read the paid order back from the store's own API, read-only."""
+    if platform.kind == 'woocommerce':
+        return woocommerce_tax(await platform.request('GET', '/orders/' + quote(str(order_id), safe='')))
+    if platform.kind == 'shopify':
+        order = (await platform.graphql(SHOPIFY_TAX, {'id': order_id})).get('order')
+        if not order:
+            raise CommerceError('order')
+        return shopify_tax(order)
+    path = '/v2/orders/' + str(int(order_id))
+
+    async def listing(suffix, **params):
+        data = await platform.request('GET', path + suffix, params=params or None)
+        return data if isinstance(data, list) else []  # v2 answers 204 for an empty list.
+    p = await platform.request('GET', path)
+    transactions = (await platform.request('GET', '/v3/orders/' + str(int(order_id)) + '/transactions')).get('data') or []
+    return bigcommerce_tax(p, await listing('/products', limit=250), await listing('/shipping_addresses'),
+                           await listing('/taxes', details='true'), transactions)
