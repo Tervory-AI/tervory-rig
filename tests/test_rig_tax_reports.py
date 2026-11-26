@@ -439,9 +439,7 @@ async def test_postgres_queue_rows_share_the_paid_transaction_and_tenant_rls():
     from chassis.tenant_db import TenantPool, tenant_scope
     from rigbox.cart_store import CartStore
     from rigbox.store import PgStore
-    url = os.environ.get('RIG_TEST_DATABASE_URL')
-    if not url:
-        pytest.skip('RIG_TEST_DATABASE_URL explicitly enables throwaway Postgres')
+    url = os.environ['RIG_TEST_DATABASE_URL']  # scripts/run_tests.py requires a loopback throwaway database.
     parts = urlsplit(url)
     name = 'rig_tax_' + uuid4().hex
     role = name + '_tenant'
