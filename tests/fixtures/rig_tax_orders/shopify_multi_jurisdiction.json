@@ -1,0 +1,216 @@
+{
+ "id": "gid://shopify/Order/7001",
+ "processedAt": "2026-11-03T12:00:00Z",
+ "currencyCode": "USD",
+ "taxesIncluded": false,
+ "email": "buyer@example.com",
+ "phone": "+15550100",
+ "shippingAddress": {
+  "name": "Jordan Placeholder",
+  "address1": "1 Invented Way",
+  "phone": "+15550100",
+  "countryCodeV2": "US",
+  "provinceCode": "CO",
+  "city": "Denver",
+  "zip": "80202"
+ },
+ "billingAddress": {
+  "countryCodeV2": "US",
+  "provinceCode": "CO",
+  "city": "Denver",
+  "zip": "80202"
+ },
+ "totalPriceSet": {
+  "shopMoney": {
+   "amount": "141.15",
+   "currencyCode": "USD"
+  }
+ },
+ "totalTaxSet": {
+  "shopMoney": {
+   "amount": "10.86",
+   "currencyCode": "USD"
+  }
+ },
+ "originalTotalDutiesSet": null,
+ "transactions": [
+  {
+   "kind": "AUTHORIZATION",
+   "status": "SUCCESS",
+   "processedAt": "2026-11-03T12:00:00Z"
+  },
+  {
+   "kind": "CAPTURE",
+   "status": "FAILURE",
+   "processedAt": "2026-11-03T12:06:00Z"
+  },
+  {
+   "kind": "CAPTURE",
+   "status": "SUCCESS",
+   "processedAt": "2026-11-03T12:07:30Z"
+  }
+ ],
+ "lineItems": {
+  "nodes": [
+   {
+    "id": "gid://shopify/LineItem/1",
+    "sku": "stock-sh",
+    "title": "Stock item",
+    "quantity": 2,
+    "variant": {
+     "id": "gid://shopify/ProductVariant/1"
+    },
+    "originalTotalSet": {
+     "shopMoney": {
+      "amount": "100.00",
+      "currencyCode": "USD"
+     }
+    },
+    "discountAllocations": [
+     {
+      "allocatedAmountSet": {
+       "shopMoney": {
+        "amount": "10.00",
+        "currencyCode": "USD"
+       }
+      }
+     }
+    ],
+    "taxLines": [
+     {
+      "title": "Colorado State Tax",
+      "rate": 0.029,
+      "priceSet": {
+       "shopMoney": {
+        "amount": "2.61",
+        "currencyCode": "USD"
+       }
+      }
+     },
+     {
+      "title": "Denver City Tax",
+      "rate": 0.0481,
+      "priceSet": {
+       "shopMoney": {
+        "amount": "4.33",
+        "currencyCode": "USD"
+       }
+      }
+     },
+     {
+      "title": "RTD Special District Tax",
+      "rate": 0.01,
+      "priceSet": {
+       "shopMoney": {
+        "amount": "0.90",
+        "currencyCode": "USD"
+       }
+      }
+     },
+     {
+      "title": "Cultural Facilities District Tax",
+      "rate": 0.001,
+      "priceSet": {
+       "shopMoney": {
+        "amount": "0.09",
+        "currencyCode": "USD"
+       }
+      }
+     }
+    ]
+   },
+   {
+    "id": "gid://shopify/LineItem/2",
+    "sku": null,
+    "title": "Located item",
+    "quantity": 1,
+    "variant": null,
+    "originalTotalSet": {
+     "shopMoney": {
+      "amount": "30.00",
+      "currencyCode": "USD"
+     }
+    },
+    "discountAllocations": [],
+    "taxLines": [
+     {
+      "title": "Colorado State Tax",
+      "rate": 0.029,
+      "priceSet": {
+       "shopMoney": {
+        "amount": "0.87",
+        "currencyCode": "USD"
+       }
+      }
+     },
+     {
+      "title": "Denver City Tax",
+      "rate": 0.0481,
+      "priceSet": {
+       "shopMoney": {
+        "amount": "1.44",
+        "currencyCode": "USD"
+       }
+      }
+     },
+     {
+      "title": "RTD Special District Tax",
+      "rate": 0.01,
+      "priceSet": {
+       "shopMoney": {
+        "amount": "0.30",
+        "currencyCode": "USD"
+       }
+      }
+     },
+     {
+      "title": "Cultural Facilities District Tax",
+      "rate": 0.001,
+      "priceSet": {
+       "shopMoney": {
+        "amount": "0.03",
+        "currencyCode": "USD"
+       }
+      }
+     }
+    ]
+   }
+  ]
+ },
+ "shippingLines": {
+  "nodes": [
+   {
+    "discountedPriceSet": {
+     "shopMoney": {
+      "amount": "10.00",
+      "currencyCode": "USD"
+     }
+    },
+    "taxLines": [
+     {
+      "title": "Colorado State Tax",
+      "rate": 0.029,
+      "priceSet": {
+       "shopMoney": {
+        "amount": "0.29",
+        "currencyCode": "USD"
+       }
+      }
+     }
+    ]
+   }
+  ]
+ },
+ "additionalFees": [
+  {
+   "name": "Retail Delivery Fee",
+   "price": {
+    "shopMoney": {
+     "amount": "0.29",
+     "currencyCode": "USD"
+    }
+   },
+   "taxLines": []
+  }
+ ]
+}

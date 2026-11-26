@@ -8,6 +8,7 @@ import secrets
 from datetime import datetime, timedelta, timezone
 from decimal import Decimal
 
+from rigbox import tax_reports
 from rigbox.cart_store import CartStore
 from rigbox.fulfilment import RigOrders
 from rigbox.quotes.senders import DeliveryError
@@ -93,7 +94,7 @@ class Cart:
 
     async def connect(self, tenant, config):
         allowed = {'mode', 'region', 'delivery', 'platform', 'site', 'vault_name', 'store_hash',
-                   'checkout_hosts', 'products'}
+                   'checkout_hosts', 'products', 'store_id'}
         if set(config) - allowed or config.get('mode') not in ('quote', 'cart'):
             raise CommerceError('config')
         if config['mode'] == 'quote':
@@ -101,6 +102,11 @@ class Cart:
             await self.store.save_commerce_config(tenant, {**previous, 'mode': 'quote'})
             return {'saved': True}
         previous = await self.store.commerce_config(tenant)
+        if 'store_id' in config and (not isinstance(config['store_id'], str) or not config['store_id']):
+            raise CommerceError('config')
+        if 'store_id' not in config and any(k in config and config[k] != previous.get(k)
+                                           for k in ('site', 'store_hash', 'platform')):
+            previous = {k: v for k, v in previous.items() if k != 'store_id'}
         config = {'products': {}, 'delivery': {}, **previous, **config}
         if config.get('region') != 'US' or not config.get('vault_name') or not isinstance(config.get('products'), dict):
             raise CommerceError('config')
@@ -400,6 +406,9 @@ class Cart:
                 # Persist paid evidence before fulfilment. Its shared idempotent
                 # step can be retried after a process crash, exactly once per line.
                 await rows.put(tenant, row['id'], row)
+                if tax_reports.enabled():
+                    # Same transaction as the paid write; sent later by its own worker.
+                    await tax_reports.enqueue(rows, tenant, row, config['platform'], now=self.clock())
             await self._fulfil(tenant, row)
             matched += 1
         return {'accepted': True, 'matched': matched}
