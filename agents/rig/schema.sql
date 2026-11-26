@@ -477,6 +477,11 @@ CREATE TABLE IF NOT EXISTS agent_rig.supply_sale_receipts (
 );
 -- Distinguish a feed's zero stock from a deliberately disabled catalogue item.
 ALTER TABLE agent_rig.products ADD COLUMN IF NOT EXISTS supply_eligible boolean NOT NULL DEFAULT false;
+-- FFL transfer flag and item class (founder, 25 Nov 2026). Set only by the store's own
+-- feed or import column, never inferred from category, name or attributes.
+ALTER TABLE agent_rig.products ADD COLUMN IF NOT EXISTS requires_ffl boolean NOT NULL DEFAULT false;
+ALTER TABLE agent_rig.products ADD COLUMN IF NOT EXISTS item_class text NOT NULL DEFAULT 'none'
+    CHECK (item_class IN ('none', 'suppressor', 'sbr', 'sbs', 'aow'));
 -- Preserve the existing feed pricing scope identity instead of inventing one.
 ALTER TABLE agent_rig.supply_sources ADD COLUMN IF NOT EXISTS provider text NOT NULL DEFAULT '';
 ALTER TABLE agent_rig.supply_sources ADD COLUMN IF NOT EXISTS site text NOT NULL DEFAULT '';

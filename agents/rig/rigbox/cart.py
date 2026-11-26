@@ -26,11 +26,18 @@ def session_id(token):
 
 def public_line(line):
     result = {k: line[k] for k in ('id', 'product_id', 'title', 'quantity', 'price', 'currency', 'kind', 'delivery')}
+    result['requires_ffl'] = line.get('requires_ffl') is True
+    result['item_class'] = line.get('item_class') or 'none'
     if line.get('unavailable'):
         result['unavailable'] = True
     if line.get('previous'):
         result['previous'] = {key: line['previous'][key] for key in ('price', 'delivery')}
     return result
+
+
+def ffl_required(lines):
+    """A cart or order needs the FFL step when any one of its lines does."""
+    return any(line.get('requires_ffl') is True for line in lines)
 
 
 def public_checkout(row):
@@ -122,7 +129,7 @@ class Cart:
                         fresh = await self._line(tenant, config, platform, line['product_id'], line['quantity'],
                                                  line['kind'] == 'back_order')
                         fresh['id'] = line['id']
-                        if any(fresh[key] != line[key] for key in ('price', 'delivery', 'kind')):
+                        if any(fresh[key] != line.get(key) for key in ('price', 'delivery', 'kind', 'requires_ffl', 'item_class')):
                             fresh['previous'] = {key: line[key] for key in ('price', 'delivery')}
                             if state != 'unavailable':
                                 state = 'changed'
@@ -136,7 +143,7 @@ class Cart:
                 row.update(lines=updated, checkout=None, recheck_state=state)
                 await rows.put(tenant, identity, row)
         result = {'lines': [public_line(line) for line in row['lines']], 'checkout_id': row.get('checkout'),
-                  'recheck_state': row.get('recheck_state')}
+                  'recheck_state': row.get('recheck_state'), 'requires_ffl': ffl_required(row['lines'])}
         if product_id is not None:
             preview = await self._line(tenant, config, await self.platform(tenant, config), product_id, 1, True)
             result['product'] = public_line(preview)
@@ -152,7 +159,9 @@ class Cart:
             raise CommerceError('product')
         moment = self.clock()
         line = {'id': 'li_' + secrets.token_hex(16), 'product_id': sku, 'title': product['name'],
-                'quantity': quantity, 'currency': product['currency']}
+                'quantity': quantity, 'currency': product['currency'],
+                'requires_ffl': product.get('requires_ffl') is True,
+                'item_class': product.get('item_class') or 'none'}
         mapping = config['products'].get(sku)
         if mapping is None and hasattr(platform, 'product_mapping'):
             mapping = await platform.product_mapping(sku)
@@ -265,7 +274,7 @@ class Cart:
                     raise CommerceError('hold_expired')
                 fresh = await self._line(tenant, config, platform, line['product_id'], line['quantity'],
                                          line['kind'] == 'back_order')
-                if any(fresh[k] != line[k] for k in ('price', 'currency', 'kind', 'delivery')):
+                if any(fresh[k] != line.get(k) for k in ('price', 'currency', 'kind', 'delivery', 'requires_ffl', 'item_class')):
                     await self.rows.release(tenant, [fresh], self.clock())
                     raise CommerceError('recheck_changed')
                 fresh['id'] = line['id']
@@ -297,7 +306,8 @@ class Cart:
         if not row or row['session'] != session_id(token):
             raise CommerceError('not_found')
         row = await self._fulfil(tenant, row)
-        return {**public_checkout(row), 'lines': [public_line(line) for line in row['lines']]}
+        return {**public_checkout(row), 'lines': [public_line(line) for line in row['lines']],
+                'requires_ffl': ffl_required(row['lines'])}
 
     async def _paid(self, tenant, row, order):
         if (not order.get('paid') or order.get('totals_valid') is not True

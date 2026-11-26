@@ -90,8 +90,9 @@ async def commerce_operation(service, tenant, operation, data):
         data = {'mode': 'cart', 'region': 'US', 'vault_name': 'rig-commerce-' + str(data.get('platform', '')), **data}
         return await service.connect(tenant, data)
     if operation == 'orders' and not data:
-        from rigbox.cart import public_checkout, public_line
-        return {'orders': [{**public_checkout(row), 'lines': [public_line(x) for x in row['lines']]}
+        from rigbox.cart import ffl_required, public_checkout, public_line
+        return {'orders': [{**public_checkout(row), 'lines': [public_line(x) for x in row['lines']],
+                            'requires_ffl': ffl_required(row['lines'])}
                            for row in await service.rows.checkouts(tenant)]}
     if operation == 'store-delivery':
         if set(data) != {'min_days', 'max_days'} or any(
