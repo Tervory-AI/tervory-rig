@@ -111,7 +111,8 @@ def _lock_not_available(exc: BaseException) -> bool:
 
 
 def schema_statements() -> list[str]:
-    return [part.strip() for part in schema_sql().split(";") if part.strip()]
+    return [part.strip() for part in schema_sql().split(";") if part.strip()] + [
+        Path(__file__).with_name("exchange_policy.sql").read_text(encoding="utf-8")]
 
 
 def _classified_sql(statement: str) -> str:
