@@ -1,6 +1,7 @@
 """Confirmed catalogue rows use the retailer importer and its tenant transaction."""
 import hashlib
 import json
+from pathlib import Path
 from copy import copy
 from uuid import UUID
 
@@ -92,6 +93,11 @@ async def mutate(service, tenant, data):
     digest = hashlib.sha256(body.model_dump_json().encode()).hexdigest()
     key = UUID(tenant), body.import_id, body.row_number
     async with service.store.atomic(tenant) as store, store.pool.acquire() as conn:
+        if not await conn.fetchval("SELECT to_regclass('agent_rig.catalogue_exchange') IS NOT NULL"):
+            await conn.execute("SELECT pg_advisory_xact_lock(hashtextextended('agent_rig.catalogue_exchange',0))")
+            await conn.execute(Path(__file__).with_name("exchange_policy.sql").read_text())
+            if not await conn.fetchval("SELECT to_regclass('agent_rig.catalogue_exchange') IS NOT NULL"):
+                raise RigError("unavailable", "Catalogue import requires tenant isolation.", 503)
         receipt = await conn.fetchrow("SELECT * FROM agent_rig.catalogue_exchange WHERE tenant_id=$1 AND import_id=$2 AND row_number=$3", *key)
         if body.undo:
             if not receipt or receipt["sku"] != body.record_id or body.values is not None:

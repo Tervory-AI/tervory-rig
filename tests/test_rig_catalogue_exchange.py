@@ -24,6 +24,9 @@ async def test_native_catalogue_import_replay_undo(tmp_path):
     pool = await asyncpg.create_pool(server.get_uri(),min_size=1,max_size=3)
     service = Service(PgStore(pool))
     await service.store.apply_schema()
+    async with service.store.pool.acquire() as conn:
+        assert not await conn.fetchval("SELECT to_regclass('agent_rig.catalogue_exchange') IS NOT NULL")
+        await conn.execute("CREATE SCHEMA tank; CREATE TABLE tank.command_threads(tenant_id uuid); ALTER TABLE tank.command_threads ENABLE ROW LEVEL SECURITY")
     tenant = str(uuid4())
     values = json.loads(FIXTURE.read_text())
     first = {"import_id":str(uuid4()),"row_number":1,"values":values}

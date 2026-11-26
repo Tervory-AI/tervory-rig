@@ -626,11 +626,3 @@ CREATE TABLE IF NOT EXISTS agent_rig.memory_publish_log (
     published_row uuid
 );
 -- END GENERATED AGENT MEMORY
-
-CREATE TABLE IF NOT EXISTS agent_rig.catalogue_exchange (
-    tenant_id uuid NOT NULL, import_id uuid NOT NULL, row_number bigint NOT NULL, sku text NOT NULL,
-    digest text NOT NULL, before_value jsonb NOT NULL, after_value jsonb NOT NULL, undone boolean NOT NULL DEFAULT false,
-    PRIMARY KEY (tenant_id,import_id,row_number)
-);
-ALTER TABLE agent_rig.catalogue_exchange ENABLE ROW LEVEL SECURITY;
-ALTER TABLE agent_rig.catalogue_exchange FORCE ROW LEVEL SECURITY;
