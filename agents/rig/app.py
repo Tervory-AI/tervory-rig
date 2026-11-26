@@ -22,6 +22,7 @@ from chassis.tenant_db import activate_tenant, tenant_scope
 from fastapi import FastAPI, Header, HTTPException, Query, Request
 from fastapi.responses import JSONResponse
 
+from rigbox.tax_keys import mount_store_room, room_key_ok as _room_key_ok
 from rigbox.api import mount
 from rigbox.page_route import mount_page
 from rigbox.retailer_server import serve_retailer
@@ -125,6 +126,7 @@ app = create_app(
 mount(app)
 from rigbox.cart_api import mount as mount_cart
 mount_cart(app)
+mount_store_room(app)
 mount_quotes(app)
 mount_widget(app)
 # Offline box sync receiver: mounted only when RIG_OFFLINE_BOX_ENABLED is literally true.
@@ -210,15 +212,6 @@ _ROOM_ID = re.compile(r"^[A-Za-z0-9._-]{1,64}$")
 _ROOM_DROP = frozenset({
     "key", "keys", "key_hash", "secret", "password", "token", "webhook", "email", "origins",
 })
-
-
-def _room_key_ok(request: Request) -> bool:
-    key = os.environ.get("TANK_KEY", "")
-    presented = request.headers.get("x-tank-key") or ""
-    try:
-        return bool(key) and bool(presented) and hmac.compare_digest(key.encode(), presented.encode())
-    except (AttributeError, TypeError, UnicodeError):
-        return False
 
 
 def _room_error(status: int, code: str, message: str) -> JSONResponse:

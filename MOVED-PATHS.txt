@@ -125,8 +125,8 @@ tests/test_rig_vendor_clients.py
 tests/test_rig_offline_box.py
 tests/fixtures/rig_offline_box/
 tests/test_rig_requires_ffl.py
-tests/test_rig_regulated_fields.py
-tests/test_rig_regulated_reads.py
 tests/test_rig_tax_reports.py
 tests/fixtures/rig_tax_orders/
+tests/test_rig_regulated_fields.py
+tests/test_rig_regulated_reads.py
 tests/test_rig_jurisdiction.py
