@@ -1,0 +1,51 @@
+name: Rig live paid-order signing
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '37 9 * * *'
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    environment: rig-tax-live
+    timeout-minutes: 3
+    steps:
+      - name: Verify a signed paid order and read its product from the configured client
+        env:
+          SITE_NAME: ${{ vars.SITE_NAME }}
+          RIG_ROOM_TENANT: ${{ vars.RIG_ROOM_TENANT }}
+          RIG_ADMIN_KEY: ${{ secrets.RIG_ADMIN_KEY }}
+        run: |
+          python3 - <<'PY'
+          import json
+          import os
+          from urllib.error import HTTPError, URLError
+          from urllib.parse import urlencode, urlsplit
+          from urllib.request import HTTPRedirectHandler, Request, build_opener
+          from uuid import UUID
+
+          class NoRedirect(HTTPRedirectHandler):
+              def redirect_request(self, *args):
+                  return None
+
+          tenant = str(UUID(os.environ['RIG_ROOM_TENANT']))
+          site = os.environ['SITE_NAME'].strip().lower()
+          key = os.environ['RIG_ADMIN_KEY']
+          if not site or not key:
+              raise SystemExit('Live client settings missing')
+          url = f'https://rig.tervory.com/v1/rig/rooms/{tenant}/v1/rig/admin/commerce/tax-proof'
+          url += '?' + urlencode({'tenant_id': tenant, 'site': site})
+          try:
+              with build_opener(NoRedirect).open(Request(url, headers={'x-rig-key': key}), timeout=90) as reply:
+                  result = json.load(reply)
+          except (HTTPError, URLError, ValueError, TimeoutError):
+              raise SystemExit('Live paid-order proof unavailable') from None
+          if (result.get('verified') is not True or result.get('tenant_id') != tenant
+                  or urlsplit(result.get('site', '')).hostname != site):
+              raise SystemExit('Client or signed paid-order proof did not match')
+          print('Verified a signed paid order and its live store product for', site)
+          PY

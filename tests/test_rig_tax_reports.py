@@ -6,8 +6,10 @@ import hmac
 import json
 import logging
 import sys
+import time
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
+from uuid import uuid4
 
 import httpx
 import pytest
@@ -16,7 +18,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'agents/rig'))
 sys.path.insert(0, str(ROOT / 'agents/_chassis'))
 from chassis.tank import TankClient
-from rigbox import tax_reports
+from rigbox import tax_keys, tax_reports
 from rigbox.cart import Cart
 from rigbox.commerce import Platform, tax_order
 from rigbox.service import Service
@@ -252,7 +254,25 @@ def signed(raw):
     return {'x-wc-webhook-signature': base64.b64encode(hmac.digest(HOOK.encode(), raw, 'sha256')).decode()}
 
 
-async def paid_cart(monkeypatch, *, regulated=None):
+def key_packet(monkeypatch, tenant=TENANT, store='store.example', **overrides):
+    # Exercise Tank's actual AES-GCM envelope writer from the pinned source.
+    import importlib.util
+    vault_path = ROOT / 'tank/vault.py'
+    if not vault_path.exists():
+        vault_path = ROOT / 'vendor/tervory-tank/tank/vault.py'
+    spec = importlib.util.spec_from_file_location('rig_test_vault', vault_path)
+    vault = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(vault)
+    encoded = base64.urlsafe_b64encode(bytes(range(32))).decode()
+    monkeypatch.setenv('ACCESS_BROWSER_KEY_RIG', base64.urlsafe_b64encode(bytes(reversed(range(32)))).decode())
+    payload = dict(tenant_id=tenant, store_id=store, key_id=str(uuid4()), generation=1, key=encoded,
+                   at=int(time.time()), nonce=str(uuid4()))
+    payload.update(overrides)
+    sealed = vault.seal(payload, 'access:browser:rig:tax-order-report', key_name='ACCESS_BROWSER_KEY_RIG')
+    return payload, {'sealed': sealed}
+
+
+async def paid_cart(monkeypatch, *, regulated=None, keyed=True):
     store, fake = MemoryStore(), Woo()
     await store.put_retailer(TENANT, 'invented-us-store', None, None)
     product = {'sku': 'stock', 'name': 'Stock item', 'price': '10', 'currency': 'USD', 'active': True,
@@ -269,6 +289,9 @@ async def paid_cart(monkeypatch, *, regulated=None):
     await cart.connect(TENANT, {'mode': 'cart', 'region': 'US', 'delivery': {'ship_days': 2}, 'platform': 'woocommerce',
                                 'site': 'https://store.example', 'vault_name': 'store-platform',
                                 'products': {'stock': {'product_id': 1}}})
+    if keyed:
+        _, packet = key_packet(monkeypatch)
+        assert await tax_keys.receive(cart.rows, TENANT, packet['sealed']) == 204
     line = (await cart.add(TENANT, SESSION, 'stock', 2))['lines'][0]
     checkout = await cart.checkout(TENANT, SESSION)
     fake.pay(line['id'])
@@ -495,3 +518,174 @@ async def test_postgres_queue_rows_share_the_paid_transaction_and_tenant_rls():
         await admin.execute(f'DROP DATABASE IF EXISTS "{name}" WITH (FORCE)')
         await admin.execute(f'DROP ROLE IF EXISTS "{role}"')
         await admin.close()
+
+
+def test_tax_signing_fixed_vector():
+    actual = tax_keys.signature(bytes(range(32)), '00000000-0000-0000-0000-000000000001',
+                                '00000000-0000-0000-0000-000000000002', '2026-11-26T19:36:00Z',
+                                '00000000-0000-0000-0000-000000000003', b'{}')
+    assert actual == '710nGoapFlPYGVpi6IjkXcrnAcIY2r06UeK7c54I8-0'
+
+
+@pytest.mark.asyncio
+async def test_tax_key_corridor_and_generation_order(monkeypatch, caplog):
+    from rigbox.cart_store import CartStore
+    from rigbox.retailer_server import create_retailer_app
+    from app import app as public
+    from rigbox.rooms import PREFIX
+    path = '/internal/tax/order-report-key'
+    room = Service(MemoryStore())
+    private = create_retailer_app(room)
+    data, packet = key_packet(monkeypatch)
+    monkeypatch.setenv('TANK_KEY', 'offline-room-key')
+    monkeypatch.setenv('RIG_ROOM_TENANT', TENANT)
+    headers = {'x-tank-key': 'offline-room-key'}
+    url = path + '?tenant_id=' + TENANT
+    rows = CartStore(room.store)
+    caplog.set_level(logging.DEBUG)
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=public), base_url='http://rig') as client:
+        for route in (url, PREFIX + TENANT + url):
+            assert (await client.post(route, json=packet, headers=headers)).status_code == 404
+    from fastapi import FastAPI
+    isolated_room = FastAPI()
+    isolated_room.state.rig = room
+    tax_keys.mount_store_room(isolated_room)
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=isolated_room),
+                                 base_url=f'http://rig-room-{TENANT}:8000') as direct:
+        assert (await direct.post(url, json=packet, headers={**headers, 'forwarded': 'gateway'})).status_code == 404
+        assert (await direct.post(url, json=packet, headers=headers)).status_code == 204
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=private), base_url='http://room') as client:
+        assert (await client.post(url, json=packet)).status_code == 401
+        assert (await client.post(url, json=data, headers=headers)).status_code == 400
+        assert (await client.post(url, json={'sealed': 'invalid'}, headers=headers)).status_code == 403
+        _, foreign = key_packet(monkeypatch, tenant=OTHER)
+        assert (await client.post(url, json=foreign, headers=headers)).status_code == 403
+        assert (await client.post(path + '?tenant_id=' + OTHER, json=foreign, headers=headers)).status_code == 403
+        _, stale = key_packet(monkeypatch, at=int(time.time()) - 90)
+        assert (await client.post(url, json=stale, headers=headers)).status_code == 403
+
+        async def accepted(packet):
+            result = await client.post(url, json=packet, headers=headers)
+            assert result.status_code == 204 and result.content == b''
+
+        await accepted(packet)
+        await accepted(packet)
+        identity = tax_keys.key_row(data['store_id'])
+        persisted = await rows.get(TENANT, identity)
+        assert data['key'] not in json.dumps(persisted) and persisted['sealed'] == packet['sealed']
+        assert await rows.get(OTHER, identity) is None
+        for tenant, store in ((OTHER, data['store_id']), (TENANT, 'different-store')):
+            with pytest.raises(ValueError):
+                tax_keys.signing_key(persisted, tenant, store)
+        newer, rotated = key_packet(monkeypatch, generation=2)
+        await accepted(rotated)
+        assert (await client.post(url, json=packet, headers=headers)).status_code == 409
+        _, revoke = key_packet(monkeypatch, action='revoke', key_id=data['key_id'], key=None)
+        await accepted(revoke)
+        assert (await rows.get(TENANT, identity))['key_id'] == newer['key_id']
+        _, revoke = key_packet(monkeypatch, action='revoke', key_id=newer['key_id'], key=None)
+        await accepted(revoke)
+        await accepted(revoke)
+        assert 'sealed' not in await rows.get(TENANT, identity)
+        assert (await client.post(url, json=rotated, headers=headers)).status_code == 409
+    assert data['key'] not in caplog.text and packet['sealed'] not in caplog.text
+
+
+@pytest.mark.asyncio
+async def test_signed_wire_retry_missing_revoked_and_live_product(monkeypatch):
+    import hashlib
+    monkeypatch.setenv(tax_reports.SETTING, 'on')
+    cart, client, _, clock = await paid_cart(monkeypatch, keyed=False)
+    data, packet = key_packet(monkeypatch)
+    requests = []
+
+    def receive(request):
+        fields = [request.headers['x-tervory-' + name] for name in ('tenant', 'key-id', 'timestamp', 'nonce')]
+        assert fields[:2] == [TENANT, data['key_id']]
+        assert datetime.fromisoformat(fields[2]).utcoffset() == timedelta(0)
+        assert request.headers['x-tank-key'] == 'offline-room-key'
+        digest = hashlib.sha256(request.content).hexdigest()
+        mac = hmac.digest(base64.urlsafe_b64decode(data['key']), '\n'.join([*fields, digest]).encode(), 'sha256')
+        assert request.headers['x-tervory-signature'] == base64.urlsafe_b64encode(mac).decode().rstrip('=')
+        requests.append((fields[3], request.content))
+        return httpx.Response(503 if len(requests) == 1 else 200, json={'accepted': True})
+
+    http, tank = tank_client(receive)
+
+    async def drain():
+        clock[0] += timedelta(hours=1)
+        return await tax_reports.drain(cart, tank, TENANT, now=clock[0])
+
+    try:
+        raw = b'{"id":501}'
+        await cart.webhook(TENANT, raw, signed(raw))
+        _, different_packet = key_packet(monkeypatch, store='different-store')
+        assert await tax_keys.receive(cart.rows, TENANT, different_packet['sealed']) == 204
+        assert await drain() == {'sent': 0, 'waiting': 1} and requests == []
+        assert len(await queued(cart)) == 1
+        assert await tax_keys.receive(cart.rows, TENANT, packet['sealed']) == 204
+        assert await drain() == {'sent': 0, 'waiting': 1} and len(requests) == 1
+        _, revoke = key_packet(monkeypatch, key_id=data['key_id'], action='revoke', key=None)
+        assert await tax_keys.receive(cart.rows, TENANT, revoke['sealed']) == 204
+        assert await drain() == {'sent': 0, 'waiting': 1} and len(requests) == 1
+        data, rotated = key_packet(monkeypatch, generation=2)
+        assert await tax_keys.receive(cart.rows, TENANT, rotated['sealed']) == 204
+        with pytest.raises(tax_reports.TaxReportError):
+            await tax_reports.live_proof(cart, TENANT, 'store.example')
+        assert await drain() == {'sent': 1, 'waiting': 0}
+        assert requests[0][0] != requests[1][0] and requests[0][1] == requests[1][1]
+        assert await queued(cart) == []
+        from fastapi import FastAPI
+        from rigbox.api import mount
+        from rigbox.cart_api import mount as mount_cart
+        proof_app = FastAPI()
+        mount(proof_app)
+        mount_cart(proof_app)
+        proof_app.state.rig = cart.service
+        cart.service.cart = cart
+        monkeypatch.setenv('RIG_ADMIN_KEY', 'offline-admin')
+        async with httpx.AsyncClient(transport=httpx.ASGITransport(app=proof_app), base_url='http://room') as admin:
+            path = '/v1/rig/admin/commerce/tax-proof'
+            args = {'tenant_id': TENANT, 'site': 'store.example'}
+            headers = {'x-rig-key': 'offline-admin'}
+            assert (await admin.get(path, params=args)).status_code == 401
+            for mismatch in ({'tenant_id': OTHER}, {'site': 'other.example'}):
+                assert (await admin.get(path, params={**args, **mismatch}, headers=headers)).status_code == 409
+            proof = await admin.get(path, params=args, headers=headers)
+            assert proof.status_code == 200 and proof.headers['cache-control'] == 'no-store'
+            assert proof.json() == {'verified': True, 'tenant_id': TENANT, 'site': 'https://store.example'}
+    finally:
+        await http.aclose()
+        await client.aclose()
+
+
+@pytest.mark.asyncio
+async def test_same_order_number_in_two_stores_and_existing_queue_rows():
+    from rigbox.cart_store import CartStore
+    rows = CartStore(MemoryStore())
+    first = {'id': 'co_first', 'paid_order_id': '501'}
+    await tax_reports.enqueue(rows, TENANT, first, 'woocommerce', now=NOW)
+    for checkout, store in [('co_first', 'one'), ('co_second', 'two'), ('co_third', 'three')]:
+        order = {**first, 'id': checkout, 'config': {'store_id': store}}
+        await tax_reports.enqueue(rows, TENANT, order, 'woocommerce', now=NOW)
+        await tax_reports.enqueue(rows, TENANT, order, 'woocommerce', now=NOW)
+    jobs = await rows.prefixed(TENANT, tax_reports.PREFIX)
+    assert sorted(job['checkout_id'] for job in jobs) == ['co_first', 'co_second', 'co_third']
+
+
+@pytest.mark.asyncio
+async def test_delayed_jobs_do_not_block_another_stores_due_report(monkeypatch):
+    from rigbox.cart_store import CartStore
+    from types import SimpleNamespace
+    cart = SimpleNamespace(rows=CartStore(MemoryStore()))
+    monkeypatch.setattr(tax_reports, 'BATCH', 1)
+    base = {'queued_at': NOW.isoformat(), 'next_at': NOW.isoformat(), 'attempts': 0}
+    await cart.rows.put(TENANT, 'tx_1', {**base, 'id': 'tx_1', 'next_at': (NOW + timedelta(hours=1)).isoformat()})
+    await cart.rows.put(TENANT, 'tx_2', {**base, 'id': 'tx_2'})
+
+    async def deliver(cart, tank, tenant, job):
+        assert tenant == TENANT and job['id'] == 'tx_2'
+
+    monkeypatch.setattr(tax_reports, 'deliver', deliver)
+    assert await tax_reports.drain(cart, None, TENANT, now=NOW) == {'sent': 1, 'waiting': 1}
+    assert [job['id'] for job in await queued(cart)] == ['tx_1']

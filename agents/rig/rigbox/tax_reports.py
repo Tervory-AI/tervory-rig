@@ -8,12 +8,15 @@ from __future__ import annotations
 
 import asyncio
 import hashlib
+import json
 import logging
 import os
 from datetime import datetime, timedelta, timezone
 from decimal import Decimal
+from urllib.parse import urlsplit
 from uuid import UUID
 
+from rigbox import tax_keys
 from rigbox.commerce import CENT, CommerceError, tax_order
 
 SETTING = 'RIG_TAX_REPORTS'
@@ -50,17 +53,27 @@ async def enqueue(rows, tenant, row, platform, *, now):
     """Called under the paid-order lock with the paid write. Never raises."""
     try:
         key = idempotency_key(tenant, platform, row['paid_order_id'])
-        job = {'id': job_id(key), 'kind': 'sale', 'idempotency_key': key, 'platform': platform,
+        legacy_id = job_id(key)
+        store = tax_keys.store_id(row['config']) if row.get('config') else None
+        identity = job_id(key + '\n' + store) if store else legacy_id
+        job = {'id': identity, 'kind': 'sale', 'idempotency_key': key, 'platform': platform,
                'order_id': row['paid_order_id'], 'checkout_id': row['id'], 'queued_at': now.isoformat(),
                'next_at': now.isoformat(), 'attempts': 0, 'report': None}
+
+        async def persist():
+            if store:
+                prior = await rows.get(tenant, legacy_id)
+                if prior and prior['checkout_id'] == row['id']:
+                    return
+            if await rows.get(tenant, identity) is None:
+                await rows.put(tenant, identity, job)
+
         connection = getattr(rows, 'conn', None)
         if connection is None:
-            if await rows.get(tenant, job['id']) is None:
-                await rows.put(tenant, job['id'], job)
-            return
-        async with connection.transaction():  # A savepoint: a failure never undoes the payment.
-            if await rows.get(tenant, job['id']) is None:
-                await rows.put(tenant, job['id'], job)
+            await persist()
+        else:
+            async with connection.transaction():  # A savepoint: a failure never undoes the payment.
+                await persist()
     except Exception:
         log.warning('Tax report was not queued')
 
@@ -108,18 +121,71 @@ def build(tenant, job, order, checkout_lines, catalogue) -> dict:
             'idempotency_key': job['idempotency_key']}
 
 
-async def send(tank, body):
-    if tank is None or not hasattr(tank, '_post'):
+async def send(tank, body, tenant, key_id, key):
+    if not tank or not tank._api_key:
         raise TaxReportError('not_configured')
+    raw = json.dumps(body, ensure_ascii=False, separators=(',', ':'), allow_nan=False).encode()
+    headers = tax_keys.signed_headers(key, tenant, key_id, raw)
+    headers.update({'x-tank-key': tank._api_key, 'content-type': 'application/json'})
     try:
         async with asyncio.timeout(10):
-            answer = await tank._post(ROUTE, body)
+            response = await tank._http.post(tank._base + ROUTE, headers=headers, content=raw, follow_redirects=False)
+            response.raise_for_status()
+            answer = response.json()
     except Exception:
-        # 404 until Tank's route ships, an unset key, or an outage: stay queued.
         raise TaxReportError('tank_unavailable') from None
-    if answer.get('status') == 'not_configured' or answer.get('configured') is False:
+    if not isinstance(answer, dict) or answer.get('status') == 'not_configured' or answer.get('configured') is False:
         raise TaxReportError('not_configured')
-    return answer
+    if answer.get('accepted') is not True and not isinstance(answer.get('lines'), dict):
+        raise TaxReportError('unconfirmed')
+
+
+async def deliver(cart, tank, tenant, job):
+    checkout = await cart.rows.get(tenant, job['checkout_id'])
+    if not checkout:
+        raise TaxReportError('checkout')
+    config = checkout['config']
+    store = tax_keys.store_id(config)
+    identity = tax_keys.key_row(store)
+    if not (await cart.rows.get(tenant, identity) or {}).get('sealed'):
+        raise TaxReportError('not_configured')
+    if job.get('report') is None:
+        platform = await cart.platforms(tenant, config)
+        order = await tax_order(platform, job['order_id'])
+        job['report'] = build(tenant, job, order, checkout['lines'], await cart.store.products(tenant))
+    # Rotation and revocation serialize with the bounded HTTP send. Once a
+    # revocation is acknowledged, a retry cannot start using the retired key.
+    async with cart.rows.lock(tenant, identity) as locked:
+        row = await locked.get(tenant, identity)
+        if not row or not row.get('sealed'):
+            raise TaxReportError('not_configured')
+        key = tax_keys.signing_key(row, tenant, store)
+        await send(tank, job['report'], tenant, row['key_id'], key)
+        reported = {line['catalogue_id'] for line in job['report']['lines']}
+        for line in checkout['lines']:
+            if line.get('platform_product') and line['product_id'] in reported:
+                row['proof'] = {'product': line['platform_product'], 'site': config.get('site'),
+                                'store_hash': config.get('store_hash'), 'platform': config['platform']}
+                await locked.put(tenant, identity, row)
+                break
+
+
+async def live_proof(cart, tenant, hostname):
+    config = await cart.config(tenant)
+    if not hostname or urlsplit(config.get('site') or '').hostname != hostname:
+        raise TaxReportError('store_mismatch')
+    store = tax_keys.store_id(config)
+    row = await cart.rows.get(tenant, tax_keys.key_row(store)) or {}
+    receipt = row.get('proof')
+    if not row.get('sealed') or not receipt or any(
+            receipt.get(field) != config.get(field) for field in ('site', 'store_hash', 'platform')):
+        raise TaxReportError('awaiting_paid_order')
+    platform = await cart.platforms(tenant, config)
+    await platform.stock(receipt['product'])
+    active = await cart.rows.get(tenant, tax_keys.key_row(store)) or {}
+    if not active.get('sealed') or active['key_id'] != row['key_id']:
+        raise TaxReportError('key_changed')
+    return {'tenant_id': str(tenant), 'site': platform.site, 'verified': True}
 
 
 def _delay(attempts):
@@ -136,26 +202,22 @@ async def drain(cart, tank, tenant, *, now=None):
             await cart.rows.delete(tenant, job['id'])
         log.warning('Tax report queue at its cap; %d oldest reports dropped', len(dropped))
     result = {'sent': 0, 'waiting': 0}
+    attempted = 0
     for job in jobs:
         if datetime.fromisoformat(job['next_at']) > now:
             result['waiting'] += 1
             continue
-        if result['sent'] + result['waiting'] >= BATCH:
+        if attempted >= BATCH:
             break
+        attempted += 1
+        original = job.copy()
         try:
-            if job.get('report') is None:
-                checkout = await cart.rows.get(tenant, job['checkout_id'])
-                if not checkout:
-                    raise TaxReportError('checkout')
-                platform = await cart.platforms(tenant, checkout['config'])
-                order = await tax_order(platform, job['order_id'])
-                job['report'] = build(tenant, job, order, checkout['lines'], await cart.store.products(tenant))
-            await send(tank, job['report'])
+            await deliver(cart, tank, tenant, job)
         except Exception as exc:
             code = str(exc) if isinstance(exc, (TaxReportError, CommerceError)) else 'error'
             job.update(attempts=job['attempts'] + 1, last_error=code)
             job['next_at'] = (now + timedelta(seconds=_delay(job['attempts']))).isoformat()
-            await cart.rows.put(tenant, job['id'], job)
+            await cart.rows.swap(tenant, job['id'], original, job)
             result['waiting'] += 1
             continue
         await cart.rows.delete(tenant, job['id'])
