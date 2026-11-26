@@ -128,3 +128,34 @@ The store-room lifecycle requests `is_raw_compose_deployment_enabled=true` at
 creation, matching the template’s first-line raw Compose marker. This prevents
 Coolify from adding its application network to the private database. The API
 field is documented in [Coolify’s private GitHub application endpoint](https://coolify.io/docs/api/endpoints/applications/create-private-github-app-application).
+
+## Paid-order signing
+
+When a store admin enables reporting, Tank delivers its sealed key to
+`POST /internal/tax/order-report-key?tenant_id={tenant_id}` on the store room's
+internal address. The shared shopper app does not mount this path. The bound
+room accepts Tank's direct request, and the private control listener also
+serves the path. Tank uses envelope direction `tax-order-report`, the existing
+`ACCESS_BROWSER_KEY_RIG` wrapping key, and the normal room credential.
+An install carries `tenant_id`, `store_id`, `key_id`, `generation`, and the
+base64url-encoded 32-byte `key`. A revoke carries `action=revoke` and the same
+tenant, store and key identifiers. Success is an empty HTTP 204 after commit.
+
+Tank and the checkout's saved commerce configuration must identify the same
+store. By default the identifier is the canonical commerce hostname for
+WooCommerce or Shopify, or the BigCommerce store hash. Commerce connect also
+accepts an explicit Tank `store_id`. The worker reads the checkout snapshot
+on retries, including for orders queued before signing was deployed.
+With `RIG_TAX_REPORTS` enabled, reports stay queued until their store has a key.
+
+The **Rig live paid-order signing** GitHub workflow runs on the default
+branch nightly or on dispatch. Its `rig-tax-live` environment selects the
+real client by `SITE_NAME` (the commerce hostname) and `RIG_ROOM_TENANT`.
+`RIG_ADMIN_KEY` authenticates the workflow to that room. Configure these
+existing names for a participating founder company with paid checkout.
+The workflow requires a Tank-acknowledged order under the active key and
+reads a product from that order through the client's connected commerce API.
+A missing receipt, missing setting, or unsuccessful store read fails the check.
+It creates no orders, keys or accounts.
+
+The room uses the repository-locked cryptography package (Apache-2.0 or BSD-3-Clause) for AES-GCM. [Upstream source and licences](https://github.com/pyca/cryptography).

@@ -91,8 +91,9 @@ async def commerce_operation(service, tenant, operation, data):
         return await service.connect(tenant, data)
     if operation == 'orders' and not data:
         from rigbox.cart import ffl_required, public_checkout, public_line
+        from rigbox.regulated import strictest_age
         return {'orders': [{**public_checkout(row), 'lines': [public_line(x) for x in row['lines']],
-                            'requires_ffl': ffl_required(row['lines'])}
+                            'requires_ffl': ffl_required(row['lines']), 'min_age': strictest_age(row['lines'])}
                            for row in await service.rows.checkouts(tenant)]}
     if operation == 'store-delivery':
         if set(data) != {'min_days', 'max_days'} or any(
@@ -105,6 +106,19 @@ async def commerce_operation(service, tenant, operation, data):
             await service.store.save_commerce_config(tenant, {**config, 'delivery': dict(data)})
         return {'saved': True}
     raise CommerceError('invalid')
+
+
+@router.get('/admin/commerce/tax-proof')
+async def tax_proof(request: Request, site: str, tenant_id: UUID):
+    from rigbox.tax_reports import live_proof, TaxReportError
+    await _admin(request)
+    try:
+        if str(tenant_id) != str(_tenant(request)):
+            raise TaxReportError('tenant_mismatch')
+        result = await live_proof(cart(request), _tenant(request), site)
+        return JSONResponse(result, headers={'Cache-Control': 'no-store'})
+    except (CommerceError, TaxReportError):
+        return JSONResponse({'verified': False}, status_code=409, headers={'Cache-Control': 'no-store'})
 
 
 @router.post('/admin/commerce/{operation}')

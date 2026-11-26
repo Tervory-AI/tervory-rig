@@ -1,0 +1,58 @@
+{
+ "id": 502,
+ "status": "completed",
+ "currency": "USD",
+ "prices_include_tax": false,
+ "date_paid_gmt": "2026-11-04T09:00:00",
+ "billing": {
+  "first_name": "Jordan",
+  "last_name": "Placeholder",
+  "company": "",
+  "address_1": "1 Invented Way",
+  "address_2": "Unit 9",
+  "city": "Portland",
+  "state": "OR",
+  "postcode": "97201",
+  "country": "US",
+  "email": "buyer@example.com",
+  "phone": "+1 555 0100"
+ },
+ "shipping": {
+  "first_name": "",
+  "last_name": "",
+  "address_1": "",
+  "city": "",
+  "state": "",
+  "postcode": "",
+  "country": ""
+ },
+ "line_items": [
+  {
+   "id": 12,
+   "name": "Stock item",
+   "product_id": 1,
+   "variation_id": 0,
+   "quantity": 2,
+   "sku": "stock",
+   "subtotal": "20.00",
+   "subtotal_tax": "0.00",
+   "total": "20.00",
+   "total_tax": "0.00",
+   "taxes": [],
+   "meta_data": [
+    {
+     "id": 901,
+     "key": "_tervory_line_id",
+     "value": "li_stock"
+    }
+   ]
+  }
+ ],
+ "tax_lines": [],
+ "shipping_lines": [],
+ "fee_lines": [],
+ "shipping_total": "0.00",
+ "shipping_tax": "0.00",
+ "total_tax": "0.00",
+ "total": "20.00"
+}

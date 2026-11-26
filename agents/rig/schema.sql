@@ -482,6 +482,13 @@ ALTER TABLE agent_rig.products ADD COLUMN IF NOT EXISTS supply_eligible boolean 
 ALTER TABLE agent_rig.products ADD COLUMN IF NOT EXISTS requires_ffl boolean NOT NULL DEFAULT false;
 ALTER TABLE agent_rig.products ADD COLUMN IF NOT EXISTS item_class text NOT NULL DEFAULT 'none'
     CHECK (item_class IN ('none', 'suppressor', 'sbr', 'sbs', 'aow'));
+-- Regulated class and minimum age for any industry (founder, 26 Nov 2026). NULL means an
+-- ordinary product. Codes are checked against rigbox/regulated_classes.json at import;
+-- the column only holds a code's shape. Set only by the store's own column or field name.
+ALTER TABLE agent_rig.products ADD COLUMN IF NOT EXISTS regulated_class text
+    CHECK (regulated_class ~ '^[a-z][a-z0-9_]{0,39}$');
+ALTER TABLE agent_rig.products ADD COLUMN IF NOT EXISTS min_age smallint
+    CHECK (min_age BETWEEN 1 AND 120);
 -- Preserve the existing feed pricing scope identity instead of inventing one.
 ALTER TABLE agent_rig.supply_sources ADD COLUMN IF NOT EXISTS provider text NOT NULL DEFAULT '';
 ALTER TABLE agent_rig.supply_sources ADD COLUMN IF NOT EXISTS site text NOT NULL DEFAULT '';
