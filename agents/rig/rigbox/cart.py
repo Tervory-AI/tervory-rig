@@ -8,6 +8,7 @@ import secrets
 from datetime import datetime, timedelta, timezone
 from decimal import Decimal
 
+from rigbox import tax_reports
 from rigbox.cart_store import CartStore
 from rigbox.fulfilment import RigOrders
 from rigbox.quotes.senders import DeliveryError
@@ -400,6 +401,9 @@ class Cart:
                 # Persist paid evidence before fulfilment. Its shared idempotent
                 # step can be retried after a process crash, exactly once per line.
                 await rows.put(tenant, row['id'], row)
+                if tax_reports.enabled():
+                    # Same transaction as the paid write; sent later by its own worker.
+                    await tax_reports.enqueue(rows, tenant, row, config['platform'], now=self.clock())
             await self._fulfil(tenant, row)
             matched += 1
         return {'accepted': True, 'matched': matched}

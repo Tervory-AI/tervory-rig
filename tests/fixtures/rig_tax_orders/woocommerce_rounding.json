@@ -1,0 +1,109 @@
+{
+ "id": 503,
+ "status": "processing",
+ "currency": "USD",
+ "date_paid_gmt": "2026-11-05T10:00:00",
+ "billing": {
+  "first_name": "Jordan",
+  "last_name": "Placeholder",
+  "company": "",
+  "address_1": "1 Invented Way",
+  "address_2": "Unit 9",
+  "city": "Austin",
+  "state": "TX",
+  "postcode": "78701",
+  "country": "US",
+  "email": "buyer@example.com",
+  "phone": "+1 555 0100"
+ },
+ "shipping": {
+  "first_name": "Jordan",
+  "last_name": "Placeholder",
+  "company": "",
+  "address_1": "1 Invented Way",
+  "address_2": "Unit 9",
+  "city": "Austin",
+  "state": "TX",
+  "postcode": "78701",
+  "country": "US",
+  "email": "buyer@example.com",
+  "phone": "+1 555 0100"
+ },
+ "line_items": [
+  {
+   "id": 20,
+   "name": "Part 0",
+   "product_id": 10,
+   "variation_id": 0,
+   "quantity": 1,
+   "sku": "part-0",
+   "subtotal": "3.33",
+   "total": "3.33",
+   "total_tax": "0.27",
+   "taxes": [
+    {
+     "id": 1,
+     "total": "0.274725",
+     "subtotal": "0.274725"
+    }
+   ],
+   "meta_data": []
+  },
+  {
+   "id": 21,
+   "name": "Part 1",
+   "product_id": 11,
+   "variation_id": 0,
+   "quantity": 1,
+   "sku": "part-1",
+   "subtotal": "3.33",
+   "total": "3.33",
+   "total_tax": "0.27",
+   "taxes": [
+    {
+     "id": 1,
+     "total": "0.274725",
+     "subtotal": "0.274725"
+    }
+   ],
+   "meta_data": []
+  },
+  {
+   "id": 22,
+   "name": "Part 2",
+   "product_id": 12,
+   "variation_id": 0,
+   "quantity": 1,
+   "sku": "part-2",
+   "subtotal": "3.33",
+   "total": "3.33",
+   "total_tax": "0.27",
+   "taxes": [
+    {
+     "id": 1,
+     "total": "0.274725",
+     "subtotal": "0.274725"
+    }
+   ],
+   "meta_data": []
+  }
+ ],
+ "tax_lines": [
+  {
+   "id": 73,
+   "rate_code": "US-TX-TX-1",
+   "rate_id": 1,
+   "label": "Sales tax",
+   "compound": false,
+   "tax_total": "0.82",
+   "shipping_tax_total": "0.00",
+   "rate_percent": 8.25
+  }
+ ],
+ "shipping_lines": [],
+ "fee_lines": [],
+ "shipping_total": "0.00",
+ "shipping_tax": "0.00",
+ "total_tax": "0.82",
+ "total": "10.81"
+}
