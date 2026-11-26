@@ -12,6 +12,7 @@ from uuid import UUID, uuid5
 from rigbox.feeds import map_google_merchant as _map_google_merchant
 from rigbox.feeds import map_shopify as _map_shopify
 from rigbox.feeds import map_woocommerce as _map_woocommerce
+from rigbox.regulated import regulated_fields
 from rigbox.shopper_attributes import split_private
 
 _NAMESPACE = UUID("11111111-1111-4111-8111-111111111111")
@@ -161,6 +162,7 @@ def _product_row(raw: dict[str, str | None], index: int) -> dict[str, Any]:
         "attributes": attributes,
         "private_attributes": private,
         **ffl_fields(values),
+        **regulated_fields(values),
     }
 
 

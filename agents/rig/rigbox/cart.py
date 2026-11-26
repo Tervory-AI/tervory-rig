@@ -14,6 +14,7 @@ from rigbox.quotes.senders import DeliveryError
 from rigbox.commerce import CommerceError, event_digest, money
 from rigbox.locate import locate, stamp
 from rigbox.locate_live import Holds, confirm, hold_secret
+from rigbox.regulated import public_fields, strictest_age
 
 WINDOW = 300
 
@@ -28,6 +29,7 @@ def public_line(line):
     result = {k: line[k] for k in ('id', 'product_id', 'title', 'quantity', 'price', 'currency', 'kind', 'delivery')}
     result['requires_ffl'] = line.get('requires_ffl') is True
     result['item_class'] = line.get('item_class') or 'none'
+    result.update(public_fields(line))
     if line.get('unavailable'):
         result['unavailable'] = True
     if line.get('previous'):
@@ -129,7 +131,8 @@ class Cart:
                         fresh = await self._line(tenant, config, platform, line['product_id'], line['quantity'],
                                                  line['kind'] == 'back_order')
                         fresh['id'] = line['id']
-                        if any(fresh[key] != line.get(key) for key in ('price', 'delivery', 'kind', 'requires_ffl', 'item_class')):
+                        if any(fresh[key] != line.get(key) for key in ('price', 'delivery', 'kind', 'requires_ffl', 'item_class',
+                                                                       'regulated_class', 'min_age')):
                             fresh['previous'] = {key: line[key] for key in ('price', 'delivery')}
                             if state != 'unavailable':
                                 state = 'changed'
@@ -143,7 +146,8 @@ class Cart:
                 row.update(lines=updated, checkout=None, recheck_state=state)
                 await rows.put(tenant, identity, row)
         result = {'lines': [public_line(line) for line in row['lines']], 'checkout_id': row.get('checkout'),
-                  'recheck_state': row.get('recheck_state'), 'requires_ffl': ffl_required(row['lines'])}
+                  'recheck_state': row.get('recheck_state'), 'requires_ffl': ffl_required(row['lines']),
+                  'min_age': strictest_age(row['lines'])}
         if product_id is not None:
             preview = await self._line(tenant, config, await self.platform(tenant, config), product_id, 1, True)
             result['product'] = public_line(preview)
@@ -161,7 +165,8 @@ class Cart:
         line = {'id': 'li_' + secrets.token_hex(16), 'product_id': sku, 'title': product['name'],
                 'quantity': quantity, 'currency': product['currency'],
                 'requires_ffl': product.get('requires_ffl') is True,
-                'item_class': product.get('item_class') or 'none'}
+                'item_class': product.get('item_class') or 'none',
+                **public_fields(product)}
         mapping = config['products'].get(sku)
         if mapping is None and hasattr(platform, 'product_mapping'):
             mapping = await platform.product_mapping(sku)
@@ -274,7 +279,8 @@ class Cart:
                     raise CommerceError('hold_expired')
                 fresh = await self._line(tenant, config, platform, line['product_id'], line['quantity'],
                                          line['kind'] == 'back_order')
-                if any(fresh[k] != line.get(k) for k in ('price', 'currency', 'kind', 'delivery', 'requires_ffl', 'item_class')):
+                if any(fresh[k] != line.get(k) for k in ('price', 'currency', 'kind', 'delivery', 'requires_ffl', 'item_class',
+                                                         'regulated_class', 'min_age')):
                     await self.rows.release(tenant, [fresh], self.clock())
                     raise CommerceError('recheck_changed')
                 fresh['id'] = line['id']
@@ -307,7 +313,7 @@ class Cart:
             raise CommerceError('not_found')
         row = await self._fulfil(tenant, row)
         return {**public_checkout(row), 'lines': [public_line(line) for line in row['lines']],
-                'requires_ffl': ffl_required(row['lines'])}
+                'requires_ffl': ffl_required(row['lines']), 'min_age': strictest_age(row['lines'])}
 
     async def _paid(self, tenant, row, order):
         if (not order.get('paid') or order.get('totals_valid') is not True

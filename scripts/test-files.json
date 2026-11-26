@@ -76,6 +76,8 @@
   "tests/test_rig_r3d_page.py",
   "tests/test_rig_recall.py",
   "tests/test_rig_recall_window.py",
+  "tests/test_rig_regulated_fields.py",
+  "tests/test_rig_regulated_reads.py",
   "tests/test_rig_requires_ffl.py",
   "tests/test_rig_rooms.py",
   "tests/test_rig_rooms_acceptance.py",
