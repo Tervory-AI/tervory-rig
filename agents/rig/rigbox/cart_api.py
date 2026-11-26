@@ -91,8 +91,9 @@ async def commerce_operation(service, tenant, operation, data):
         return await service.connect(tenant, data)
     if operation == 'orders' and not data:
         from rigbox.cart import ffl_required, public_checkout, public_line
+        from rigbox.regulated import strictest_age
         return {'orders': [{**public_checkout(row), 'lines': [public_line(x) for x in row['lines']],
-                            'requires_ffl': ffl_required(row['lines'])}
+                            'requires_ffl': ffl_required(row['lines']), 'min_age': strictest_age(row['lines'])}
                            for row in await service.rows.checkouts(tenant)]}
     if operation == 'store-delivery':
         if set(data) != {'min_days', 'max_days'} or any(

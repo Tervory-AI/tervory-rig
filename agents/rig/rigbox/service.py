@@ -511,7 +511,10 @@ class Service:
     async def _ffl(self, tenant_id: str, product_id: str) -> dict[str, Any]:
         """The store's explicit FFL flag and item class, from its own catalogue row only."""
         row = next((p for p in await self.store.products(tenant_id) if str(p.get("sku")) == product_id), {})
-        return {"requires_ffl": row.get("requires_ffl") is True, "item_class": str(row.get("item_class") or "none")}
+        from rigbox.regulated import public_fields
+
+        return {"requires_ffl": row.get("requires_ffl") is True, "item_class": str(row.get("item_class") or "none"),
+                **public_fields(row)}
 
     async def setups(self, tenant_id: str, product_id: str) -> dict[str, Any]:
         version = await self._catalogue_version(tenant_id)
