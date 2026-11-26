@@ -97315,6 +97315,7 @@
       ],
       "id": "ARCHON-TYPE-A",
       "image": "/page/cn/media/photo-coming.svg",
+      "item_class": "none",
       "name": "Archon Type A",
       "options": {
         "barrel": [
@@ -97341,7 +97342,8 @@
         "indicative": true
       },
       "price_history": null,
-      "price_label": "Demo price"
+      "price_label": "Demo price",
+      "requires_ffl": false
     },
     "test": "tests/test_rig_cn_archon.py::test_type_a_parts_match_and_a_question_keeps_the_stock_line"
   },
@@ -103335,6 +103337,7 @@
       ],
       "id": "ARCHON-LIGHT",
       "image": "/page/cn/media/photo-coming.svg",
+      "item_class": "none",
       "name": "Weapon light",
       "options": {},
       "price": {
@@ -103343,7 +103346,8 @@
         "indicative": true
       },
       "price_history": null,
-      "price_label": "Demo price"
+      "price_label": "Demo price",
+      "requires_ffl": false
     },
     "test": "tests/test_rig_cn_archon.py::test_ranges_builds_and_the_light_lists_type_b"
   },
@@ -324803,6 +324807,7 @@
       ],
       "id": "ARCHON-TYPE-B",
       "image": "/page/cn/media/type-b-render.jpg",
+      "item_class": "none",
       "name": "Archon Type B",
       "options": {
         "barrel": [
@@ -324848,7 +324853,8 @@
         "on": "2 Oct",
         "was": 25990
       },
-      "price_label": "Demo price"
+      "price_label": "Demo price",
+      "requires_ffl": false
     },
     "test": "tests/test_rig_cn_archon.py::test_list_product_graph_and_setups_share_one_price"
   },
@@ -325048,6 +325054,7 @@
       ],
       "id": "ARCHON-DOT-RMR",
       "image": "/page/cn/media/photo-coming.svg",
+      "item_class": "none",
       "name": "RMR footprint red dot",
       "options": {},
       "price": {
@@ -325056,7 +325063,8 @@
         "indicative": true
       },
       "price_history": null,
-      "price_label": "Demo price"
+      "price_label": "Demo price",
+      "requires_ffl": false
     },
     "test": "tests/test_rig_cn_archon.py::test_list_product_graph_and_setups_share_one_price"
   },
@@ -325264,6 +325272,7 @@
       ],
       "id": "ARCHON-DOT-ACRO",
       "image": "/page/cn/media/photo-coming.svg",
+      "item_class": "none",
       "name": "ACRO footprint red dot",
       "options": {},
       "price": {
@@ -325272,7 +325281,8 @@
         "indicative": true
       },
       "price_history": null,
-      "price_label": "Demo price"
+      "price_label": "Demo price",
+      "requires_ffl": false
     },
     "test": "tests/test_rig_cn_archon.py::test_list_product_graph_and_setups_share_one_price"
   },
@@ -325472,6 +325482,7 @@
       ],
       "id": "ARCHON-MAG-15",
       "image": "/page/cn/media/photo-coming.svg",
+      "item_class": "none",
       "name": "Magazine 15 rounds",
       "options": {},
       "price": {
@@ -325480,7 +325491,8 @@
         "indicative": true
       },
       "price_history": null,
-      "price_label": "Demo price"
+      "price_label": "Demo price",
+      "requires_ffl": false
     },
     "test": "tests/test_rig_cn_archon.py::test_list_product_graph_and_setups_share_one_price"
   },
@@ -326635,12 +326647,14 @@
       "category": "rifle",
       "id": "EXAMPLE-RIFLE-01",
       "image": "https://example.com/img/rifle.jpg",
+      "item_class": "none",
       "name": "Example Rifle 308 20in",
       "price": {
         "amount": 24999,
         "currency": "ZAR",
         "indicative": true
-      }
+      },
+      "requires_ffl": false
     },
     "test": "tests/test_rig_cn_archon.py::test_webhook_still_wins_and_missing_mail_does_not_send"
   },
@@ -326685,12 +326699,14 @@
           },
           "id": "EXAMPLE-RIFLE-01",
           "image": "https://example.com/img/rifle.jpg",
+          "item_class": "none",
           "name": "Example Rifle 308 20in",
           "price": {
             "amount": 24999,
             "currency": "ZAR",
             "indicative": true
-          }
+          },
+          "requires_ffl": false
         }
       },
       {
@@ -326730,12 +326746,14 @@
           },
           "id": "EXAMPLE-RIFLE-01",
           "image": "https://example.com/img/rifle.jpg",
+          "item_class": "none",
           "name": "Example Rifle 308 20in",
           "price": {
             "amount": 24999,
             "currency": "ZAR",
             "indicative": true
-          }
+          },
+          "requires_ffl": false
         }
       },
       {
@@ -326783,12 +326801,14 @@
             },
             "id": "EXAMPLE-RIFLE-01",
             "image": "https://example.com/img/rifle.jpg",
+            "item_class": "none",
             "name": "Example Rifle 308 20in",
             "price": {
               "amount": 24999,
               "currency": "ZAR",
               "indicative": true
-            }
+            },
+            "requires_ffl": false
           }
         },
         "sent_at": "sent",
@@ -327152,6 +327172,7 @@
       ],
       "id": "ARCHON-TYPE-B",
       "image": "/page/cn/media/type-b-render.jpg",
+      "item_class": "none",
       "name": "Archon Type B",
       "options": {
         "barrel": [
@@ -327197,7 +327218,8 @@
         "on": "2 Oct",
         "was": 25990
       },
-      "price_label": "Demo price"
+      "price_label": "Demo price",
+      "requires_ffl": false
     },
     "test": "tests/test_rig_cn_archon.py::test_webhook_still_wins_and_missing_mail_does_not_send"
   },
@@ -327570,6 +327592,7 @@
           ],
           "id": "ARCHON-TYPE-B",
           "image": "/page/cn/media/type-b-render.jpg",
+          "item_class": "none",
           "name": "Archon Type B",
           "options": {
             "barrel": [
@@ -327615,7 +327638,8 @@
             "on": "2 Oct",
             "was": 25990
           },
-          "price_label": "Demo price"
+          "price_label": "Demo price",
+          "requires_ffl": false
         }
       },
       {
@@ -327983,6 +328007,7 @@
           ],
           "id": "ARCHON-TYPE-B",
           "image": "/page/cn/media/type-b-render.jpg",
+          "item_class": "none",
           "name": "Archon Type B",
           "options": {
             "barrel": [
@@ -328028,7 +328053,8 @@
             "on": "2 Oct",
             "was": 25990
           },
-          "price_label": "Demo price"
+          "price_label": "Demo price",
+          "requires_ffl": false
         }
       },
       {
@@ -328405,6 +328431,7 @@
             ],
             "id": "ARCHON-TYPE-B",
             "image": "/page/cn/media/type-b-render.jpg",
+            "item_class": "none",
             "name": "Archon Type B",
             "options": {
               "barrel": [
@@ -328450,7 +328477,8 @@
               "on": "2 Oct",
               "was": 25990
             },
-            "price_label": "Demo price"
+            "price_label": "Demo price",
+            "requires_ffl": false
           }
         },
         "sent_at": null,
@@ -330456,12 +330484,14 @@
       "category": "Pistols",
       "id": "STI-C2-9",
       "image": "https://assets.local/sti-c2-9.jpg",
+      "item_class": "none",
       "name": "LumaWorks C2",
       "price": {
         "amount": 58999,
         "currency": "ZAR",
         "indicative": true
-      }
+      },
+      "requires_ffl": false
     },
     "test": "tests/test_rig_cn_archon.py::test_a_shop_with_email_and_no_mailer_matches_main"
   },
@@ -330524,12 +330554,14 @@
           },
           "id": "STI-C2-9",
           "image": "https://assets.local/sti-c2-9.jpg",
+          "item_class": "none",
           "name": "LumaWorks C2",
           "price": {
             "amount": 58999,
             "currency": "ZAR",
             "indicative": true
-          }
+          },
+          "requires_ffl": false
         }
       },
       {
@@ -330587,12 +330619,14 @@
           },
           "id": "STI-C2-9",
           "image": "https://assets.local/sti-c2-9.jpg",
+          "item_class": "none",
           "name": "LumaWorks C2",
           "price": {
             "amount": 58999,
             "currency": "ZAR",
             "indicative": true
-          }
+          },
+          "requires_ffl": false
         }
       },
       {
@@ -330658,12 +330692,14 @@
             },
             "id": "STI-C2-9",
             "image": "https://assets.local/sti-c2-9.jpg",
+            "item_class": "none",
             "name": "LumaWorks C2",
             "price": {
               "amount": 58999,
               "currency": "ZAR",
               "indicative": true
-            }
+            },
+            "requires_ffl": false
           }
         },
         "sent_at": "sent",
@@ -330699,12 +330735,14 @@
       "category": "rifle",
       "id": "EXAMPLE-RIFLE-01",
       "image": "https://example.com/img/rifle.jpg",
+      "item_class": "none",
       "name": "Example Rifle 308 20in",
       "price": {
         "amount": 24999,
         "currency": "ZAR",
         "indicative": true
-      }
+      },
+      "requires_ffl": false
     },
     "test": "tests/test_rig_cn_archon.py::test_a_shop_with_email_and_no_mailer_matches_main"
   },
@@ -330749,12 +330787,14 @@
           },
           "id": "EXAMPLE-RIFLE-01",
           "image": "https://example.com/img/rifle.jpg",
+          "item_class": "none",
           "name": "Example Rifle 308 20in",
           "price": {
             "amount": 24999,
             "currency": "ZAR",
             "indicative": true
-          }
+          },
+          "requires_ffl": false
         }
       },
       {
@@ -330794,12 +330834,14 @@
           },
           "id": "EXAMPLE-RIFLE-01",
           "image": "https://example.com/img/rifle.jpg",
+          "item_class": "none",
           "name": "Example Rifle 308 20in",
           "price": {
             "amount": 24999,
             "currency": "ZAR",
             "indicative": true
-          }
+          },
+          "requires_ffl": false
         }
       },
       {
@@ -330847,12 +330889,14 @@
             },
             "id": "EXAMPLE-RIFLE-01",
             "image": "https://example.com/img/rifle.jpg",
+            "item_class": "none",
             "name": "Example Rifle 308 20in",
             "price": {
               "amount": 24999,
               "currency": "ZAR",
               "indicative": true
-            }
+            },
+            "requires_ffl": false
           }
         },
         "sent_at": "sent",
@@ -331851,6 +331895,7 @@
       ],
       "id": "ARCHON-DOT-ACRO",
       "image": "/page/cn/media/photo-coming.svg",
+      "item_class": "none",
       "name": "ACRO footprint red dot",
       "options": {},
       "price": {
@@ -331859,7 +331904,8 @@
         "indicative": true
       },
       "price_history": null,
-      "price_label": "Demo price"
+      "price_label": "Demo price",
+      "requires_ffl": false
     },
     "test": "tests/test_rig_cn_archon.py::test_letter_uses_the_retailer_name_and_readable_choices"
   },
@@ -344193,6 +344239,7 @@
       ],
       "id": "ARCHON-TYPE-B",
       "image": "/page/cn/media/type-b-render.jpg",
+      "item_class": "none",
       "name": "Archon Type B",
       "options": {
         "barrel": [
@@ -344238,7 +344285,8 @@
         "on": "2 Oct",
         "was": 25990
       },
-      "price_label": "Demo price"
+      "price_label": "Demo price",
+      "requires_ffl": false
     },
     "test": "tests/test_rig_cn_archon.py::test_parts_query_lists_every_part_and_verified_sources_are_cited"
   },
@@ -344540,6 +344588,7 @@
       ],
       "id": "ARCHON-TYPE-A",
       "image": "/page/cn/media/photo-coming.svg",
+      "item_class": "none",
       "name": "Archon Type A",
       "options": {
         "barrel": [
@@ -344566,7 +344615,8 @@
         "indicative": true
       },
       "price_history": null,
-      "price_label": "Demo price"
+      "price_label": "Demo price",
+      "requires_ffl": false
     },
     "test": "tests/test_rig_cn_archon.py::test_parts_query_lists_every_part_and_verified_sources_are_cited"
   },
@@ -344842,6 +344892,7 @@
       ],
       "id": "ARCHON-TYPE-B-PORTED",
       "image": "/page/cn/media/photo-coming.svg",
+      "item_class": "none",
       "name": "Archon Type B Ported",
       "options": {
         "barrel": [
@@ -344870,7 +344921,8 @@
         "indicative": true
       },
       "price_history": null,
-      "price_label": "Demo price"
+      "price_label": "Demo price",
+      "requires_ffl": false
     },
     "test": "tests/test_rig_cn_archon.py::test_parts_query_lists_every_part_and_verified_sources_are_cited"
   },

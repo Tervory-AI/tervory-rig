@@ -124,3 +124,4 @@ tests/rig_gate6_browser.mjs
 tests/test_rig_vendor_clients.py
 tests/test_rig_offline_box.py
 tests/fixtures/rig_offline_box/
+tests/test_rig_requires_ffl.py

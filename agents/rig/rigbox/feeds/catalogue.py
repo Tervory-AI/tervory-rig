@@ -13,7 +13,7 @@ import zipfile
 import xml.etree.ElementTree as ET
 from typing import Any
 
-from rigbox.catalogue import _product_row
+from rigbox.catalogue import FlagError, _product_row
 
 LIMIT = 8_000_000
 ROW_LIMIT = 50_000
@@ -34,6 +34,8 @@ ALIASES = {
     "gtin": ("gtin", "upc", "upccode", "barcode"),
     "family": ("family",),
     "fits_sku": ("fitssku",), "fits_family": ("fitsfamily",), "fit_evidence": ("fitevidence",),
+    # Explicit store columns only (founder, 25 Nov 2026); never guessed from other fields.
+    "requires_ffl": ("requiresffl",), "item_class": ("itemclass",),
 }
 REQUIRED = ("sku", "name", "brand", "category", "price", "image_url")
 
@@ -282,8 +284,9 @@ def map_catalogue(record: dict, contents: str | bytes) -> dict[str, Any]:
             products.append(product)
             if values.get("fits_sku") or values.get("fits_family"):
                 fits.append({"part_sku": product["sku"], "fits_sku": values.get("fits_sku"), "fits_family": values.get("fits_family"), "note": values.get("fit_evidence", "")})
-        except (ValueError, TypeError):
-            rejected.append({"row": index, "reason": "Check the confirmed product fields."})
+        except (ValueError, TypeError) as exc:
+            reason = str(exc) if isinstance(exc, FlagError) else "Check the confirmed product fields."
+            rejected.append({"row": index, "reason": reason})
     if not isinstance(metadata, dict):
         raise ValueError("Invalid catalogue metadata.")
     return {"rows": [] if rejected else products, "rejected": rejected, "metadata": {**metadata, "fits": [*metadata.get("fits", []), *fits]}}
