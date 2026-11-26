@@ -65,7 +65,7 @@ async def enqueue(rows, tenant, row, platform, *, now):
         log.warning('Tax report was not queued')
 
 
-def _matches(store, rig):
+def matches_product(store, rig):
     mapping = rig.get('platform_product') or {}
     if not mapping or rig.get('kind') != 'stock':
         return False
@@ -81,7 +81,7 @@ def build(tenant, job, order, checkout_lines, catalogue) -> dict:
     lines = []
     for line in order['lines']:
         rig = next((r for r in unused if line.get('rig_line') and r['id'] == line['rig_line']), None)
-        rig = rig or next((r for r in unused if _matches(line['store_product'], r)), None)
+        rig = rig or next((r for r in unused if matches_product(line['store_product'], r)), None)
         rig = rig or next((r for r in unused if r.get('kind') != 'stock' and r.get('title') == line.get('title')
                            and r.get('quantity') == line['quantity']), None)
         if rig is not None:

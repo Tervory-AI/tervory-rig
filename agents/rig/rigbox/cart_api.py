@@ -85,7 +85,7 @@ async def shopper_cart(operation: str, request: Request):
 async def commerce_operation(service, tenant, operation, data):
     if operation == 'connect' and not data:
         config = await service.store.commerce_config(tenant)
-        return {key: config[key] for key in ('platform', 'site', 'store_hash', 'delivery') if key in config}
+        return {key: config[key] for key in ('platform', 'site', 'store_hash', 'delivery', 'jurisdiction_timeout_seconds') if key in config}
     if operation == 'connect':
         data = {'mode': 'cart', 'region': 'US', 'vault_name': 'rig-commerce-' + str(data.get('platform', '')), **data}
         return await service.connect(tenant, data)
@@ -93,8 +93,17 @@ async def commerce_operation(service, tenant, operation, data):
         from rigbox.cart import ffl_required, public_checkout, public_line
         from rigbox.regulated import strictest_age
         return {'orders': [{**public_checkout(row), 'lines': [public_line(x) for x in row['lines']],
-                            'requires_ffl': ffl_required(row['lines']), 'min_age': strictest_age(row['lines'])}
+                            'requires_ffl': ffl_required(row['lines']), 'min_age': strictest_age(row['lines']),
+                            **({'jurisdiction': row['jurisdiction']} if 'jurisdiction' in row else {})}
                            for row in await service.rows.checkouts(tenant)]}
+    if operation == 'jurisdiction-timeout':
+        timeout = data.get('seconds')
+        if set(data) != {'seconds'} or type(timeout) is not int or timeout <= 0:
+            raise CommerceError('config')
+        async with service.rows.lock(tenant, 'connect'):
+            config = await service.store.commerce_config(tenant)
+            await service.store.save_commerce_config(tenant, {**config, 'jurisdiction_timeout_seconds': timeout})
+        return {'saved': True}
     if operation == 'store-delivery':
         if set(data) != {'min_days', 'max_days'} or any(
                 type(data[key]) is not int or not 0 <= data[key] <= 60 for key in data):

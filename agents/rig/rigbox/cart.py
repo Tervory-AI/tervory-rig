@@ -8,7 +8,7 @@ import secrets
 from datetime import datetime, timedelta, timezone
 from decimal import Decimal
 
-from rigbox import tax_reports
+from rigbox import jurisdiction, tax_reports
 from rigbox.cart_store import CartStore
 from rigbox.fulfilment import RigOrders
 from rigbox.quotes.senders import DeliveryError
@@ -75,6 +75,8 @@ class Cart:
     def __init__(self, service, platforms, *, clock=lambda: datetime.now(timezone.utc)):
         self.service, self.store, self.platforms, self.clock = service, service.store, platforms, clock
         self.rows = CartStore(self.store)
+        self.paid_review = None
+        self.alert_http = None
         self.fulfilment = RigOrders(self.store)
         from rigbox.savings import measured
         for name in ('add', 'remove', 'checkout', 'order', 'webhook', 'sweep'):
@@ -94,9 +96,13 @@ class Cart:
 
     async def connect(self, tenant, config):
         allowed = {'mode', 'region', 'delivery', 'platform', 'site', 'vault_name', 'store_hash',
-                   'checkout_hosts', 'products'}
+                   'checkout_hosts', 'products', 'jurisdiction_timeout_seconds'}
         if set(config) - allowed or config.get('mode') not in ('quote', 'cart'):
             raise CommerceError('config')
+        if 'jurisdiction_timeout_seconds' in config:
+            timeout = config['jurisdiction_timeout_seconds']
+            if type(timeout) is not int or timeout <= 0:
+                raise CommerceError('config')
         if config['mode'] == 'quote':
             previous = await self.store.commerce_config(tenant)
             await self.store.save_commerce_config(tenant, {**previous, 'mode': 'quote'})
@@ -258,7 +264,12 @@ class Cart:
             await rows.put(tenant, identity, row)
         return await self.view(tenant, token)
 
-    async def checkout(self, tenant, token):
+    async def checkout_with_fulfilment_hold(self, tenant, token, preview):
+        if not isinstance(preview, dict):
+            raise CommerceError('recheck_changed')
+        return await self.checkout(tenant, token, preview=preview)
+
+    async def checkout(self, tenant, token, *, preview=None):
         config = await self.config(tenant)
         identity = session_id(token)
         async with self.rows.lock(tenant, identity) as rows:
@@ -268,6 +279,8 @@ class Cart:
             if cart.get('checkout'):
                 old = await self.rows.get(tenant, cart['checkout'])
                 if old and old['state'] != 'expired':
+                    if preview is not None and old.get('jurisdiction_preview') != preview:
+                        raise CommerceError('recheck_changed')
                     return public_checkout(old)
                 cart['checkout'] = None
                 expired = True
@@ -286,12 +299,16 @@ class Cart:
                     raise CommerceError('recheck_changed')
                 fresh['id'] = line['id']
                 checked.append(fresh)
+            if preview is not None:
+                jurisdiction.check_preview(checked, preview)
             if len({line['currency'] for line in checked}) != 1:
                 raise CommerceError('currency')
             moment = self.clock()
             checkout = {'id': 'co_' + secrets.token_hex(16), 'session': identity, 'state': 'creating',
                         'started_at': moment.isoformat(), 'expires_at': (moment + timedelta(seconds=WINDOW)).isoformat(),
                         'config': config, 'lines': checked, 'events': []}
+            if preview is not None:
+                checkout['jurisdiction_preview'] = preview
             # Reservation is committed before the external create. A crash or
             # lost response leaves creating/create_unknown, never a second order.
             await self.rows.put(tenant, checkout['id'], checkout)
@@ -316,7 +333,7 @@ class Cart:
         return {**public_checkout(row), 'lines': [public_line(line) for line in row['lines']],
                 'requires_ffl': ffl_required(row['lines']), 'min_age': strictest_age(row['lines'])}
 
-    async def _paid(self, tenant, row, order):
+    async def _paid(self, tenant, row, order, restricted):
         if (not order.get('paid') or order.get('totals_valid') is not True
                 or money(order['merchandise']) != row['remote']['merchandise']
                 or order['currency'] != row['remote']['currency']):
@@ -324,6 +341,28 @@ class Cart:
         row.update(state='paid_pending', paid_order_id=order['order_id'],
                    paid_order_number=order.get('number', order['order_id']), paid_total=money(order['total']),
                    late_payment=self.clock() >= stamp(row['expires_at']))
+
+        row['jurisdiction_checked'] = True
+        if await self._needs_review(tenant, row, restricted, order):
+            jurisdiction.hold(row, self.clock())
+
+    async def restricted_skus(self, tenant):
+        return {p['sku'] for p in await self.store.products(tenant) if jurisdiction.restricted(p)}
+
+    async def _needs_review(self, tenant, row, restricted, order=None):
+        if row.get('jurisdiction_preview') or any(map(jurisdiction.restricted, row['lines'])):
+            return True
+        if not restricted:
+            return False
+        if any(line['product_id'] in restricted for line in row['lines']):
+            return True
+        # A signed payment can represent an edited store cart. In a regulated catalogue
+        # verify actual store lines before treating the payment as wholly ordinary.
+        try:
+            platform = await self.platform(tenant, row['config'])
+            return not await platform.ordinary_lines(row, order, restricted)
+        except Exception:
+            return True
 
     async def _fulfil(self, tenant, row):
         # One bounded CAS lease covers all lines. External work holds no DB lock.
@@ -333,7 +372,12 @@ class Cart:
                 return row
         elif row['state'] != 'paid_pending':
             return row
-        leased = {**row, 'state': 'placing', 'attempted_at': now.isoformat(),
+        if not row.get('jurisdiction_checked') and await self._needs_review(tenant, row, await self.restricted_skus(tenant)):
+            held = copy.deepcopy(row)
+            jurisdiction.hold(held, now)
+            await self.rows.swap(tenant, row['id'], row, held)
+            return await self.rows.get(tenant, row['id'])
+        leased = {**row, 'jurisdiction_checked': True, 'state': 'placing', 'attempted_at': now.isoformat(),
                   'attempt_id': secrets.token_hex(16)}
         if not await self.rows.swap(tenant, row['id'], row, leased):
             return await self.rows.get(tenant, row['id'])
@@ -376,6 +420,7 @@ class Cart:
         platform = await self.platform(tenant, config)
         event = platform.verify(raw, headers, now=self.clock().timestamp())
         digest = event_digest(raw)
+        restricted = await self.restricted_skus(tenant)
         matched = 0
         for candidate in await self.rows.checkouts(tenant):
             if candidate['config']['platform'] != config['platform'] or not candidate.get('remote'):
@@ -386,7 +431,7 @@ class Cart:
                 continue
             async with self.rows.lock(tenant, candidate['id']) as rows:
                 row = await rows.get(tenant, candidate['id'])
-                if row['state'] in {'placed', 'needs_person'}:
+                if row['state'] in {'placed', 'needs_person', jurisdiction.HELD}:
                     continue
                 if row['state'] in {'paid_pending', 'placing'}:
                     continue
@@ -396,7 +441,7 @@ class Cart:
                 order = await platform.read(row['remote'], event)
                 if not order.get('paid'):
                     continue
-                await self._paid(tenant, row, order)
+                await self._paid(tenant, row, order, restricted)
                 row['events'] = (row['events'] + [digest])[-100:]
                 # Persist paid evidence before fulfilment. Its shared idempotent
                 # step can be retried after a process crash, exactly once per line.
@@ -411,6 +456,13 @@ class Cart:
     async def sweep(self, tenant):
         """Called every second on the US box; only tenant-scoped reads/writes."""
         for candidate in await self.rows.checkouts(tenant):
+            if candidate['state'] == jurisdiction.HELD:
+                try:
+                    await jurisdiction.advance(self, tenant, candidate)
+                except Exception:
+                    # A failed store read or unavailable reviewer leaves the durable hold in place.
+                    continue
+                continue
             if candidate['state'] in {'paid_pending', 'placing'}:
                 await self._fulfil(tenant, candidate)
                 continue

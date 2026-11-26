@@ -129,3 +129,4 @@ tests/test_rig_regulated_fields.py
 tests/test_rig_regulated_reads.py
 tests/test_rig_tax_reports.py
 tests/fixtures/rig_tax_orders/
+tests/test_rig_jurisdiction.py

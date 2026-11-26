@@ -211,7 +211,8 @@ class Platform:
                     item['variantId'] = line['platform_product']['variant_id']
                 else:
                     item.update(title=line['title'], originalUnitPrice=line['price'], requiresShipping=True,
-                                customAttributes=[{'key': '_tervory_delivery', 'value': json.dumps(line['delivery'])}])
+                                customAttributes=[{'key': '_tervory_line_id', 'value': line['id']},
+                                                  {'key': '_tervory_delivery', 'value': json.dumps(line['delivery'])}])
                 items.append(item)
             data = await self.graphql('mutation($input:DraftOrderInput!){draftOrderCreate(input:$input){draftOrder{id invoiceUrl totalPriceSet{shopMoney{amount currencyCode}}} userErrors{field message}}}',
                 {'input': {'lineItems': items, 'presentmentCurrencyCode': currency,
@@ -240,6 +241,42 @@ class Platform:
         result['merchandise'] = money(sum(Decimal(line['price']) * line['quantity'] for line in lines))
         return result
 
+    async def ordinary_lines(self, row, payment, restricted):
+        """Every paid line must still identify an ordinary line from this checkout."""
+        if self.kind == 'woocommerce':
+            items = (payment or {}).get('items')
+            if items is None:
+                doc = await self.request('GET', '/orders/' + quote(str(row['paid_order_id']), safe=''))
+                items = self.woo_identities(doc['line_items'])
+        else:
+            detail = await tax_order(self, row['paid_order_id'])
+            if not detail['complete_lines']:
+                return False
+            items = detail['lines']
+        return self.same_lines(items, row['lines'], restricted)
+
+    def same_lines(self, items, checkout_lines, restricted=()):
+        from rigbox.tax_reports import matches_product
+        remaining = list(checkout_lines)
+        for item in items:
+            if item.get('sku') in restricted:
+                return False
+            custom = (item.get('sku') == 'tervory-rig-line' if self.kind == 'woocommerce'
+                      else not any(item['store_product'].values()))
+            match = next((line for line in remaining if matches_product(item['store_product'], line)
+                          or (custom and line['kind'] != 'stock' and item.get('rig_line') == line['id'])), None)
+            if match is None or item['quantity'] != match['quantity']:
+                return False
+            remaining.remove(match)
+        return not remaining
+
+    @staticmethod
+    def woo_identities(items):
+        return [{'sku': item.get('sku'), 'quantity': item.get('quantity'),
+                 'store_product': {'product_id': item.get('product_id'), 'variant_id': item.get('variation_id') or None},
+                 'rig_line': next((m.get('value') for m in item.get('meta_data', [])
+                                   if m.get('key') == '_tervory_line_id'), None)} for item in items]
+
     async def read(self, remote: dict, event: dict | None = None) -> dict:
         """Return a minimal verified order projection, never the raw customer data."""
         if self.kind == 'woocommerce':
@@ -248,6 +285,7 @@ class Platform:
             fees = sum(Decimal(item['total']) for item in p.get('fee_lines', []))
             calculated = merchandise + fees + Decimal(p.get('shipping_total', '0')) + Decimal(p.get('total_tax', '0'))
             return {'paid': bool(p.get('date_paid')) and str(p['status']).upper() in {'PROCESSING', 'COMPLETED'},
+                    'items': self.woo_identities(p['line_items']) if p.get('date_paid') else [],
                     'merchandise': money(merchandise), 'totals_valid': money(calculated) == money(p['total']),
                     'total': money(p['total']), 'currency': p['currency'], 'order_id': str(p['id'])}
         if self.kind == 'shopify':
@@ -397,7 +435,8 @@ def woocommerce_tax(p: dict) -> dict:
                       'tax_charged': amount(item.get('total_tax')), 'tax_lines': taxes(item.get('taxes'))})
     shipping = p.get('shipping_lines') or []
     address = p.get('shipping') if (p.get('shipping') or {}).get('country') else p.get('billing') or {}
-    return {'paid_at': utc(p.get('date_paid_gmt') or p.get('date_paid')), 'currency': p.get('currency'),
+    return {'verified_ship_to': bool((p.get('shipping') or {}).get('country')), 'complete_lines': True,
+            'paid_at': utc(p.get('date_paid_gmt') or p.get('date_paid')), 'currency': p.get('currency'),
             'ship_to': place(address.get('country'), address.get('state'), address.get('city'), address.get('postcode')),
             'lines': lines,
             'shipping': {'net_amount': amount(sum(Decimal(amount(s.get('total'))) for s in shipping) if shipping else p.get('shipping_total')),
@@ -411,7 +450,7 @@ SHOPIFY_TAX = ('query($id:ID!){order(id:$id){id processedAt currencyCode taxesIn
                'shippingAddress{countryCodeV2 provinceCode city zip} billingAddress{countryCodeV2 provinceCode city zip} '
                'totalPriceSet{shopMoney{amount currencyCode}} totalTaxSet{shopMoney{amount}} '
                'originalTotalDutiesSet{shopMoney{amount}} transactions(first:50){kind status processedAt} '
-               'lineItems(first:250){nodes{id sku title quantity variant{id} originalTotalSet{shopMoney{amount}} '
+               'lineItems(first:250){pageInfo{hasNextPage} nodes{id sku title quantity customAttributes{key value} variant{id product{id}} originalTotalSet{shopMoney{amount}} '
                'discountAllocations{allocatedAmountSet{shopMoney{amount}}} taxLines{title rate priceSet{shopMoney{amount}}}}} '
                'shippingLines(first:50){nodes{discountedPriceSet{shopMoney{amount}} taxLines{title rate priceSet{shopMoney{amount}}}}} '
                'additionalFees{name price{shopMoney{amount}} taxLines{title rate priceSet{shopMoney{amount}}}}}}')
@@ -447,7 +486,10 @@ def shopify_tax(order: dict) -> dict:
                                                          for d in item.get('discountAllocations') or []), Decimal(0))
         net, tax = part(gross, tax_lines)
         lines.append({'line_id': str(item['id']), 'sku': item.get('sku') or None, 'title': item.get('title'),
-                      'rig_line': None, 'store_product': {'variant_id': (item.get('variant') or {}).get('id')},
+                      'rig_line': next((m.get('value') for m in item.get('customAttributes', [])
+                                        if m.get('key') == '_tervory_line_id'), None),
+                      'store_product': {'variant_id': (item.get('variant') or {}).get('id'),
+                                        'product_id': ((item.get('variant') or {}).get('product') or {}).get('id')},
                       'quantity': item['quantity'], 'net_amount': net, 'tax_charged': tax, 'tax_lines': tax_lines})
     shipping_net, shipping_tax = Decimal(0), Decimal(0)
     for line in ((order.get('shippingLines') or {}).get('nodes') or []):
@@ -463,7 +505,9 @@ def shopify_tax(order: dict) -> dict:
             if t.get('status') == 'SUCCESS' and t.get('kind') in ('SALE', 'CAPTURE') and t.get('processedAt')]
     address = order.get('shippingAddress') or order.get('billingAddress') or {}
     total = order['totalPriceSet']['shopMoney']
-    return {'paid_at': utc(max(paid, key=utc) if paid else order.get('processedAt')),
+    return {'verified_ship_to': bool(order.get('shippingAddress')),
+            'complete_lines': not order['lineItems'].get('pageInfo', {}).get('hasNextPage', False),
+            'paid_at': utc(max(paid, key=utc) if paid else order.get('processedAt')),
             'currency': total.get('currencyCode') or order.get('currencyCode'),
             'ship_to': place(address.get('countryCodeV2'), address.get('provinceCode'), address.get('city'), address.get('zip')),
             'lines': lines, 'shipping': {'net_amount': amount(shipping_net), 'tax_charged': amount(shipping_tax)},
@@ -506,7 +550,9 @@ def bigcommerce_tax(p: dict, products: list, addresses: list, taxes: list, trans
     paid = [t.get('date_created') for t in transactions or []
             if t.get('event') in ('purchase', 'capture') and t.get('status') == 'ok' and t.get('date_created')]
     address = (addresses or [None])[0] or p.get('billing_address') or {}
-    return {'paid_at': utc(max(paid, key=utc) if paid else p.get('date_created')), 'currency': p.get('currency_code'),
+    return {'verified_ship_to': bool(addresses and len(addresses) == 1 and addresses[0]),
+            'complete_lines': True,
+            'paid_at': utc(max(paid, key=utc) if paid else p.get('date_created')), 'currency': p.get('currency_code'),
             'ship_to': place(address.get('country_iso2'), address.get('state'), address.get('city'), address.get('zip')),
             'lines': lines, 'shipping': {'net_amount': amount(p.get('shipping_cost_ex_tax')),
                                          'tax_charged': amount(p.get('shipping_cost_tax'))},
@@ -529,5 +575,10 @@ async def tax_order(platform: Platform, order_id: str) -> dict:
         return data if isinstance(data, list) else []  # v2 answers 204 for an empty list.
     p = await platform.request('GET', path)
     transactions = (await platform.request('GET', '/v3/orders/' + str(int(order_id)) + '/transactions')).get('data') or []
-    return bigcommerce_tax(p, await listing('/products', limit=250), await listing('/shipping_addresses'),
+    products = await listing('/products', limit=250)
+    page = 1
+    while len(products) == page * 250:
+        page += 1
+        products.extend(await listing('/products', limit=250, page=page))
+    return bigcommerce_tax(p, products, await listing('/shipping_addresses'),
                            await listing('/taxes', details='true'), transactions)

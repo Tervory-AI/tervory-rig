@@ -1,0 +1,20 @@
+name: Rig live jurisdiction hold
+on: workflow_dispatch
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    environment: production
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - name: Verify existing restricted paid orders in the configured client room
+        env:
+          RIG_ROOM_TENANT: ${{ vars.RIG_ROOM_TENANT }}
+          RIG_ADMIN_KEY: ${{ secrets.RIG_ADMIN_KEY }}
+        run: python3 scripts/check_jurisdiction_live.py
