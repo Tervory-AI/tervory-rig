@@ -19,9 +19,12 @@ def test_compose_only_brain_controls_forge_and_only_proxy_has_egress():
     assert {name for name,spec in services.items() if "forge-control" in spec["networks"]} == {"rig-forge","rig-brain"}
     assert services["rig-forge"]["networks"] == ["forge-control","forge-egress"]
     assert not any("HF_JOBS_TOKEN" in spec.get("environment", {}) for spec in services.values())
-    # Gate 6 moves the provider credential to Tank's authenticated job router.
-    tank = yaml.safe_load((ROOT / 'docker-compose.yml').read_text())['services']['tank']
-    assert 'HF_JOBS_TOKEN' in tank['environment']
+    # The full suite materializes the verified Tank files at its temporary root.
+    vendor = ROOT / "vendor" / "tervory-tank"
+    tank_root = vendor if vendor.is_dir() else ROOT
+    tank_services = yaml.safe_load((tank_root / "docker-compose.yml").read_text())["services"]
+    assert {name for name, spec in tank_services.items()
+            if "HF_JOBS_TOKEN" in spec.get("environment", {})} == {"tank"}
     for name in ("rig-forge","rig-forge-egress"):
         assert not any("TANK" in k for k in services[name]["environment"])
         assert not services[name].get("ports") and not services[name].get("labels")

@@ -6,8 +6,9 @@ Checks only what a pull request adds or changes against its merge-base with main
     @ts-expect-error, eslint-disable);
   - Python eval(), exec() and pickle.loads() calls (found with ast, so model.eval() is fine);
   - wildcard CORS and Pydantic extra="allow";
-  - protected files: workflows, scanner configs, auth, seal checks, dependency
-    manifests, and RLS/policy/grant lines in schema.sql;
+  - protected files: workflows, CI scripts (.github/scripts/), scanner configs, auth, seal
+    checks, dependency manifests, hash-locked pip requirement files (*.lock), and
+    RLS/policy/grant lines in schema.sql;
   - container risks in Dockerfiles and compose files: privileged, Docker socket, host
     network or PID, added capabilities, unconfined profiles, host paths, and removed
     hardening (read_only, cap_drop, no-new-privileges);
@@ -47,11 +48,18 @@ EXTRA_ALLOW = re.compile(r"""extra\s*=\s*["']allow["']""")
 PROTECTED = [
     ".github/workflows/*", ".gitleaks.toml", ".gitleaksignore", ".semgrep*", "**/.semgrep*",
     "**/auth.py", "auth/*", "**/auth/*", "ops/seal-check.sh", "tests/test_room_seal.py",
-    ".github/scripts/diff_gate.py",
+    ".github/scripts/diff_gate.py", ".github/scripts/*",
 ]
 MANIFESTS = {"requirements.txt", "package.json", "package-lock.json", "pyproject.toml",
              "poetry.lock", "pnpm-lock.yaml", "yarn.lock", "uv.lock"}
-SCHEMA_RISK = re.compile(r"ROW LEVEL SECURITY|\bPOLICY\b|\bGRANT\b|\bREVOKE\b", re.I)
+# Hash-locked pip requirement files (founder, 26 Nov 2026): CI installs these with
+# --require-hashes, so their pins and hashes are dependency files like requirements*.txt.
+# Matched by name (any folder) or by path; any other *.lock counts only if it holds --hash= lines.
+REQUIREMENT_LOCK_NAMES = ["requirements*.lock", "*-requirements*.lock"]
+REQUIREMENT_LOCK_PATHS = [".github/requirements-*.lock", "locks/*.lock", "**/locks/*.lock"]
+# Statements only: CREATE/ALTER/DROP POLICY, RLS switches, GRANT/REVOKE. The word "policy" alone
+# also names routing tables (tank.policy) and appears in comments, which are not access rules.
+SCHEMA_RISK = re.compile(r"ROW\s+LEVEL\s+SECURITY|\b(?:CREATE|ALTER|DROP)\s+POLICY\b|(?:^|;)\s*(?:GRANT|REVOKE)\b", re.I)
 CONTAINER_FILES = ["Dockerfile*", "**/Dockerfile*", "docker-compose*.yml", "**/docker-compose*.yml"]
 CONTAINER_RISK = [
     (re.compile(r"privileged\s*:\s*true", re.I), "privileged container"),
@@ -91,7 +99,19 @@ def matches(path: str, patterns: list[str]) -> bool:
 
 def is_manifest(path: str) -> bool:
     name = PurePosixPath(path).name
-    return name in MANIFESTS or fnmatch.fnmatchcase(name, "requirements*.txt")
+    return (name in MANIFESTS or fnmatch.fnmatchcase(name, "requirements*.txt")
+            or any(fnmatch.fnmatchcase(name, pat) for pat in REQUIREMENT_LOCK_NAMES)
+            or any(fnmatch.fnmatchcase(path, pat) for pat in REQUIREMENT_LOCK_PATHS))
+
+
+def has_hashes(rev: str, path: str) -> bool:
+    """A *.lock file on either side of the diff that pins pip hashes (--hash=) is a requirement lock."""
+    r = subprocess.run(["git", "show", f"{rev}:{path}"], capture_output=True)
+    return r.returncode == 0 and b"--hash=" in r.stdout
+
+
+def is_requirement_lock(base: str, head: str, path: str) -> bool:
+    return path.endswith(".lock") and (has_hashes(base, path) or has_hashes(head, path))
 
 
 def is_test(path: str) -> bool:
@@ -164,7 +184,7 @@ def check(base: str, head: str) -> Report:
         kind = code[0]
         if path.startswith("vendor/"):
             continue  # vendored copy of tervory-tank: checked in tervory-tank itself
-        if matches(path, PROTECTED) or is_manifest(path):
+        if matches(path, PROTECTED) or is_manifest(path) or is_requirement_lock(base, head, path):
             rep.unlockable.append(f"{path}: protected file {'deleted' if kind == 'D' else 'changed'}")
         if kind == "D":
             if is_test(path):
