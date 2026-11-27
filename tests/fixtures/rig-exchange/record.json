@@ -1,0 +1,10 @@
+{
+  "sku": "CUP-1",
+  "name": "Travel cup",
+  "brand": "Kitchen",
+  "category": "Drinkware",
+  "price": "12.00",
+  "currency": "ZAR",
+  "image_url": "https://example.invalid/cup.png",
+  "active": true
+}

@@ -1,4 +1,4 @@
-// Execute the real middleware and host rewrite functions; mock only Trigger sign-in/Next transport.
+// Exercise navigation in a configured workspace without credentials or network access.
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const { createRequire } = require('node:module');
@@ -18,6 +18,10 @@ const hosts = load('workspace/lib/product-hosts.ts', {});
 let signed = true;
 const middleware = load('workspace/middleware.ts', {
   '@/lib/product-hosts': hosts,
+  './lib/workspace-origin': load('workspace/lib/workspace-origin.ts', {'./product-hosts': hosts}),
+  './lib/signin-cookies': load('workspace/lib/signin-cookies.ts', {}),
+  './lib/workspace-setup': {workspaceSetupMessage: () => null},
+  './lib/request': {fetchWithDeadline: () => assert.fail('Unexpected network request during navigation')},
   'next-auth/jwt': {getToken: async () => signed ? {principal: {expiresAt: Date.now() + 3600000}} : null},
   'next/server': { NextResponse: {
     rewrite: url => ({ type: 'rewrite', url: url.href }),
@@ -28,7 +32,12 @@ const middleware = load('workspace/middleware.ts', {
 function request(path, forwarded = true) {
   const nextUrl = new URL('http://0.0.0.0:3000' + path);
   nextUrl.clone = () => new URL(nextUrl);
-  return { nextUrl, cookies: {get: () => undefined}, headers: new Headers(forwarded ? { 'x-forwarded-host': 'rig.tervory.com', host: 'internal:3000' } : { host: 'rig.tervory.com' }) };
+  return {
+    method: 'GET',
+    nextUrl,
+    cookies: {get: () => undefined},
+    headers: new Headers(forwarded ? { 'x-forwarded-host': 'rig.tervory.com', host: 'internal:3000' } : { host: 'rig.tervory.com' }),
+  };
 }
 (async () => {
   for (const forwarded of [true, false]) {
