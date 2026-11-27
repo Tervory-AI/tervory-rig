@@ -25,5 +25,5 @@ jobs:
           python3.12 -m venv "$RUNNER_TEMP/rig-runtime"
           python3.12 scripts/check_vendor_runtime.py --requirements > "$RUNNER_TEMP/rig-runtime.lock"
           "$RUNNER_TEMP/rig-runtime/bin/python" -m pip install --require-hashes -r "$RUNNER_TEMP/rig-runtime.lock"
-      - name: Verify vendor proofs and run offline client and Rig journeys
+      - name: Verify the vendor snapshot and run the offline runtime, Forge isolation and schema lock checks
         run: '"$RUNNER_TEMP/rig-runtime/bin/python" scripts/check_vendor_runtime.py'

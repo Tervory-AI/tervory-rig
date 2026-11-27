@@ -10,10 +10,10 @@ ROOT = Path(__file__).resolve().parents[1]
 # Reuse exact versions and wheel hashes from the existing checked-in lock.
 # This closure excludes the model, browser and GPU tooling used by the full suite.
 PACKAGES = set("""
-annotated-doc annotated-types anyio certifi charset-normalizer fastapi h11 httpcore
-httpx idna iniconfig opentelemetry-api packaging pluggy pydantic pydantic-core
-pygments pytest pytest-asyncio pytest-socket pytest-timeout pyyaml regex requests
-starlette tiktoken typing-extensions typing-inspection urllib3
+annotated-doc annotated-types anyio asyncpg boto3 botocore certifi charset-normalizer fastapi h11 httpcore
+fasteners httpx idna iniconfig jmespath opentelemetry-api packaging pluggy pydantic pydantic-core
+pgserver platformdirs psutil pygments pytest pytest-asyncio pytest-socket pytest-timeout pyyaml regex requests
+python-dateutil s3transfer six starlette tiktoken typing-extensions typing-inspection urllib3
 """.split())
 TESTS = [
     "tests/test_rig_vendor_clients.py",
@@ -56,12 +56,16 @@ def main():
     env["PYTHONPATH"] = os.pathsep.join(str(ROOT / path) for path in (
         "agents/rig", "vendor/tervory-tank/agents/_chassis", "tests"))
     (ROOT / ".checks").mkdir(exist_ok=True)
-    return subprocess.run([
-        sys.executable, "-m", "pytest", "-q", "-ra", "-c", "/dev/null",
-        "-p", "pytest_asyncio.plugin", "-p", "pytest_socket", "-p", "pytest_timeout",
-        "--disable-socket", "--allow-unix-socket", "--timeout=30",
-        "--junitxml=.checks/vendor-runtime.xml", *TESTS,
-    ], cwd=ROOT, env=env, timeout=180).returncode
+    pytest = ["-m", "pytest", "-q", "-ra", "-c", "/dev/null", "--rootdir", str(ROOT),
+              "-p", "pytest_asyncio.plugin", "-p", "pytest_socket", "-p", "pytest_timeout",
+              "--disable-socket", "--allow-unix-socket", "--timeout=30"]
+    subprocess.run([sys.executable, *pytest, "--junitxml=.checks/vendor-runtime.xml",
+                    *TESTS, "tests/test_rig_forge_seal.py"], cwd=ROOT, env=env,
+                   timeout=180, check=True)
+    return subprocess.run([sys.executable, "scripts/with_postgres.py", *pytest,
+                           "--allow-hosts=127.0.0.1", "--junitxml=.checks/schema-lock.xml",
+                           "tests/test_rig_schema_lock_timeout.py"],
+                          cwd=ROOT, env=env, timeout=180).returncode
 
 
 if __name__ == "__main__":

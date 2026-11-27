@@ -8,4 +8,4 @@ command -v gitleaks >/dev/null || { echo 'Install Gitleaks 8.30.1 before running
 mkdir -p .checks
 # Scan the complete current tree, including copied dependencies; no allow-list.
 python scripts/scan_sources.py
-python scripts/run_tests.py "$@"
+python scripts/with_postgres.py scripts/run_tests.py "$@"

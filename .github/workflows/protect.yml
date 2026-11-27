@@ -57,6 +57,8 @@ jobs:
           elif [ "$has" = "true" ]; then
             echo "::warning::founder-unlock was applied by '$who', not the founder; ignored."
           fi
+      - name: The diff gate's own tests
+        run: python3 -m unittest discover -s .github/scripts -p test_diff_gate.py -v
       - name: Check the diff
         env:
           BASE: ${{ github.event.pull_request.base.sha }}
