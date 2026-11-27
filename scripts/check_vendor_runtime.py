@@ -62,10 +62,13 @@ def main():
     subprocess.run([sys.executable, *pytest, "--junitxml=.checks/vendor-runtime.xml",
                     *TESTS, "tests/test_rig_forge_seal.py"], cwd=ROOT, env=env,
                    timeout=180, check=True)
-    return subprocess.run([sys.executable, "scripts/with_postgres.py", *pytest,
-                           "--allow-hosts=127.0.0.1", "--junitxml=.checks/schema-lock.xml",
-                           "tests/test_rig_schema_lock_timeout.py"],
-                          cwd=ROOT, env=env, timeout=180).returncode
+    # The requirements-list mode runs before pgserver is installed.
+    from with_postgres import temporary_database
+    with temporary_database() as urls:
+        return subprocess.run([sys.executable, *pytest, "--allow-hosts=127.0.0.1",
+                               "--junitxml=.checks/schema-lock.xml",
+                               "tests/test_rig_schema_lock_timeout.py"],
+                              cwd=ROOT, env=env | urls, timeout=180).returncode
 
 
 if __name__ == "__main__":
