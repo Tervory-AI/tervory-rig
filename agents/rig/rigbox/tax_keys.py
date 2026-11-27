@@ -42,19 +42,19 @@ def decode(value):
     return base64.b64decode(value, altchars=b'-_', validate=True)
 
 
-def opened(sealed):
+def opened(sealed, context=ENVELOPE_CONTEXT):
     from cryptography.hazmat.primitives.ciphers.aead import AESGCM
     raw = decode(sealed)
     wrapping = decode(os.environ['ACCESS_BROWSER_KEY_RIG'])
     if len(wrapping) != 32:
         raise ValueError()
-    return json.loads(AESGCM(wrapping).decrypt(raw[:12], raw[12:], ENVELOPE_CONTEXT))
+    return json.loads(AESGCM(wrapping).decrypt(raw[:12], raw[12:], context))
 
 
-def signing_key(row, tenant, store):
+def signing_key(row, tenant, store, context=ENVELOPE_CONTEXT):
     if not row or 'sealed' not in row:
         raise ValueError()
-    data = opened(row['sealed'])
+    data = opened(row['sealed'], context)
     if (data['tenant_id'], data['store_id'], data['key_id']) != (str(tenant), store, row['key_id']):
         raise ValueError()
     value = decode(data['key'])
@@ -63,10 +63,10 @@ def signing_key(row, tenant, store):
     return value
 
 
-async def receive(rows, tenant, sealed):
+async def receive(rows, tenant, sealed, *, context=ENVELOPE_CONTEXT, row_name=None):
     from cryptography.exceptions import InvalidTag
     try:
-        data = opened(sealed)
+        data = opened(sealed, context)
         UUID(data['nonce'])
         if type(data['at']) is not int or abs(time.time() - data['at']) > 60 or data['tenant_id'] != tenant:
             return 403
@@ -81,7 +81,7 @@ async def receive(rows, tenant, sealed):
             return 400
     except (InvalidTag, ValueError, TypeError, KeyError, AttributeError):
         return 403
-    identity = key_row(store)
+    identity = (row_name or key_row)(store)
     tombstone = identity + '_' + key_id
     async with rows.lock(tenant, identity) as locked:
         current = await locked.get(tenant, identity) or {}
@@ -96,7 +96,7 @@ async def receive(rows, tenant, sealed):
             if current:
                 if current['key_id'] == key_id:
                     if (not current.get('sealed') or current['generation'] != generation
-                            or not hmac.compare_digest(signing_key(current, tenant, store), decode(data['key']))):
+                            or not hmac.compare_digest(signing_key(current, tenant, store, context), decode(data['key']))):
                         return 409
                     return 204
                 # Tank sends a monotonic generation. For an unversioned envelope

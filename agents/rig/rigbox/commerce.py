@@ -336,6 +336,143 @@ class Platform:
         else:
             await self.request('DELETE', '/v3/carts/' + quote(remote['id'], safe=''))
 
+    # Pay by bank transfer: the order is created unpaid in the store's own platform and
+    # marked paid there only after Tank's signed paid event. Official API fields:
+    # WooCommerce REST v3 orders (status "on-hold", set_paid), Shopify Admin GraphQL
+    # draftOrderCreate paymentTerms + draftOrderComplete, orderMarkAsPaid and orderCancel
+    # (restock), BigCommerce v2 orders status_id 7 "Awaiting Payment", 11 "Awaiting
+    # Fulfillment" and 5 "Cancelled".
+    async def create_unpaid(self, reference: str, lines: list[dict], currency: str, buyer: dict) -> dict:
+        if self.kind == 'woocommerce':
+            items = []
+            for line in lines:
+                item = {'quantity': line['quantity']}
+                if line['kind'] == 'stock':
+                    item['product_id'] = int(line['platform_product']['product_id'])
+                    if line['platform_product'].get('variant_id'):
+                        item['variation_id'] = int(line['platform_product']['variant_id'])
+                else:
+                    item.update(sku='tervory-rig-line', name=line['title'])
+                amount = money(Decimal(line['price']) * line['quantity'])
+                item.update(subtotal=amount, total=amount, meta_data=[
+                    {'key': '_tervory_line_id', 'value': line['id']},
+                    {'key': '_tervory_delivery', 'value': json.dumps(line['delivery'], sort_keys=True)}])
+                items.append(item)
+            p = await self.request('POST', '/orders', json={
+                'status': 'on-hold', 'set_paid': False, 'currency': currency, 'line_items': items,
+                'billing': {'email': buyer['email']}, 'meta_data': [{'key': '_tervory_checkout', 'value': reference}]})
+            fees = sum(Decimal(item['total']) for item in p.get('fee_lines', []))
+            totals = {'subtotal': money(sum(Decimal(item['total']) for item in p['line_items'])),
+                      'shipping': money(p.get('shipping_total') or '0'), 'tax': money(p.get('total_tax') or '0'),
+                      'discount': money(p.get('discount_total') or '0'), 'total': money(p['total'])}
+            if fees:
+                raise CommerceError('order_mismatch')
+            result = {'id': str(p['id']), 'order_id': str(p['id']), 'order_number': str(p.get('number') or p['id']),
+                      'currency': p['currency'], 'totals': totals}
+        elif self.kind == 'shopify':
+            items = []
+            for line in lines:
+                item = {'quantity': line['quantity']}
+                if line['kind'] == 'stock':
+                    item['variantId'] = line['platform_product']['variant_id']
+                else:
+                    item.update(title=line['title'], originalUnitPrice=line['price'], requiresShipping=True,
+                                customAttributes=[{'key': '_tervory_line_id', 'value': line['id']},
+                                                  {'key': '_tervory_delivery', 'value': json.dumps(line['delivery'])}])
+                items.append(item)
+            # Payment terms "due on receipt" leave the completed order payment pending
+            # (draftOrderComplete's paymentPending argument is deprecated).
+            templates = (await self.graphql('query{paymentTermsTemplates{id paymentTermsType}}', {}))['paymentTermsTemplates']
+            receipt = [t['id'] for t in templates if t.get('paymentTermsType') == 'RECEIPT']
+            if len(receipt) != 1:
+                raise CommerceError('platform_request')
+            created = await self.graphql('mutation($input:DraftOrderInput!){draftOrderCreate(input:$input){draftOrder{id} userErrors{field message}}}',
+                {'input': {'lineItems': items, 'presentmentCurrencyCode': currency, 'email': buyer['email'],
+                           'tags': ['tervory:' + reference], 'paymentTerms': {'paymentTermsTemplateId': receipt[0]}}})
+            if created['draftOrderCreate']['userErrors']:
+                raise CommerceError('platform_request')
+            draft = created['draftOrderCreate']['draftOrder']['id']
+            done = await self.graphql('mutation($id:ID!){draftOrderComplete(id:$id){draftOrder{order{id name displayFinancialStatus '
+                'subtotalPriceSet{shopMoney{amount currencyCode}} totalShippingPriceSet{shopMoney{amount}} '
+                'totalTaxSet{shopMoney{amount}} totalDiscountsSet{shopMoney{amount}} totalPriceSet{shopMoney{amount currencyCode}}}} '
+                'userErrors{field message}}}', {'id': draft})
+            order = (done['draftOrderComplete'].get('draftOrder') or {}).get('order')
+            if done['draftOrderComplete']['userErrors'] or not order or order['displayFinancialStatus'] == 'PAID':
+                raise CommerceError('platform_request')
+            totals = {'subtotal': money(order['subtotalPriceSet']['shopMoney']['amount']),
+                      'shipping': money(order['totalShippingPriceSet']['shopMoney']['amount']),
+                      'tax': money(order['totalTaxSet']['shopMoney']['amount']),
+                      'discount': money(order['totalDiscountsSet']['shopMoney']['amount']),
+                      'total': money(order['totalPriceSet']['shopMoney']['amount'])}
+            result = {'id': draft, 'order_id': order['id'], 'order_number': order['name'],
+                      'currency': order['totalPriceSet']['shopMoney']['currencyCode'], 'totals': totals}
+        else:
+            products = []
+            for line in lines:
+                if line['kind'] == 'stock':
+                    products.append({'product_id': int(line['platform_product']['product_id']), 'quantity': line['quantity']})
+                else:
+                    products.append({'name': line['title'], 'quantity': line['quantity'], 'sku': line['id'],
+                                     'price_inc_tax': float(line['price']), 'price_ex_tax': float(line['price'])})
+            p = await self.request('POST', '/v2/orders', json={
+                'status_id': 7, 'customer_id': 0, 'billing_address': buyer['billing_address'], 'products': products,
+                'default_currency_code': currency, 'staff_notes': 'tervory:' + reference})
+            totals = {'subtotal': money(p['subtotal_ex_tax']), 'shipping': money(p.get('shipping_cost_ex_tax') or '0'),
+                      'tax': money(p.get('total_tax') or '0'), 'discount': money(p.get('discount_amount') or '0'),
+                      'total': money(p['total_inc_tax'])}
+            result = {'id': str(p['id']), 'order_id': str(p['id']), 'order_number': str(p['id']),
+                      'currency': p.get('currency_code') or currency, 'totals': totals}
+        if result['currency'] != currency:
+            raise CommerceError('currency')
+        t = {key: Decimal(value) for key, value in result['totals'].items()}
+        if t['subtotal'] + t['shipping'] + t['tax'] - t['discount'] != t['total'] or t['total'] <= 0:
+            raise CommerceError('order_mismatch')
+        merchandise = money(sum(Decimal(line['price']) * line['quantity'] for line in lines))
+        if result['totals']['subtotal'] != merchandise:
+            raise CommerceError('order_mismatch')
+        result.update(merchandise=merchandise, total=result['totals']['total'], url=None)
+        return result
+
+    async def is_paid(self, remote: dict) -> bool:
+        if self.kind == 'woocommerce':
+            p = await self.request('GET', '/orders/' + quote(remote['order_id'], safe=''))
+            return bool(p.get('date_paid'))
+        if self.kind == 'shopify':
+            order = (await self.graphql('query($id:ID!){order(id:$id){displayFinancialStatus}}',
+                                        {'id': remote['order_id']}))['order']
+            return bool(order) and order['displayFinancialStatus'] == 'PAID'
+        p = await self.request('GET', '/v2/orders/' + str(int(remote['order_id'])))
+        return p.get('status_id') not in (None, 0, 5, 6, 7)
+
+    async def mark_paid(self, remote: dict) -> None:
+        """Only after Tank's signed paid event. Safe to repeat: an order already paid is left alone."""
+        if await self.is_paid(remote):
+            return
+        if self.kind == 'woocommerce':
+            await self.request('PUT', '/orders/' + quote(remote['order_id'], safe=''),
+                               json={'status': 'processing', 'set_paid': True})
+        elif self.kind == 'shopify':
+            result = await self.graphql('mutation($input:OrderMarkAsPaidInput!){orderMarkAsPaid(input:$input){order{id} userErrors{field message}}}',
+                                        {'input': {'id': remote['order_id']}})
+            if result['orderMarkAsPaid']['userErrors']:
+                raise CommerceError('platform_request')
+        else:
+            await self.request('PUT', '/v2/orders/' + str(int(remote['order_id'])), json={'status_id': 11})
+
+    async def cancel_order(self, remote: dict) -> None:
+        """Expired unpaid: cancel in the store's platform and return its stock."""
+        if self.kind == 'woocommerce':
+            # WooCommerce restores reduced stock when an order moves to cancelled.
+            await self.request('PUT', '/orders/' + quote(remote['order_id'], safe=''), json={'status': 'cancelled'})
+        elif self.kind == 'shopify':
+            result = await self.graphql('mutation($id:ID!){orderCancel(orderId:$id,reason:DECLINED,restock:true,notifyCustomer:false,'
+                                        'refundMethod:{originalPaymentMethodsRefund:false}){job{id} orderCancelUserErrors{field message code}}}',
+                                        {'id': remote['order_id']})
+            if result['orderCancel']['orderCancelUserErrors']:
+                raise CommerceError('cancel_unknown')
+        else:
+            await self.request('PUT', '/v2/orders/' + str(int(remote['order_id'])), json={'status_id': 5})
+
     def verify(self, raw, headers, *, now=None):
         signature(self.kind, raw, headers, self.credential.get('webhook_secret', ''), now=now)
         try:

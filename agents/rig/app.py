@@ -127,6 +127,8 @@ mount(app)
 from rigbox.cart_api import mount as mount_cart
 mount_cart(app)
 mount_store_room(app)
+from rigbox.bank_transfer import mount_store_room as mount_bank_transfer
+mount_bank_transfer(app)
 mount_quotes(app)
 mount_widget(app)
 # Offline box sync receiver: mounted only when RIG_OFFLINE_BOX_ENABLED is literally true.
@@ -423,6 +425,9 @@ async def _lifespan(app: FastAPI):
         cart_worker = install_cart(service, app.state.http, app.state.tank)
         if cart_worker is not None:
             service.cart.paid_review = getattr(app.state, 'zinzan_paid_order_review', None)
+            # Zin.Zan's dealer step subscribes to Tank's signed bank-transfer events.
+            service.cart.bank_paid = getattr(app.state, 'zinzan_bank_paid', None)
+            service.cart.bank_expired = getattr(app.state, 'zinzan_bank_expired', None)
         with tenant_scope(None, administrative=True):
             tenants = await store.tenant_ids()
         nightly = [
