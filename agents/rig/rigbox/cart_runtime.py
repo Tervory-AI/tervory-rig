@@ -72,6 +72,7 @@ def install(service, http, tank):
     service.cart = Cart(service, Platforms(http, tank))
 
     service.cart.alert_http = PublicCommerceHTTP(http)
+    service.cart.tank = tank
 
     async def sweep_tenant(tenant):
         with tenant_scope(tenant):

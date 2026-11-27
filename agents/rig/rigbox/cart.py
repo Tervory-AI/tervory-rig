@@ -8,7 +8,7 @@ import secrets
 from datetime import datetime, timedelta, timezone
 from decimal import Decimal
 
-from rigbox import jurisdiction, tax_reports
+from rigbox import bank_transfer, jurisdiction, tax_reports
 from rigbox.cart_store import CartStore
 from rigbox.fulfilment import RigOrders
 from rigbox.quotes.senders import DeliveryError
@@ -53,6 +53,11 @@ def public_checkout(row):
                       number=row.get('paid_order_number', row['remote']['id']))
     if row.get('late_payment'):
         result['late_payment'] = True
+    if row.get('payment') == 'bank_transfer':
+        bank = row.get('bank_transfer') or {}
+        result['payment'] = 'bank_transfer'
+        result['holds'] = sorted(row.get('holds') or {})
+        result.update({key: bank[key] for key in ('payment_reference', 'due_at') if bank.get(key)})
     return result
 
 
@@ -77,6 +82,10 @@ class Cart:
         self.rows = CartStore(self.store)
         self.paid_review = None
         self.alert_http = None
+        # Pay by bank transfer: Tank's client and the subscribers to the signed paid/expired events.
+        self.tank = None
+        self.bank_paid = None
+        self.bank_expired = None
         self.fulfilment = RigOrders(self.store)
         from rigbox.savings import measured
         for name in ('add', 'remove', 'checkout', 'order', 'webhook', 'sweep'):
@@ -274,9 +283,39 @@ class Cart:
             raise CommerceError('recheck_changed')
         return await self.checkout(tenant, token, preview=preview)
 
-    async def checkout(self, tenant, token, *, preview=None):
+    async def bank_transfer_option(self, tenant, token):
+        """Shown beside the store's own checkout only when the store turned it on and its payee
+        is effective (Tank decides both). The saving comes only from the store's surcharge setting."""
+        config = await self.config(tenant)
+        cart = await self.rows.get(tenant, session_id(token)) or {'lines': []}
+        if not await bank_transfer.available(self, tenant, config):
+            return {'available': False}
+        lines = cart['lines']
+        currencies = {line['currency'] for line in lines}
+        result = {'available': True}
+        if len(currencies) == 1:
+            total = sum(Decimal(line['price']) * line['quantity'] for line in lines)
+            found = bank_transfer.saving(config, total, currencies.pop())
+            if found:
+                result['saving'] = found
+        return result
+
+    async def checkout_bank_transfer(self, tenant, token, buyer, *, preview=None):
+        config = await self.config(tenant)
+        buyer = bank_transfer.buyer_fields(buyer, config.get('platform'))
+        if not await bank_transfer.available(self, tenant, config):
+            raise CommerceError('bank_transfer_unavailable')
+        result = await self.checkout(tenant, token, preview=preview, buyer=buyer)
+        if result['state'] == bank_transfer.STATE:
+            await bank_transfer.request_invoice(self, tenant, result['id'])
+            row = await self.rows.get(tenant, result['id'])
+            result = public_checkout(row)
+        return result
+
+    async def checkout(self, tenant, token, *, preview=None, buyer=None):
         config = await self.config(tenant)
         identity = session_id(token)
+        payment = 'bank_transfer' if buyer is not None else None
         async with self.rows.lock(tenant, identity) as rows:
             cart = await rows.get(tenant, identity)
             if not cart or not cart['lines']:
@@ -285,6 +324,8 @@ class Cart:
                 old = await self.rows.get(tenant, cart['checkout'])
                 if old and old['state'] != 'expired':
                     if preview is not None and old.get('jurisdiction_preview') != preview:
+                        raise CommerceError('recheck_changed')
+                    if old.get('payment') != payment:
                         raise CommerceError('recheck_changed')
                     return public_checkout(old)
                 cart['checkout'] = None
@@ -314,6 +355,10 @@ class Cart:
                         'config': config, 'lines': checked, 'events': []}
             if preview is not None:
                 checkout['jurisdiction_preview'] = preview
+            if payment:
+                # Held from the start: nothing ships until Tank's signed paid event clears this reason.
+                checkout.update(payment=payment, holds={bank_transfer.HOLD: {'held_at': moment.isoformat()}},
+                                bank_transfer={'buyer': {'email': buyer['email']}})
             # Reservation is committed before the external create. A crash or
             # lost response leaves creating/create_unknown, never a second order.
             await self.rows.put(tenant, checkout['id'], checkout)
@@ -321,9 +366,14 @@ class Cart:
             await rows.put(tenant, identity, cart)
         async with self.rows.lock(tenant, checkout['id']) as rows:
             try:
-                checkout['remote'] = await platform.create(checkout['id'], checked, checked[0]['currency'])
-                checkout['remote']['reference'] = checkout['id']
-                checkout['state'] = 'pending'
+                if payment:
+                    checkout['remote'] = await platform.create_unpaid(checkout['id'], checked, checked[0]['currency'], buyer)
+                    checkout['remote']['reference'] = checkout['id']
+                    checkout['state'] = bank_transfer.STATE
+                else:
+                    checkout['remote'] = await platform.create(checkout['id'], checked, checked[0]['currency'])
+                    checkout['remote']['reference'] = checkout['id']
+                    checkout['state'] = 'pending'
             except Exception:
                 checkout['state'] = 'create_unknown'
             await rows.put(tenant, checkout['id'], checkout)
@@ -377,6 +427,8 @@ class Cart:
                 return row
         elif row['state'] != 'paid_pending':
             return row
+        if row.get('holds'):
+            return row  # Any open hold reason, such as awaiting_payment, stops fulfilment.
         if not row.get('jurisdiction_checked') and await self._needs_review(tenant, row, await self.restricted_skus(tenant)):
             held = copy.deepcopy(row)
             jurisdiction.hold(held, now)
@@ -436,7 +488,9 @@ class Cart:
                 continue
             async with self.rows.lock(tenant, candidate['id']) as rows:
                 row = await rows.get(tenant, candidate['id'])
-                if row['state'] in {'placed', 'needs_person', jurisdiction.HELD}:
+                if row['state'] in {'placed', 'needs_person', jurisdiction.HELD, bank_transfer.STATE}:
+                    continue  # A bank-transfer order is released only by Tank's signed paid event.
+                if row.get('payment') == 'bank_transfer':
                     continue
                 if row['state'] in {'paid_pending', 'placing'}:
                     continue
@@ -461,6 +515,12 @@ class Cart:
     async def sweep(self, tenant):
         """Called every second on the US box; only tenant-scoped reads/writes."""
         for candidate in await self.rows.checkouts(tenant):
+            if candidate['state'] == bank_transfer.STATE:
+                try:
+                    await bank_transfer.advance(self, tenant, candidate)
+                except Exception:
+                    continue  # The hold stays; Tank's signed event alone ends it.
+                continue
             if candidate['state'] == jurisdiction.HELD:
                 try:
                     await jurisdiction.advance(self, tenant, candidate)

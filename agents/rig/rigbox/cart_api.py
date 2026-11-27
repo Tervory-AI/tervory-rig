@@ -44,7 +44,8 @@ async def failure(request, exc):
 async def action(service, tenant, operation, data):
     await service.config(tenant)
     allowed = {'session': set(), 'view': {'session', 'product_id', 'recheck'}, 'add': {'session', 'product_id', 'quantity', 'back_order', 'line_id'},
-               'remove': {'session', 'line_id'}, 'checkout': {'session'}, 'order': {'session', 'checkout_id'}}
+               'remove': {'session', 'line_id'}, 'checkout': {'session'}, 'order': {'session', 'checkout_id'},
+               'bank-transfer': {'session'}, 'checkout-bank-transfer': {'session', 'buyer'}}
     if operation not in allowed or set(data) - allowed[operation]:
         raise CommerceError('invalid')
     token = data.get('session')
@@ -60,6 +61,10 @@ async def action(service, tenant, operation, data):
         result = await service.remove(tenant, token, data.get('line_id'))
     elif operation == 'checkout':
         result = await service.checkout(tenant, token)
+    elif operation == 'bank-transfer':
+        result = await service.bank_transfer_option(tenant, token)
+    elif operation == 'checkout-bank-transfer':
+        result = await service.checkout_bank_transfer(tenant, token, data.get('buyer'))
     else:
         result = await service.order(tenant, token, data.get('checkout_id'))
     return result
@@ -85,7 +90,8 @@ async def shopper_cart(operation: str, request: Request):
 async def commerce_operation(service, tenant, operation, data):
     if operation == 'connect' and not data:
         config = await service.store.commerce_config(tenant)
-        return {key: config[key] for key in ('platform', 'site', 'store_hash', 'delivery', 'jurisdiction_timeout_seconds') if key in config}
+        return {key: config[key] for key in ('platform', 'site', 'store_hash', 'delivery', 'jurisdiction_timeout_seconds',
+                                             'card_surcharge') if key in config}
     if operation == 'connect':
         data = {'mode': 'cart', 'region': 'US', 'vault_name': 'rig-commerce-' + str(data.get('platform', '')), **data}
         return await service.connect(tenant, data)
@@ -101,6 +107,20 @@ async def commerce_operation(service, tenant, operation, data):
         if set(data) != {'tenant_id', 'site'} or data['tenant_id'] != tenant:
             raise CommerceError('store_mismatch')
         return await live_proof(service, tenant, data['site'])
+    if operation == 'bank-transfer-surcharge':
+        # The card surcharge the store's own checkout adds, so the option can show the saving.
+        from rigbox.bank_transfer import surcharge_setting
+        surcharge = surcharge_setting(data)
+        async with service.rows.lock(tenant, 'connect'):
+            config = await service.store.commerce_config(tenant)
+            config = {key: value for key, value in config.items() if key != 'card_surcharge'}
+            await service.store.save_commerce_config(tenant, {**config, **({'card_surcharge': surcharge} if surcharge else {})})
+        return {'saved': True}
+    if operation == 'bank-transfer-proof':
+        from rigbox.bank_transfer import live_proof as bank_proof
+        if set(data) != {'tenant_id', 'site'} or data['tenant_id'] != tenant:
+            raise CommerceError('store_mismatch')
+        return await bank_proof(service, tenant, data['site'])
     if operation == 'jurisdiction-timeout':
         timeout = data.get('seconds')
         if set(data) != {'seconds'} or type(timeout) is not int or timeout <= 0:
