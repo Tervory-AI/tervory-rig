@@ -91,5 +91,16 @@
   "tests/test_rig_supply_locate.py",
   "tests/test_rig_tax_reports.py",
   "tests/test_rig_v5_page.py",
-  "tests/test_rig_vendor_clients.py"
+  "tests/test_rig_vendor_clients.py",
+  "tests/gates78/products/test_rig.py",
+  "tests/test_rig_3d_batch.py",
+  "tests/test_rig_gates_7_8.py",
+  "tests/test_rig_gates_7_8_hardening.py",
+  "tests/test_rig_memory_hermes_contract.py",
+  "tests/test_rig_offline_box_journey.py",
+  "tests/test_rig_packaged_memory.py",
+  "tests/test_rig_private_nonce_storage.py",
+  "tests/test_rig_command_corridor.py",
+  "tests/test_rig_label_families.py",
+  "tests/test_rig_images.py"
 ]

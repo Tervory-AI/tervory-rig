@@ -63,11 +63,14 @@ def main():
             if not (browser_tools / module).is_dir():
                 raise SystemExit('Install browser tools with npm ci --ignore-scripts --prefix scripts/browser-check')
             env[variable] = str(browser_tools / module)
-        for name in ('POOL_SCHEMA_DATABASE_URL', 'RIG_TEST_DATABASE_URL'):
+        # Gate 7/8's real Hermes/SQL stack uses the same disposable database (as in Tank's CI).
+        if env.get('POOL_SCHEMA_DATABASE_URL'):
+            env.setdefault('MEMORY_TEST_DATABASE_URL', env['POOL_SCHEMA_DATABASE_URL'])
+        for name in ('POOL_SCHEMA_DATABASE_URL', 'RIG_TEST_DATABASE_URL', 'MEMORY_TEST_DATABASE_URL'):
             if not env.get(name):
                 raise SystemExit(name + ' must name a disposable local PostgreSQL database')
         from urllib.parse import urlsplit
-        for name in ('POOL_SCHEMA_DATABASE_URL', 'RIG_TEST_DATABASE_URL'):
+        for name in ('POOL_SCHEMA_DATABASE_URL', 'RIG_TEST_DATABASE_URL', 'MEMORY_TEST_DATABASE_URL'):
             if urlsplit(env[name]).hostname not in ('localhost', '127.0.0.1', '::1'):
                 raise SystemExit(name + ' must use loopback TCP (the tests derive database URLs)')
         tests = json.loads((ROOT / 'scripts/test-files.json').read_text())
@@ -91,7 +94,9 @@ def main():
                 standalone_code = result.returncode
         common = [sys.executable, '-m', 'pytest', '-q', '-ra', '-n', '2', '--dist=loadfile',
                   '--disable-socket', '--allow-unix-socket', '--allow-hosts=127.0.0.1,localhost,::1',
-                  '--timeout=120']
+                  # Tank's offline suite gives each test 300 seconds (SUITE_TEST_TIMEOUT); the L1
+                  # golden acceptance runs a nested 578-record suite that needs more than 120 on CI.
+                  '--timeout=300']
         # As in Tank's separate forge-image job, the actual CPU tool pipeline
         # runs without collecting Tank fixtures that set placeholder API keys.
         forge = ['tests/test_rig_forge_pipeline.py']

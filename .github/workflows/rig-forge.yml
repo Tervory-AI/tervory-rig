@@ -5,8 +5,8 @@ on:
       - agents/rig/forge/**
       - agents/rig/rig_brain/**
       - agents/rig/docker-compose.yml
-      - tank/rig_forge_routes.py
-      - ops/seal-check.sh
+      - vendor/tervory-tank/tank/rig_forge_routes.py
+      - vendor/tervory-tank/ops/seal-check.sh
       - tests/test_rig_forge*.py
       - .github/workflows/rig-forge.yml
 concurrency:
@@ -29,7 +29,7 @@ jobs:
         run: |
           docker run --rm --network none --cap-drop ALL --security-opt no-new-privileges \
             --read-only --tmpfs /tmp:rw,nosuid,nodev,size=1g,uid=1000,gid=1000 \
-            -v "$PWD:/repo:ro" -w /repo -e PYTHONPATH=/repo:/repo/tank:/app \
+            -v "$PWD:/repo:ro" -w /repo -e PYTHONPATH=/repo:/repo/vendor/tervory-tank/tank:/repo/vendor/tervory-tank/agents/_chassis:/app \
             tervory-rig-forge:ci python -m pytest -q -p no:cacheprovider \
             tests/test_rig_forge_geometry.py tests/test_rig_forge_pipeline.py tests/test_rig_forge_gpu.py \
             tests/test_rig_forge_review.py tests/test_rig_forge_gpu_artifacts.py tests/test_rig_forge_relay.py tests/test_rig_forge_job_state.py

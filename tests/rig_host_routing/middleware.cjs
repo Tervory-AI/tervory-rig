@@ -1,6 +1,8 @@
-// Exercise navigation in a configured workspace without credentials or network access.
+// Execute the real middleware and host rewrite functions; mock only Trigger sign-in/Next transport.
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
+const path = require('node:path');
+Object.assign(process.env, {TANK_URL:'http://placeholder-tank:8000',TANK_API_KEY:'placeholder-workspace-key',TRIGGER_SIGNIN_WORKSPACE_SECRET:'placeholder-session-key'});
 const { createRequire } = require('node:module');
 const ts = createRequire(process.cwd() + '/workspace/package.json')('typescript');
 function load(file, dependencies) {
@@ -9,19 +11,22 @@ function load(file, dependencies) {
   }).outputText;
   const module = { exports: {} };
   new Function('require', 'module', 'exports', code)(name => {
-    assert.ok(Object.hasOwn(dependencies, name), `Unexpected dependency: ${name}`);
-    return dependencies[name];
+    if (Object.hasOwn(dependencies, name)) return dependencies[name];
+    if (name.startsWith('.')) return load(path.resolve(path.dirname(file), name+'.ts'), dependencies);
+    assert.fail(`Unexpected dependency: ${name}`);
   }, module, module.exports);
   return module.exports;
 }
 const hosts = load('workspace/lib/product-hosts.ts', {});
+const origin = load('workspace/lib/workspace-origin.ts', {'./product-hosts': hosts});
+const setup = load('workspace/lib/workspace-setup.ts', {});
+const requestHelpers = load('workspace/lib/request.ts', {});
 let signed = true;
 const middleware = load('workspace/middleware.ts', {
   '@/lib/product-hosts': hosts,
-  './lib/workspace-origin': load('workspace/lib/workspace-origin.ts', {'./product-hosts': hosts}),
-  './lib/signin-cookies': load('workspace/lib/signin-cookies.ts', {}),
-  './lib/workspace-setup': {workspaceSetupMessage: () => null},
-  './lib/request': {fetchWithDeadline: () => assert.fail('Unexpected network request during navigation')},
+  './lib/workspace-origin': origin,
+  './lib/request': requestHelpers,
+  './lib/workspace-setup': { workspaceSetupMessage: () => setup.workspaceSetupMessage({ TANK_URL: 'http://tank:8000', TANK_API_KEY: 'placeholder-key', TRIGGER_SIGNIN_WORKSPACE_SECRET: 'placeholder-secret' }) },
   'next-auth/jwt': {getToken: async () => signed ? {principal: {expiresAt: Date.now() + 3600000}} : null},
   'next/server': { NextResponse: {
     rewrite: url => ({ type: 'rewrite', url: url.href }),
@@ -32,12 +37,7 @@ const middleware = load('workspace/middleware.ts', {
 function request(path, forwarded = true) {
   const nextUrl = new URL('http://0.0.0.0:3000' + path);
   nextUrl.clone = () => new URL(nextUrl);
-  return {
-    method: 'GET',
-    nextUrl,
-    cookies: {get: () => undefined},
-    headers: new Headers(forwarded ? { 'x-forwarded-host': 'rig.tervory.com', host: 'internal:3000' } : { host: 'rig.tervory.com' }),
-  };
+  return { nextUrl, method:'GET', url:nextUrl.href, cookies: {get: () => undefined}, headers: new Headers(forwarded ? { 'x-forwarded-host': 'rig.tervory.com', host: 'internal:3000' } : { host: 'rig.tervory.com' }) };
 }
 (async () => {
   for (const forwarded of [true, false]) {
