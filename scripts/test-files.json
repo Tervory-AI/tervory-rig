@@ -54,6 +54,7 @@
   "tests/test_rig_gold.py",
   "tests/test_rig_isolation.py",
   "tests/test_rig_journey.py",
+  "tests/test_rig_jurisdiction.py",
   "tests/test_rig_l1.py",
   "tests/test_rig_landing_overflow.py",
   "tests/test_rig_locate_checkout.py",
