@@ -331,7 +331,7 @@ async def test_setting_off_queues_nothing_and_calls_nothing(monkeypatch):
 
 
 @pytest.mark.asyncio
-async def test_paid_webhook_queues_once_fulfils_first_then_404_then_success(monkeypatch, caplog):
+async def test_paid_webhook_holds_alcohol_and_queues_once_then_404_then_success(monkeypatch, caplog):
     monkeypatch.setenv(tax_reports.SETTING, '1')
     caplog.set_level(logging.DEBUG)
     cart, client, checkout, clock = await paid_cart(monkeypatch, regulated='alcohol')
@@ -341,7 +341,11 @@ async def test_paid_webhook_queues_once_fulfils_first_then_404_then_success(monk
         raw = b'{"id":501}'
         await cart.webhook(TENANT, raw, signed(raw))
         await cart.webhook(TENANT, raw, signed(raw))  # Store retries the same webhook.
-        assert (await cart.rows.get(TENANT, checkout['id']))['state'] == 'placed'
+        order = await cart.rows.get(TENANT, checkout['id'])
+        assert order['state'] == 'held_jurisdiction_check'
+        assert order['jurisdiction']['status'] == 'pending'
+        assert order['lines'][0]['regulated_class'] == 'alcohol'
+        assert all(not line.get('fulfilment_state') for line in order['lines'])
         jobs = await queued(cart)
         assert len(jobs) == 1 and jobs[0]['report'] is None and fake_tank.bodies == []
         assert await cart.store.commerce_config(OTHER) == {'mode': 'quote'} and await cart.rows.prefixed(OTHER, 'tx_') == []

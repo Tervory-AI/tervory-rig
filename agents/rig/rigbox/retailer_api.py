@@ -15,7 +15,7 @@ from rigbox.service import RigError
 from rigbox.quotes.senders import DeliveryError
 
 router = APIRouter()
-OPERATIONS = {"exchange-validate", "exchange-page", "exchange-row", "room-archive", "commerce-connect", "commerce-orders", "store-delivery", "confirm-store-payment", "panel", "settings", "embed-keys", "import", "delete-products", "mapping", "price-rule", "exchange-rate", "templates", "approve", "reject", "suggest", "tiger", "watch-tenants", "watch-products", "watch-context"}
+OPERATIONS = {"exchange-validate", "exchange-page", "exchange-row", "room-archive", "commerce-connect", "commerce-orders", "jurisdiction-timeout", "store-delivery", "confirm-store-payment", "panel", "settings", "embed-keys", "import", "delete-products", "mapping", "price-rule", "exchange-rate", "templates", "approve", "reject", "suggest", "tiger", "watch-tenants", "watch-products", "watch-context"}
 
 
 @router.post("/internal/retailer/{operation}")
@@ -50,7 +50,7 @@ async def retailer_operation(operation: str, request: Request) -> JSONResponse:
         if operation == "room-archive":
             from rigbox.rooms import archive
             result = await archive(service, tenant)
-        elif operation in {"commerce-connect", "commerce-orders", "store-delivery"}:
+        elif operation in {"commerce-connect", "commerce-orders", "jurisdiction-timeout", "store-delivery"}:
             from rigbox.cart_api import cart, commerce_operation
             from rigbox.commerce import CommerceError
             try:
