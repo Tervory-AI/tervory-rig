@@ -3,8 +3,7 @@
 FROM python:3.12-slim
 WORKDIR /app
 COPY vendor/tervory-tank/agents/_chassis/requirements.txt .
-COPY agents/rig/requirements.savings.txt .
-RUN pip install --no-cache-dir -r requirements.txt -r requirements.savings.txt \
+RUN pip install --no-cache-dir -r requirements.txt \
     && useradd --create-home --uid 1000 agent \
     && mkdir -p /data \
     && chown agent:agent /data
