@@ -19,6 +19,7 @@
   "tests/test_rig_cart.py",
   "tests/test_rig_cart_admin.py",
   "tests/test_rig_cart_postgres.py",
+  "tests/test_rig_catalogue_exchange.py",
   "tests/test_rig_closest.py",
   "tests/test_rig_cn_archon.py",
   "tests/test_rig_confirmation_command.py",
