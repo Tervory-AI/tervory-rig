@@ -1458,5 +1458,7 @@
   "tests/tank_routing/litellm_probe.py",
   "tank/training_jobs/budget.py",
   "tank/client_signon.py",
-  "tank/signon_registration.py"
+  "tank/signon_registration.py",
+  "tank/trigger_bank_contract.py",
+  "tank/trigger_bank_transfer.py"
 ]
