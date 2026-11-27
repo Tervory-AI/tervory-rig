@@ -12,6 +12,8 @@ from urllib.parse import urlunsplit
 import pytest
 from fastapi.testclient import TestClient
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "agents/rig"))
+
 from rigbox.configuration import GROUPS, report, startup_missing
 from rigbox.dry_run import JOBS, TENANT, database, local_database, offline_network
 from rigbox.retailer import Retailer
@@ -163,8 +165,9 @@ async def test_forge_missing_storage_and_gpu_settings_never_launch(monkeypatch, 
     async with service.lifespan(service.app):
         result = await service.configuration()
         assert result['storage']['missing_settings'] == list(GROUPS['storage'])
-        # The provider token is now owned by Tank, never installed in Forge.
+        # Provider credentials live in Tank; Forge only receives its namespace.
         assert result['gpu']['missing_settings'] == ['HF_JOBS_NAMESPACE']
+        assert 'HF_JOBS_TOKEN' not in json.dumps(result)
         with pytest.raises(HTTPException) as error:
             await service.submit(job())
         assert error.value.status_code == 503

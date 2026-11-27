@@ -1,0 +1,41 @@
+# Rig's images (founder, 25 Nov 2026: each product builds its own image). On a push to main,
+# Tank's reusable product-image.yml runs scripts/check.sh, pushes the image and opens a Tank pull
+# request that bumps its line in ops/servers/products-lock.json. Nothing ships until the founder
+# merges that: release.py refuses any other digest.
+#   room:  ghcr.io/tervory-ai/rig (agent-rig), from Dockerfile; the lock PR also replaces Tank's
+#          agents/rig mirror with this commit's tree.
+#   forge: ghcr.io/tervory-ai/rig-forge (rig-forge and rig-forge-egress), from Dockerfile.forge.
+# The browser and its gateway are Base's shared images, which Tank still builds.
+# Pinned to the Tank commit that last changed product-image.yml (Tank #904).
+name: image
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  room:
+    uses: Tervory-AI/tervory-tank/.github/workflows/product-image.yml@469a28a6d8c0c0173b5b60ed7b71a156b05d5205
+    permissions:
+      contents: read
+      packages: write
+    with:
+      product: rig
+      dockerfile: Dockerfile
+      mirror: agents/rig
+    secrets:
+      TANK_LOCK_PR_TOKEN: ${{ secrets.TANK_LOCK_PR_TOKEN }}
+  forge:
+    uses: Tervory-AI/tervory-tank/.github/workflows/product-image.yml@469a28a6d8c0c0173b5b60ed7b71a156b05d5205
+    permissions:
+      contents: read
+      packages: write
+    with:
+      product: rig-forge
+      dockerfile: Dockerfile.forge
+    secrets:
+      TANK_LOCK_PR_TOKEN: ${{ secrets.TANK_LOCK_PR_TOKEN }}

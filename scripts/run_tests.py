@@ -63,11 +63,14 @@ def main():
             if not (browser_tools / module).is_dir():
                 raise SystemExit('Install browser tools with npm ci --ignore-scripts --prefix scripts/browser-check')
             env[variable] = str(browser_tools / module)
-        for name in ('POOL_SCHEMA_DATABASE_URL', 'RIG_TEST_DATABASE_URL'):
+        # Gate 7/8's real Hermes/SQL stack uses the same disposable database (as in Tank's CI).
+        if env.get('POOL_SCHEMA_DATABASE_URL'):
+            env.setdefault('MEMORY_TEST_DATABASE_URL', env['POOL_SCHEMA_DATABASE_URL'])
+        for name in ('POOL_SCHEMA_DATABASE_URL', 'RIG_TEST_DATABASE_URL', 'MEMORY_TEST_DATABASE_URL'):
             if not env.get(name):
                 raise SystemExit(name + ' must name a disposable local PostgreSQL database')
         from urllib.parse import urlsplit
-        for name in ('POOL_SCHEMA_DATABASE_URL', 'RIG_TEST_DATABASE_URL'):
+        for name in ('POOL_SCHEMA_DATABASE_URL', 'RIG_TEST_DATABASE_URL', 'MEMORY_TEST_DATABASE_URL'):
             if urlsplit(env[name]).hostname not in ('localhost', '127.0.0.1', '::1'):
                 raise SystemExit(name + ' must use loopback TCP (the tests derive database URLs)')
         tests = json.loads((ROOT / 'scripts/test-files.json').read_text())

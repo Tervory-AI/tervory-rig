@@ -1,0 +1,41 @@
+"""Rig's image workflow builds every Rig image Tank's release takes from products-lock.json."""
+import importlib.util
+import re
+from pathlib import Path
+
+import yaml
+
+ROOT = Path(__file__).resolve().parents[1]
+spec = importlib.util.spec_from_file_location("product_dockerfiles", ROOT / "scripts/product_dockerfiles.py")
+dockerfiles = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(dockerfiles)
+
+
+def test_image_dockerfiles_are_the_room_dockerfiles_at_root_paths():
+    for name, build in dockerfiles.FILES.items():
+        assert (ROOT / name).read_text() == build(), name
+    room = (ROOT / "Dockerfile").read_text()
+    assert "COPY _chassis/" not in room and "COPY rig/" not in room
+    assert "COPY vendor/tervory-tank/agents/_chassis/chassis /app/chassis" in room
+    forge = (ROOT / "Dockerfile.forge").read_text()
+    assert "COPY agents/rig/forge /app/forge/" in forge and "AS test" not in forge
+    assert forge.rstrip().endswith('"--no-proxy-headers"]')
+
+
+def test_every_rig_release_image_is_built_by_tanks_pinned_product_workflow():
+    workflow = yaml.safe_load((ROOT / ".github/workflows/image.yml").read_text())
+    events = workflow.get("on", workflow.get(True))
+    assert set(events) == {"push", "workflow_dispatch"} and events["push"]["branches"] == ["main"]
+    built = {}
+    for job in workflow["jobs"].values():
+        uses = job["uses"]
+        match = re.fullmatch(r"Tervory-AI/tervory-tank/\.github/workflows/product-image\.yml@([0-9a-f]{40})", uses)
+        assert match, uses
+        assert job["permissions"] == {"contents": "read", "packages": "write"}
+        assert job["secrets"] == {"TANK_LOCK_PR_TOKEN": "${{ secrets.TANK_LOCK_PR_TOKEN }}"}
+        built[job["with"]["product"]] = job["with"]
+    # agent-rig runs ghcr.io/tervory-ai/rig (Tank keeps agents/rig as its mirror); rig-forge and
+    # rig-forge-egress run ghcr.io/tervory-ai/rig-forge.
+    assert built == {"rig": {"product": "rig", "dockerfile": "Dockerfile", "mirror": "agents/rig"},
+                     "rig-forge": {"product": "rig-forge", "dockerfile": "Dockerfile.forge"}}
+    assert len({job["uses"] for job in workflow["jobs"].values()}) == 1

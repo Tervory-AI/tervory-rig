@@ -87,18 +87,27 @@ def model_result(result):
     if run is None:
         return
     try:
+        ids = result.get('ledger_ids') or [result['ledger_id']]
+        run.setdefault('model_ledger_ids', []).extend(str(UUID(str(value))) for value in ids)
+        run['tokens_in'] += int(result.get('tokens_in') or 0)
+        run['tokens_out'] += int(result.get('tokens_out') or 0)
         value = Decimal(str(result.get('cost_usd', result.get('cost'))))
         if not value.is_finite() or value < 0:
             raise ValueError('Unknown cost')
         run['_model_cost'] = run.get('_model_cost', Decimal(0)) + value
         if not run.get('_model_unknown'):
             run['cost'], run['cost_status'] = str(run['_model_cost']), 'recorded'
-        run['tokens_in'] += int(result.get('tokens_in') or 0)
-        run['tokens_out'] += int(result.get('tokens_out') or 0)
-        run.setdefault('model_ledger_ids', []).append(str(UUID(str(result['ledger_id']))))
     except (ValueError, TypeError, KeyError, InvalidOperation):
         run['_model_unknown'] = True
         run['cost'], run['cost_status'] = None, 'unknown'
+
+
+def memory_result():
+    """A verified stored answer has no new model spend; the outbox books code."""
+    run = active.get()
+    if run is not None and not run.get('_model_unknown'):
+        run['cost'] = str(run.get('_model_cost', Decimal(0)))
+        run['cost_status'] = 'recorded'
 
 
 async def publish(service, receipt):
@@ -227,6 +236,9 @@ def measured(service, action, call):
 
 
 def instrument(service):
+    from rig_memory import memory_enabled
+    if not memory_enabled():
+        return
     for name in ACTIONS:
         call = getattr(service, name, None)
         if call is not None:

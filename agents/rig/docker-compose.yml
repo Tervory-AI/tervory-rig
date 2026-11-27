@@ -7,6 +7,7 @@
 
 services:
   agent-rig:
+    image: ghcr.io/tervory-ai/tervory-tank/rig-agent-rig:live
     build:
       context: ..
       dockerfile: rig/Dockerfile
@@ -43,6 +44,10 @@ services:
       RIG_QUOTE_RETENTION_DAYS: ${RIG_QUOTE_RETENTION_DAYS:-30}
       RIG_FORGE_TRELLIS_ENABLED: ${RIG_FORGE_TRELLIS_ENABLED:-false}
       HERMES_URL: http://hermes:8000
+      # SETTING RIG_BRAIN_ENABLED — opt-in; default false (nothing switches on).
+      RIG_BRAIN_ENABLED: ${RIG_BRAIN_ENABLED:-false}
+      # SETTING RIG_MEMORY_ENABLED — global memory switch; opt-in only.
+      RIG_MEMORY_ENABLED: ${RIG_MEMORY_ENABLED:-false}
       DATA_DIR: /data
     volumes:
       - agent_rig_data:/data
@@ -78,6 +83,9 @@ services:
     cap_drop: [ALL]
 
   rig-brain:
+    # FRAME brain — opt-in compose profile; nothing switches on by default.
+    profiles: [brain]
+    image: ghcr.io/tervory-ai/tervory-tank/rig-rig-brain:live
     build:
       context: ../..
       dockerfile: agents/rig/Dockerfile.brain
@@ -89,6 +97,7 @@ services:
       TANK_KEY: ${TANK_KEY_RIG:-}
       TANK_REGION: ${TANK_REGION:-us-east}
       HERMES_URL: http://hermes:8000
+      RIG_MEMORY_ENABLED: ${RIG_MEMORY_ENABLED:-false}
       RIG_BROWSER_URL: http://rig-browser-gateway:3000
       RIG_SANDBOX_URL: http://rig-sandbox:8002
       SANDBOX_KEY: ${SANDBOX_KEY_RIG:?Set the Rig-only sandbox key}
@@ -109,7 +118,10 @@ services:
     cap_drop: [ALL]
 
   rig-sandbox:
+    # FRAME brain — sandbox only starts with the opt-in brain profile.
+    profiles: [brain]
     # The exact Base WASI runtime; a separate container and internal network.
+    image: ghcr.io/tervory-ai/tervory-tank/rig-rig-sandbox:live
     build:
       context: ../..
       dockerfile: agents/base/Dockerfile.sandbox
@@ -134,6 +146,7 @@ services:
     cap_drop: [ALL]
 
   rig-browser:
+    image: ghcr.io/tervory-ai/tervory-tank/rig-rig-browser:live
     build:
       context: ../..
       dockerfile: agents/base/Dockerfile.browser
@@ -157,6 +170,7 @@ services:
     cap_drop: [ALL]
 
   rig-browser-gateway:
+    image: ghcr.io/tervory-ai/tervory-tank/rig-rig-browser-gateway:live
     build:
       context: ../..
       dockerfile: agents/base/Dockerfile.gateway
@@ -179,6 +193,7 @@ services:
 
   # RIG-5F: only the brain shares this control network with the forge.
   rig-forge:
+    image: ghcr.io/tervory-ai/tervory-tank/rig-rig-forge:live
     build:
       context: ./forge
       dockerfile: Dockerfile
@@ -213,6 +228,7 @@ services:
     cap_drop: [ALL]
 
   rig-forge-egress:
+    image: ghcr.io/tervory-ai/tervory-tank/rig-rig-forge-egress:live
     build:
       context: ./forge
       dockerfile: Dockerfile

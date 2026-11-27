@@ -5,6 +5,8 @@ on:
     paths:
       - "workspace/app/rig/admin/**"
       - "workspace/lib/tank.ts"
+      - "vendor/tervory-tank/workspace/app/rig/admin/**"
+      - "vendor/tervory-tank/workspace/lib/tank.ts"
       - "tests/rig_feeds_admin*"
       - ".github/workflows/rig-admin-review.yml"
 
@@ -24,14 +26,13 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
         with:
           node-version: "22"
+      # The Rig admin pages are Workspace's (Tank mirror); this repo checks them at the
+      # source-verified vendored Tank commit, laid out at the paths the tests read.
+      - name: Lay out the vendored Workspace at its original path
+        run: python3 scripts/check_vendor.py && cp -R vendor/tervory-tank/workspace workspace
       - name: Install Workspace dependencies
         working-directory: workspace
-        run: |
-          if [ -f package-lock.json ]; then
-            npm ci --no-audit --no-fund
-          else
-            npm install --no-package-lock --no-audit --no-fund
-          fi
+        run: npm ci --no-audit --no-fund
       - name: Check real Tank helper and retailer route
         run: node tests/rig_feeds_admin_route.test.cjs
       - name: Install pinned review browser
