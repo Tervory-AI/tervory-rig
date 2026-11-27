@@ -39,3 +39,9 @@ if ! command -v blender >/dev/null; then
   [[ -d .tmp/forge-tools/bin ]] || python agents/rig/forge/install_tools.py .tmp/forge-tools
   export PATH="$PWD/.tmp/forge-tools/bin:$PATH"
 fi
+# The offline-box journey runs the room inside a user and network namespace (unshare -rn).
+# GitHub's Ubuntu 24.04 runners restrict unprivileged user namespaces by default; on that
+# disposable runner only, lift the restriction for this job.
+if [[ ${GITHUB_ACTIONS:-} == true ]] && ! unshare -rn true 2>/dev/null && sudo -n true 2>/dev/null; then
+  sudo -n sysctl -q -w kernel.apparmor_restrict_unprivileged_userns=0
+fi

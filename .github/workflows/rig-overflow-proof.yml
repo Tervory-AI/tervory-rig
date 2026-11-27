@@ -3,6 +3,7 @@ on:
   pull_request:
     paths:
       - tests/test_rig_landing_overflow.py
+      - vendor/tervory-tank/tests/conftest.py
       - agents/rig/rigbox/page/v5/**
       - .github/workflows/rig-overflow-proof.yml
 permissions:
@@ -21,6 +22,8 @@ jobs:
       - run: |
           pip install --require-hashes --only-binary=:all: -r tests/rig-overflow-requirements.lock
       - run: python -m playwright install --with-deps chromium
+      - name: Lay out Tank's verified test harness (its real_chromium fixture) at its original path
+        run: python3 scripts/check_vendor.py && cp vendor/tervory-tank/tests/conftest.py tests/conftest.py
       - name: Compare the original and contained viewport
         run: |
           mkdir -p .tmp

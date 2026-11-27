@@ -94,7 +94,9 @@ def main():
                 standalone_code = result.returncode
         common = [sys.executable, '-m', 'pytest', '-q', '-ra', '-n', '2', '--dist=loadfile',
                   '--disable-socket', '--allow-unix-socket', '--allow-hosts=127.0.0.1,localhost,::1',
-                  '--timeout=120']
+                  # Tank's offline suite gives each test 300 seconds (SUITE_TEST_TIMEOUT); the L1
+                  # golden acceptance runs a nested 578-record suite that needs more than 120 on CI.
+                  '--timeout=300']
         # As in Tank's separate forge-image job, the actual CPU tool pipeline
         # runs without collecting Tank fixtures that set placeholder API keys.
         forge = ['tests/test_rig_forge_pipeline.py']
