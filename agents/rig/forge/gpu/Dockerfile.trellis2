@@ -11,6 +11,7 @@ ENV TORCH_CUDA_ARCH_LIST="8.0;8.6;8.9;9.0" MAX_JOBS=2 \
 RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates git build-essential libjpeg-dev libgl1 \
     && python -m pip install --no-cache-dir --require-hashes -r gpu/requirements.lock \
     && python gpu/install_sources.py gpu/sources.lock.json \
+    && git -C /opt/trellis2 apply /opt/forge/gpu/trellis-transformers-5.patch \
     && python -c "from gpu.install_sources import install; import json; from pathlib import Path; install(json.loads(Path('gpu/flash-attn.lock.json').read_text()), Path('/opt/flash-attn'))" \
     && python -m pip install --no-deps --no-build-isolation /opt/flash-attn /opt/nvdiffrast \
        /opt/nvdiffrec /opt/cumesh /opt/flexgemm /opt/utils3d /opt/trellis2/o-voxel \
