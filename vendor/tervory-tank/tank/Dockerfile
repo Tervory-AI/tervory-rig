@@ -1,15 +1,20 @@
 # syntax=docker/dockerfile:1
-FROM python:3.12-slim
+FROM node:22.23.4-bookworm-slim@sha256:ea11b74b986d520137cdef9a5346e447a00f275ecc4abc0055b7151226231e09 AS widget
+WORKDIR /widget
+COPY customer_widget/package*.json ./
+RUN npm ci --ignore-scripts --no-audit --no-fund
+
+FROM python:3.12-slim@sha256:191083cdf6c7bda8c76158983163ead5d5cf7b77cf3033e805bb0f5296f51b4b
 WORKDIR /app
-COPY requirements.txt constraints-langgraph.txt ./
-COPY requirements-routellm.txt requirements-routellm-wheel.txt routellm_build.py semantic_encoder.py ./
+COPY requirements.lock constraints-langgraph.txt ./
+COPY requirements-routellm.txt requirements-routellm.lock requirements-routellm-wheel.lock routellm_build.py semantic_encoder.py ./
 # Heavy dependencies and both CPU models install BEFORE the code is copied,
 # so an ordinary code change reuses this cached layer instead of reinstalling ~2 GB.
 # Optional trust bundle for managed cloud builds; never retained in a layer.
 RUN --mount=type=secret,id=proxy_ca \
     if [ -f /run/secrets/proxy_ca ]; then export PIP_CERT=/run/secrets/proxy_ca SSL_CERT_FILE=/run/secrets/proxy_ca; fi; \
-    pip install --no-cache-dir -r requirements.txt -r requirements-routellm.txt && \
-    pip install --no-cache-dir --no-deps --require-hashes -r requirements-routellm-wheel.txt && \
+    pip install --no-cache-dir --require-hashes --extra-index-url https://download.pytorch.org/whl/cpu -c constraints-langgraph.txt -r requirements.lock -r requirements-routellm.lock && \
+    pip install --no-cache-dir --no-deps --require-hashes -r requirements-routellm-wheel.lock && \
     python routellm_build.py /opt/routellm && \
     python semantic_encoder.py
 # Keep the HF Jobs SDK separate from the pinned CPU routing dependencies.
@@ -26,8 +31,13 @@ RUN python -m venv /opt/deepeval && \
 ENV TANK_DEEPEVAL_PYTHON=/opt/deepeval/bin/python DEEPEVAL_TELEMETRY_OPT_OUT=YES
 # Every Tank module is copied by pattern, so a PR that adds a module never edits this line
 # (it used to be a hand-kept list that clashed on almost every Tank PR).
+COPY --from=widget /widget/node_modules/oidc-client-ts/dist/browser/oidc-client-ts.min.js ./customer_widget/oidc-client-ts.min.js
+COPY --from=widget /widget/node_modules/oidc-client-ts/LICENSE ./customer_widget/LICENSE
+COPY --from=widget /widget/node_modules/jwt-decode/LICENSE ./customer_widget/jwt-decode.LICENSE
+COPY customer_widget/widget.js ./customer_widget/
 COPY *.py schema.sql cl100k_base.tiktoken cl100k_base.LICENSE ./
 COPY model_candidates.csv ./
+COPY tax_data ./tax_data
 COPY command_tools ./command_tools
 COPY fonts ./fonts
 COPY skills ./skills
