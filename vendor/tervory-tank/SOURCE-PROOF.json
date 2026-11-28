@@ -145,6 +145,10 @@
       "mode": "100644",
       "oid": "8fc1a673e32ce48a68305b468a73669cc34c7afa"
     },
+    "agents/_chassis/chassis/task_identity.py": {
+      "mode": "100644",
+      "oid": "27de32bbaeca5cc340fb98d3d4f9977dc055d558"
+    },
     "agents/_chassis/chassis/tenant_db.py": {
       "mode": "100644",
       "oid": "18d72687ab0e33ba52860641e14c851ef02be1d2"
@@ -1456,6 +1460,10 @@
     "tank/radix_watch.py": {
       "mode": "100644",
       "oid": "96f997be23660346def4f3e8cff3cdb9190a3325"
+    },
+    "tank/request_identity.py": {
+      "mode": "100644",
+      "oid": "f903f184b959e82e879512bcc45f2e95dbc4e965"
     },
     "tank/request_router.py": {
       "mode": "100644",
@@ -3544,6 +3552,10 @@
     "tank/zinzan_edge.py": {
       "mode": "100644",
       "oid": "454603e99630be672ac20b7e90fe7270d818e1ce"
+    },
+    "tank/zinzan_live.py": {
+      "mode": "100644",
+      "oid": "a0213f40e6fe4c41f21fad92b3392acf192e17a1"
     },
     "tank/zinzan_tracking.py": {
       "mode": "100644",
