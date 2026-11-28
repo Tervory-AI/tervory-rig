@@ -70,6 +70,12 @@ async def test_verified_result_route_tenant_condition_and_duplicate(monkeypatch)
             assert (await room.post(path.replace(TENANT, base.OTHER), json=result)).status_code == 409
             assert (await room.post(path, params={'tenant_id': base.OTHER}, json=result)).status_code == 403
             assert (await room.post(path, json={**result, 'order_id': '2'})).status_code == 409
+            async def refuse(*args):
+                raise jurisdiction.CommerceError('private_diagnostic')
+            with monkeypatch.context() as patch:
+                patch.setattr(jurisdiction, 'apply_result', refuse)
+                refused = await room.post(path, json=result)
+                assert refused.status_code == 409 and refused.json() == {'error': {'code': 'invalid'}}
             waiting = {'status': 'awaiting_store', 'review': 'review-one', 'conditions': [{'version': 2}]}
             assert (await room.post(path, json={**result, 'result': waiting})).json()['state'] == jurisdiction.HELD
             assert (await room.post(path, json={**result, 'result': {'status':'passed', 'review':'stale'}})).status_code == 409

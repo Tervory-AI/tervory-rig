@@ -12,6 +12,7 @@ import asyncio
 import hashlib
 import hmac
 import json
+import logging
 import os
 from datetime import datetime, timedelta
 from decimal import Decimal
@@ -311,9 +312,9 @@ async def receive_event(request: Request, tenant: str):
         event = await verify(cart, tenant, request.headers, raw)
         row = await apply(cart, tenant, event)
     except BankTransferError as exc:
-        code = str(exc)
-        status = {'unauthorized': 401, 'replayed': 409, 'invalid': 422}.get(code, 409)
-        return JSONResponse({'error': {'code': code}}, status_code=status)
+        logging.getLogger(__name__).exception('Bank transfer event rejected')
+        status = {'unauthorized': 401, 'invalid': 422}.get(str(exc), 409)
+        return JSONResponse({'error': {'code': 'invalid'}}, status_code=status)
     except CommerceError:
         # The store platform did not confirm: Tank retries the event with backoff.
         return JSONResponse({'error': {'code': 'platform_unavailable'}}, status_code=503)

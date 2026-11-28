@@ -325,6 +325,12 @@ async def test_tenant_isolation_events_for_another_tenant_never_reach_this_order
     async with aclosing(t.client), room(t, monkeypatch) as client:
         result, row, invoice = await ordered(t)
         raw = event(t, 'paid', row['remote']['order_id'], invoice)
+        async def refuse(*args):
+            raise bank_transfer.BankTransferError('private_diagnostic')
+        with monkeypatch.context() as patch:
+            patch.setattr(bank_transfer, 'verify', refuse)
+            refused = await client.post(PATH, content=raw, headers=signed(t, raw))
+            assert refused.status_code == 409 and refused.json() == {'error': {'code': 'invalid'}}
         other = '/internal/bank-transfer/events?tenant_id=' + base.OTHER
         answer = await client.post(other, content=raw, headers=signed(t, raw, tenant=base.OTHER))
         assert answer.status_code in (401, 403)
