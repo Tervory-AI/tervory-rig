@@ -471,7 +471,7 @@ async def test_every_existing_import_format_loads_from_a_local_file(tmp_path):
 
 
 def test_compose_profile_is_one_internal_box_on_4_cpu_8_gb():
-    compose = yaml.safe_load((ROOT / "agents/rig/compose.offline-box.yml").read_text())
+    compose = yaml.safe_load((ROOT / "agents/rig/docker-compose.offline-box.yml").read_text())
     services = compose["services"]
     assert set(services) == {"rig-offline-box"}
     box = services["rig-offline-box"]
