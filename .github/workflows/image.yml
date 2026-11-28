@@ -19,7 +19,7 @@ permissions:
 
 jobs:
   room:
-    uses: Tervory-AI/tervory-tank/.github/workflows/product-image.yml@50cd9877d86c4ff3bcd200468db051041e43137e
+    uses: Tervory-AI/tervory-tank/.github/workflows/product-image.yml@dc40ba66484214ddec31c9156fcbe9f4da5a7b3f
     permissions:
       contents: read
       packages: write
@@ -31,7 +31,7 @@ jobs:
       TANK_READ_TOKEN: ${{ secrets.TANK_READ_TOKEN }}
       TANK_LOCK_PR_TOKEN: ${{ secrets.TANK_LOCK_PR_TOKEN }}
   forge:
-    uses: Tervory-AI/tervory-tank/.github/workflows/product-image.yml@50cd9877d86c4ff3bcd200468db051041e43137e
+    uses: Tervory-AI/tervory-tank/.github/workflows/product-image.yml@dc40ba66484214ddec31c9156fcbe9f4da5a7b3f
     permissions:
       contents: read
       packages: write
