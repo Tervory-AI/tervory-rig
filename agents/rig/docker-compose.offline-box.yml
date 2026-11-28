@@ -1,3 +1,4 @@
+# coolify: raw compose
 # Rig offline box (founder, 6 Nov 2026): the whole shopper journey on one machine
 # with no internet, for an in-store terminal or an expo. Not part of the Coolify stack.
 #
@@ -10,6 +11,7 @@
 services:
   rig-offline-box:
     profiles: [offline-box]
+    image: ghcr.io/tervory-ai/tervory-tank/rig-offline-box-rig-offline-box:live
     build:
       context: ..
       dockerfile: rig/Dockerfile
