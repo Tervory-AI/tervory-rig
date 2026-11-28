@@ -25,11 +25,11 @@ class SettingError(RuntimeError):
 
 def enabled(env=None) -> bool:
     # Literal true only: "1", "yes" and "True" leave the box off.
-    return (os.environ if env is None else env).get(ENABLED) == "true"
+    return (os.environ if env is None else env).get("RIG_OFFLINE_BOX_ENABLED") == "true"
 
 
 def box_id(env=None) -> str:
-    value = (os.environ if env is None else env).get(BOX_ID, "")
+    value = (os.environ if env is None else env).get("RIG_OFFLINE_BOX_ID", "")
     if not _BOX.fullmatch(value):
         raise SettingError(BOX_ID)
     return value
@@ -44,7 +44,7 @@ def tenant(value) -> str:
 
 def signing_key(tenant_id: str, env=None) -> bytes:
     """Each store on a box signs with its own key, mounted as a file named by tenant."""
-    folder = (os.environ if env is None else env).get(KEY_DIR, "")
+    folder = (os.environ if env is None else env).get("RIG_OFFLINE_BOX_KEY_DIR", "")
     if not folder:
         raise SettingError(KEY_DIR)
     try:
@@ -58,7 +58,7 @@ def signing_key(tenant_id: str, env=None) -> bytes:
 
 def registry(env=None) -> dict[tuple[str, str], bytes]:
     """(box_id, tenant_id) -> key. A box can sync only the stores registered for it."""
-    raw = (os.environ if env is None else env).get(REGISTRY, "")
+    raw = (os.environ if env is None else env).get("RIG_OFFLINE_BOX_REGISTRY", "")
     if not raw:
         return {}
     try:

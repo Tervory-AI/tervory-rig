@@ -2,7 +2,7 @@
 # Rig offline box (founder, 6 Nov 2026): the whole shopper journey on one machine
 # with no internet, for an in-store terminal or an expo. Not part of the Coolify stack.
 #
-#   RIG_OFFLINE_BOX_ENABLED=true docker compose -f docker-compose.offline-box.yml --profile offline-box up
+#   RIG_OFFLINE_BOX_ENABLED=true docker compose -f compose.offline-box.yml --profile offline-box up
 #
 # Sized for the box: 4 CPU and 8 GB. Its only network is internal (no outside route).
 # ./offline-box holds box.json, each store's catalogue file and 3D pack (read-only).
