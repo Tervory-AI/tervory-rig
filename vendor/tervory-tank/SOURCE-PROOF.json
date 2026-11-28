@@ -3353,6 +3353,10 @@
       "mode": "100644",
       "oid": "3a1f197413390f74a0b73135dc0034ddd9532733"
     },
+    "tank/trigger_bank_transfer.py": {
+      "mode": "100644",
+      "oid": "635bf5e94a87ed05b02074f6a4643fd5cee1d943"
+    },
     "tank/trigger_batch.py": {
       "mode": "100644",
       "oid": "c5897b5ffaf8e964f2c3a1184074b95515d20892"
