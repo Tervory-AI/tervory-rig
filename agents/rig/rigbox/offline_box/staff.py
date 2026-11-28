@@ -19,8 +19,13 @@ from fastapi.responses import FileResponse, HTMLResponse
 from . import settings
 
 ASSETS = Path(__file__).resolve().parent / "staff"
-ICONS = {"hard-drive", "shopping-bag", "wifi-off", "clock-3", "send", "check", "circle-check", "lock-keyhole",
-         "list", "circle-help", "triangle-alert", "stand-in"}
+ICON_FILES = {
+    icon: f"{icon}.svg"
+    for icon in (
+        "hard-drive", "shopping-bag", "wifi-off", "clock-3", "send", "check",
+        "circle-check", "lock-keyhole", "list", "circle-help", "triangle-alert", "stand-in",
+    )
+}
 # Back orders, quantity changes, removals and stock checks need the store's live system.
 CONNECTION_ACTIONS = ("Back order", "Change quantity", "Remove", "Check stock")
 
@@ -215,9 +220,18 @@ def render(state: dict[str, Any]) -> str:
 def mount(application: FastAPI) -> None:
     @application.get("/staff/assets/{name}.svg", include_in_schema=False)
     async def asset(name: str) -> FileResponse:
-        if name not in ICONS:
+        filename = ICON_FILES.get(name)
+        if filename is None:
             raise HTTPException(404)
-        return FileResponse(ASSETS / f"{name}.svg", media_type="image/svg+xml", headers={"Cache-Control": "no-store"})
+        base = ASSETS.resolve()
+        candidate = base / filename
+        try:
+            path = candidate.resolve(strict=True)
+        except (OSError, RuntimeError):
+            raise HTTPException(404) from None
+        if candidate.is_symlink() or path.parent != base or not path.is_file():
+            raise HTTPException(404)
+        return FileResponse(path, media_type="image/svg+xml", headers={"Cache-Control": "no-store"})
 
     @application.get("/staff", include_in_schema=False)
     async def staff(store: str | None = None) -> HTMLResponse:

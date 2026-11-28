@@ -601,8 +601,9 @@ async def jurisdiction_result(tenant_id: str, checkout: str, request: Request):
             raise CommerceError('invalid')
         row = await apply_result(cart(request), tenant, checkout, data['order_id'], data['result'])
         return JSONResponse({'state': row['state']}, headers={'Cache-Control': 'no-store'})
-    except CommerceError as exc:
-        return JSONResponse({'error': {'code': str(exc)}}, status_code=409)
+    except CommerceError:
+        log.exception('Jurisdiction result rejected')
+        return JSONResponse({'error': {'code': 'invalid'}}, status_code=409)
 
 
 @app.post("/internal/trigger/bot-quote")

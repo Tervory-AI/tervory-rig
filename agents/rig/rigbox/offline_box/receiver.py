@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import logging
 from typing import Any
 
 from fastapi import FastAPI, Request
@@ -111,12 +112,12 @@ async def receive(request: Request) -> JSONResponse:
             await locked.put(tenant, receipt_id, {"state": "applying", "seq": value["seq"]})
         try:
             result = await apply(service, tenant, value["kind"], value["body"])
-        except (RigError, CommerceError) as exc:
+        except (RigError, CommerceError):
             # A refused item created nothing: release it so the box may retry it later.
-            code = exc.code if isinstance(exc, RigError) else str(exc)
+            logging.getLogger(__name__).exception("Offline box item rejected")
             async with rows.lock(tenant, "offline-box:" + box) as locked:
                 await locked.put(tenant, receipt_id, {"state": "refused", "seq": value["seq"]})
-            return _error(422, code if code.replace("_", "").isalpha() and len(code) <= 40 else "invalid")
+            return _error(422, "invalid")
         async with rows.lock(tenant, "offline-box:" + box) as locked:
             await locked.put(tenant, receipt_id, {"state": "done", "seq": value["seq"], "result": result})
             await locked.put(tenant, stream_id, {"last": value["seq"]})

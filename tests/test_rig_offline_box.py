@@ -328,6 +328,12 @@ async def test_signatures_bind_box_and_store_and_keep_stores_apart(tmp_path, mon
         response = await client.post("/v1/rig/offline-box/sync", json=tampered, headers={"X-Rig-Box-Signature": signature})
         assert response.status_code == 401 and response.json() == {"error": {"code": "signature"}}
         assert not state["handoff"].sent and not await state["store"].quotes_for(FURNITURE)
+        async def refuse(*args):
+            raise receiver.CommerceError("private_diagnostic")
+        with monkeypatch.context() as patch:
+            patch.setattr(receiver, "apply", refuse)
+            refused = await send(signed, SIGNING[FURNITURE])
+            assert refused.status_code == 422 and refused.json() == {"error": {"code": "invalid"}}
         # The genuine item is accepted for its own store only.
         accepted = (await send(signed, SIGNING[FURNITURE])).json()
         assert accepted["status"] == "accepted"
@@ -386,7 +392,7 @@ async def test_failed_items_stay_queued_with_safe_reasons_and_order_holds(tmp_pa
         assert report == {"synced": 1, "failed": 1, "online": True}
         queued = {row["key"]: row for row in await journals(OUTDOOR).queued()}
         assert set(queued) == {"add_1", "co_1"}
-        assert queued["add_1"]["reason"] == "rejected:locate_disabled" and queued["co_1"]["reason"] is None
+        assert queued["add_1"]["reason"] == "rejected:invalid" and queued["co_1"]["reason"] is None
         assert "co_1" not in calls and not state["woo"].orders
         assert (await journals(OUTDOOR).get("req_ok"))["status"] == "synced"
         assert (await journals(OUTDOOR).counts())["failed"] == 1
@@ -561,3 +567,21 @@ async def test_staff_view_shows_each_approved_state_from_the_real_journal(tmp_pa
         journals.close()
         await client.aclose()
         await state["http"].aclose()
+
+@pytest.mark.asyncio
+async def test_staff_serves_only_registered_regular_files(tmp_path, monkeypatch):
+    from rigbox.offline_box import staff
+    assets = tmp_path / "icons"
+    assets.mkdir()
+    outside = tmp_path / "outside.svg"
+    outside.write_text("outside")
+    (assets / "check.svg").write_text("<svg/>")
+    (assets / "send.svg").symlink_to(outside)
+    monkeypatch.setattr(staff, "ASSETS", assets)
+    app = FastAPI()
+    staff.mount(app)
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://box") as client:
+        assert (await client.get("/staff/assets/check.svg")).text == "<svg/>"
+        for invalid in ("../outside", str(outside), "a%2Fb", "a%5Cb", "send"):
+            response = await client.get(f"/staff/assets/{invalid}.svg")
+            assert response.status_code == 404
