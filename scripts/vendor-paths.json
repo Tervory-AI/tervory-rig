@@ -298,6 +298,7 @@
   "tank/morning_report.py",
   "tank/offpeak_schedule.py",
   "tank/paid_http.py",
+  "tank/model_admission.py",
   "tank/paid_steps.py",
   "tank/personal_tokens.py",
   "tank/plugin_args.py",
