@@ -49,6 +49,48 @@ async def _create_database(admin: str, name: str) -> None:
         await conn.close()
 
 
+async def _room_logins(admin: str, name: str) -> dict[str, str]:
+    """Bootstrap tenant and admin logins in a disposable room database."""
+    url = _database_url(admin, name)
+    parts = urlsplit(url)
+    if parts.hostname not in {"127.0.0.1", "localhost", "::1"}:
+        raise ValueError("Room fixtures require loopback PostgreSQL")
+    conn = await asyncpg.connect(url)
+    try:
+        # Roles are cluster-wide. Serialize setup across pytest workers in the
+        # common maintenance database before granting rights in this database.
+        maintenance = await asyncpg.connect(admin)
+        try:
+            async with maintenance.transaction():
+                await maintenance.execute("SELECT pg_advisory_xact_lock(74561462)")
+                for role in ("agent_rig", "agent_rig_admin"):
+                    if not await maintenance.fetchval("SELECT 1 FROM pg_roles WHERE rolname=$1", role):
+                        await maintenance.execute(f"CREATE ROLE {role} LOGIN NOSUPERUSER NOCREATEDB "
+                                                  "NOCREATEROLE NOREPLICATION NOBYPASSRLS PASSWORD 'rig-test-only'")
+                await maintenance.execute("GRANT agent_rig TO agent_rig_admin")
+        finally:
+            await maintenance.close()
+        await conn.execute(f'REVOKE CONNECT ON DATABASE "{name}" FROM PUBLIC')
+        await conn.execute(f'GRANT CONNECT ON DATABASE "{name}" TO agent_rig, agent_rig_admin')
+        await conn.execute("REVOKE CREATE ON SCHEMA public FROM PUBLIC")
+        await conn.execute("CREATE SCHEMA agent_rig AUTHORIZATION agent_rig")
+        await conn.execute("ALTER DEFAULT PRIVILEGES FOR ROLE agent_rig_admin IN SCHEMA agent_rig "
+                           "GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO agent_rig")
+        await conn.execute("ALTER DEFAULT PRIVILEGES FOR ROLE agent_rig_admin IN SCHEMA agent_rig "
+                           "GRANT USAGE, SELECT ON SEQUENCES TO agent_rig")
+    finally:
+        await conn.close()
+    server = parts.netloc.rsplit("@", 1)[-1]
+    def login_url(role):
+        return urlunsplit((parts.scheme, f"{role}:rig-test-only@{server}", parts.path, "", ""))
+
+    return {
+        "DATABASE_URL": login_url("agent_rig"),
+        "CHASSIS_ADMIN_DATABASE_URL": login_url("agent_rig_admin"),
+        "CHASSIS_RLS_ADMIN_ROLE": "agent_rig_admin",
+    }
+
+
 async def _drop_database(admin: str, name: str) -> None:
     conn = await asyncpg.connect(admin)
     try:
@@ -95,19 +137,21 @@ def test_rig_startup_ignores_folders_then_explicit_test_import_on_postgres(tmp_p
     name = "rig_boot_" + uuid4().hex[:12]
     url = _database_url(admin, name)
     asyncio.run(_create_database(admin, name))
-    saved = {key: os.environ.get(key) for key in ("DATABASE_URL", "DATA_DIR", "CATALOGUE_DIR", "AGENT_NAME")}
-    os.environ["DATABASE_URL"] = url
-    os.environ["DATA_DIR"] = str(tmp_path)
-    offline = tmp_path / "offline-catalogues"
-    shutil.copytree(CATALOGUES, offline)
-    os.environ["CATALOGUE_DIR"] = str(offline)
-    os.environ["AGENT_NAME"] = "rig"
     try:
+        for key, value in asyncio.run(_room_logins(admin, name)).items():
+            monkeypatch.setenv(key, value)
+        monkeypatch.setenv("DATA_DIR", str(tmp_path))
+        offline = tmp_path / "offline-catalogues"
+        shutil.copytree(CATALOGUES, offline)
+        monkeypatch.setenv("CATALOGUE_DIR", str(offline))
+        monkeypatch.setenv("AGENT_NAME", "rig")
         app_module = _load_app()
         with TestClient(app_module.app) as client:
             # A configured disk folder is ignored by the actual startup.
             async def seed_test_catalogues():
                 from rig_fixture_loader import load_catalogue
+                assert await app_module.app.state.health_pool.fetchval("SELECT session_user") == "agent_rig"
+                assert await app_module.app.state.admin_pool.fetchval("SELECT session_user") == "agent_rig_admin"
                 async with app_module.app.state.pool.acquire() as conn:
                     assert await conn.fetchval('SELECT count(*) FROM agent_rig.products') == 0
                 for folder in sorted(offline.iterdir()):
@@ -145,11 +189,6 @@ def test_rig_startup_ignores_folders_then_explicit_test_import_on_postgres(tmp_p
             assert second["results"][0]["id"] == "SECOND-LAMP-01"
         asyncio.run(_assert_imported(url))
     finally:
-        for key, value in saved.items():
-            if value is None:
-                os.environ.pop(key, None)
-            else:
-                os.environ[key] = value
         asyncio.run(_drop_database(admin, name))
 
 

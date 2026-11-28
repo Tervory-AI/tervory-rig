@@ -5,7 +5,7 @@ from pathlib import Path
 import subprocess
 import sys
 
-from test_rig_postgres import _admin_url, _create_database, _drop_database, _database_url
+from test_rig_postgres import _admin_url, _create_database, _drop_database, _room_logins
 from uuid import uuid4
 
 
@@ -51,7 +51,7 @@ with TestClient(deployed) as client:
     assert deployed.state.rig_three_d.assets.instance is None
     assert client.get('/health').json() == {'ok': True, 'agent': 'rig'}
     # Seed only this isolated test database. The production lifespan never does.
-    client.portal.call(seed, deployed.state.pool, Path(os.environ['DATA_DIR']))
+    client.portal.call(seed, deployed.state.admin_pool, Path(os.environ['DATA_DIR']))
     headers = {'X-Rig-Key': PUBLIC_KEY}
     for path in ['/v1/rig/search?q=centre', '/v1/rig/products/centre', '/v1/rig/graph/centre']:
         assert client.get(path, headers=headers).status_code == 200, path
@@ -75,7 +75,7 @@ with TestClient(deployed) as client:
         deployed.state.pool, deployed.state.health_pool = pool, health_pool
 '''
     env = {**os.environ, 'PYTHONPATH': 'tests:agents/rig:agents/_chassis', 'AGENT_NAME': 'rig',
-           'DATABASE_URL': _database_url(admin, name), 'DATA_DIR': str(tmp_path),
+           'DATA_DIR': str(tmp_path),
            'TANK_KEY': uuid4().hex, 'CATALOGUE_DIR': str(tmp_path / 'empty-catalogues'),
            # RIG-4 (#247): /health is 503 unless a trusted proxy range is configured.
            'RIG_TRUSTED_PROXY_CIDRS': '10.20.0.0/24',
@@ -85,6 +85,7 @@ with TestClient(deployed) as client:
            'TANK_URL': 'http://127.0.0.1:9'}
     (tmp_path / 'empty-catalogues').mkdir()
     try:
+        env.update(asyncio.run(_room_logins(admin, name)))
         result = subprocess.run([sys.executable, '-c', script], cwd=ROOT, env=env,
                                 capture_output=True, text=True, timeout=90)
         assert result.returncode == 0, result.stdout + result.stderr
