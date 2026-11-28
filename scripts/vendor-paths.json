@@ -113,7 +113,6 @@
   "agents/ghost/rails/config.yml",
   "agents/ghost/red_team.py",
   "agents/ghost/requirements.txt",
-  "agents/ghost/rig_lifecycle.py",
   "agents/ghost/safe_files.py",
   "agents/ghost/savings.py",
   "agents/ghost/scanners/__init__.py",
@@ -1465,5 +1464,7 @@
   "tests/tank_routing/litellm_probe.py",
   "tank/training_jobs/budget.py",
   "tank/client_signon.py",
-  "tank/signon_registration.py"
+  "tank/signon_registration.py",
+  "workspace/edge/tank-transport.ts",
+  "workspace/lib/tank-service-fetch.ts"
 ]

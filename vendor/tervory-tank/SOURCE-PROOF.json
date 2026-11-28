@@ -461,10 +461,6 @@
       "mode": "100644",
       "oid": "0be9d13cddf8d9a4643ad641c988c03270e2dd60"
     },
-    "agents/ghost/rig_lifecycle.py": {
-      "mode": "100644",
-      "oid": "833158a4240836464128f30f3cb761b9c4b0c262"
-    },
     "agents/ghost/safe_files.py": {
       "mode": "100644",
       "oid": "8957a2480a127af7ce0afabf3afa0e8390253122"
@@ -5493,6 +5489,10 @@
       "mode": "100644",
       "oid": "2a2346baaa07b5a5bd49d68e04bbbdfa5d6d5886"
     },
+    "workspace/edge/tank-transport.ts": {
+      "mode": "100644",
+      "oid": "fa8f9f69d221d3184ee237db9447cb536fad130a"
+    },
     "workspace/edge/tenant-queue.ts": {
       "mode": "100644",
       "oid": "ce2761cf3669539c4b8dc4cc0086f941e5d7ae79"
@@ -5576,6 +5576,10 @@
     "workspace/lib/submission.ts": {
       "mode": "100644",
       "oid": "c6f27d18e522a32901af1692e2c1925189bfb599"
+    },
+    "workspace/lib/tank-service-fetch.ts": {
+      "mode": "100644",
+      "oid": "577edb7d94036cd76774b78a57c35c466661e2e8"
     },
     "workspace/lib/tank.ts": {
       "mode": "100644",

@@ -1,6 +1,6 @@
 # Rig store rooms
 
-Layout B gives each store one Coolify Compose application: the existing Rig data
+Layout B gives each store one Compose project containing the existing Rig data
 plane and its private Postgres. Brain, browser and 3D workers stay shared; GPU
 paths remain off. Existing embeds keep their original API paths. Newly issued
 room snippets use `https://rig.tervory.com/v1/rig/rooms/{store-uuid}` as api-base;
@@ -13,27 +13,21 @@ actual corridor address range; shared Rig continues to trust its own proxy range
 is exposed through that corridor. Room webhooks must use that same api-base plus
 `/v1/rig/commerce/webhooks/{store-uuid}`; their raw bodies/signatures survive.
 
-## Founder setup
+## Offline lifecycle
 
-Use the existing **enforce-lifecycle** service and its single worker, not a second
-controller. Rig subclasses `CoolifyEnforceBackend` from Autumbra; signing, lock,
-Coolify client, provenance checks and retained-volume deletion are reused.
-Set the names in [FOUNDER-SETTINGS](FOUNDER-SETTINGS.md#rig-store-rooms-layout-b).
-Only this isolated service receives the dedicated Rig Coolify token. The Rig
-team contains only Rig store resources. Grant read/write/deploy (DELETE needs
-deploy), without root or read:sensitive. Use the same server as shared Rig.
-Tank and lifecycle alone receive `RIG_LIFECYCLE_KEY`, distinct from every other
-key. Watch, shared Rig, store rooms, browser and brain receive no Coolify token
-or lifecycle key. No ingress, Docker socket or privileged container is added.
+Rig uses Tank’s single-worker signed lifecycle API and its filesystem-backed
+`FixtureComposeBackend`. In an offline test, set `AUTUMBRA_FIXTURE_COMPOSE_ROOT`
+to an existing disposable directory. Each project contains the Rig Compose
+template and its tenant-specific volume and network bindings. Live provisioning
+is unavailable. A request without a configured fixture root returns HTTP 503.
+Tank and lifecycle use a separate `RIG_LIFECYCLE_KEY` for these requests.
 
 1. In the test store's `/chats`, enter `rig.store.onboard`, review the existing
    Confirm card and confirm. The actor's authenticated tenant is the store;
    supplying a different tenant argument is rejected. A non-admin cannot onboard.
-2. The receipt reports a created Coolify application and its `founder_fills`
-   setting **names**. As with Autumbra, creation is deliberately undeployed:
-   fill these names in this store application and deploy through Coolify.
-   `RIG_ROOM_DB_PASSWORD` must be unique and URL-safe. No builder obtains a secret
-   value, and no application auto-deploys before credentials exist.
+2. The receipt identifies the undeployed room and lists the names of its
+   outstanding settings under `founder_fills`. The fixture records the bindings
+   locally and leaves containers stopped.
 3. Do not edit the five supplied identity/volume/network bindings. A retained
    database cannot be rebound to another UUID. Tenant-bearing tables receive a
    fixed-store CHECK constraint; private controls, authenticated keys and storage
@@ -48,35 +42,22 @@ or lifecycle key. No ingress, Docker socket or privileged container is added.
    `backups/room-retained.json`, then acknowledges retention. This manifest
    names immutable, hashed JSON parts of at most 16 MiB, so the snapshot is not
    limited to one bucket object. An incomplete part upload never publishes a
-   new manifest or permits deletion. If archival fails,
-   no Coolify DELETE is issued. The room remains frozen for recovery; do not
-   repeat provisioning or manually delete its retained volumes.
-6. DELETE has `delete_volumes=false`, `delete_connected_networks=false` and
-   `docker_cleanup=false`; it cannot remove the shared Rig corridor. Both database
-   and data volumes, the bucket snapshot and existing bucket objects remain.
-   The registry remains as a tombstone, so destroyed stores cannot fall back to
-   the shared catalogue. Another store's application and data are untouched.
+   new manifest or permits deletion. If archival fails, the room remains frozen
+   for recovery.
+6. Destroy verifies the project's provenance and removes its fixture directory.
+   The bucket snapshot, volumes and other tenants' projects remain. The registry
+   keeps a tombstone for the destroyed store.
 
-A lost or ambiguous Coolify mutation is recorded as unknown and is never
-retried automatically. Inspect Coolify and the receipt before reconciling the
-registry; there is no guess-and-create fallback. These operations do not delete
-bucket objects, credentials in the store's existing sealed vault, or volumes.
-The bucket snapshot contains private store data: keep its bucket private.
+An ambiguous mutation returns an unknown outcome. Inspect the fixture directory
+and receipt before reconciliation. Keep private store snapshots in private buckets.
 
 Rig never takes payment, holds a card or refunds. Supplier identities stay
 private. Custom Nation remains quote → the store's own invoice → EFT; US stores
 use the store cart and checkout.
 
-Runtime changes ship in this single PR as explicitly requested. On merge,
-existing deployment workflows redeploy the main stacks (Tank/Workspace and
-companions), the Ghost resource (Watch and lifecycle), and the shared Rig
-resource, including their registered regional copies; no live resource was changed here.
-The per-store template is US-only. A lifecycle receipt proves resource creation,
-not deployment readiness, measured capacity or founder browser acceptance.
-
 ## Measure rooms locally
 
-Run on the disposable Coolify test host, never the founder’s laptop or a live
+Run on the disposable test host, never the founder’s laptop or a live
 store deployment. Docker and Python 3 are the only host tools. No Coolify token,
 model key, SMTP credential, store credential or cloud k6 account is used.
 From this checkout:
@@ -123,11 +104,6 @@ it does not validate browser/GPU/model workloads or extrapolate capacity.
 **About 60–80 clients on a KVM 8 remains unmeasured.** `capacity_claim` stays null.
 The CI fixture replay verifies the real k6 scenario and report contracts without
 Docker or an external service; its timing values are synthetic, not benchmarks.
-
-The store-room lifecycle requests `is_raw_compose_deployment_enabled=true` at
-creation, matching the template’s first-line raw Compose marker. This prevents
-Coolify from adding its application network to the private database. The API
-field is documented in [Coolify’s private GitHub application endpoint](https://coolify.io/docs/api/endpoints/applications/create-private-github-app-application).
 
 ## Paid-order signing
 

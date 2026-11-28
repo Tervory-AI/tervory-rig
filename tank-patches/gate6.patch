@@ -11,7 +11,7 @@ index bef4a52..c06c1ee 100644
      ('late', 'rig_tools', 'build_router', ('tank',), True),
      ('late', 'rig_forge_provider', 'build_router', ('tank',), True),
 diff --git a/tests/registry_frozen.golden b/tests/registry_frozen.golden
-index 3fa656d..2a88e2b 100644
+index 2d11309..24ee6a2 100644
 --- a/tests/registry_frozen.golden
 +++ b/tests/registry_frozen.golden
 @@ -12351,6 +12351,13 @@
