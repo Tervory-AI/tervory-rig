@@ -3157,6 +3157,127 @@ DO $$ BEGIN
   END IF;
  END IF;
 END $$;
+-- Pay by bank transfer (any store, any legal industry). The buyer's bank pays the store's own account:
+-- these rows hold invoices, posting evidence and signed order events only, never money and never payee details.
+CREATE TABLE IF NOT EXISTS tank.trigger_bank_settings (
+    tenant_id uuid NOT NULL,
+    store_id text NOT NULL CHECK (length(store_id) BETWEEN 1 AND 255),
+    enabled boolean NOT NULL DEFAULT false,
+    window_days integer CHECK (window_days >= 1),
+    reminder_days integer CHECK (reminder_days >= 1),
+    key_id uuid NOT NULL,
+    key_sealed text NOT NULL,
+    key_state text NOT NULL DEFAULT 'pending' CHECK (key_state IN ('pending','active')),
+    updated_by text NOT NULL,
+    updated_at timestamptz NOT NULL DEFAULT now(),
+    PRIMARY KEY (tenant_id, store_id),
+    UNIQUE (tenant_id, key_id),
+    CHECK (NOT enabled OR (window_days IS NOT NULL AND reminder_days IS NOT NULL
+                           AND reminder_days < window_days AND key_state = 'active'))
+);
+CREATE TABLE IF NOT EXISTS tank.trigger_bank_nonces (
+    tenant_id uuid NOT NULL,
+    nonce_hash text NOT NULL,
+    expires_at timestamptz NOT NULL,
+    PRIMARY KEY (tenant_id, nonce_hash)
+);
+CREATE TABLE IF NOT EXISTS tank.trigger_bank_invoices (
+    tenant_id uuid NOT NULL,
+    id uuid NOT NULL,
+    store_id text NOT NULL,
+    order_id text NOT NULL,
+    order_number text,
+    platform text NOT NULL CHECK (platform IN ('shopify','woocommerce','bigcommerce')),
+    request_digest text NOT NULL,
+    reference text NOT NULL CHECK (reference ~ '^[0-9A-HJKMNP-TV-Z]{10}$'),
+    amount numeric NOT NULL CHECK (amount > 0),
+    currency text NOT NULL CHECK (currency ~ '^[A-Z]{3}$'),
+    lines jsonb NOT NULL,
+    buyer_sealed text NOT NULL,
+    payee_change_id uuid NOT NULL,
+    status text NOT NULL DEFAULT 'open' CHECK (status IN ('open','paid','expired')),
+    created_at timestamptz NOT NULL DEFAULT now(),
+    due_at timestamptz NOT NULL,
+    reminder_at timestamptz,
+    sent_at timestamptz,
+    send_attempts integer NOT NULL DEFAULT 0,
+    next_send_at timestamptz NOT NULL DEFAULT now(),
+    reminded_at timestamptz,
+    paid_at timestamptz,
+    expired_at timestamptz,
+    evidence jsonb,
+    PRIMARY KEY (tenant_id, id),
+    UNIQUE (tenant_id, order_id),
+    UNIQUE (tenant_id, reference),
+    FOREIGN KEY (tenant_id, store_id) REFERENCES tank.trigger_bank_settings(tenant_id, store_id),
+    FOREIGN KEY (tenant_id, payee_change_id) REFERENCES tank.trigger_payee_changes(tenant_id, id),
+    CHECK ((status = 'paid') = (paid_at IS NOT NULL AND evidence IS NOT NULL)),
+    CHECK ((status = 'expired') = (expired_at IS NOT NULL))
+);
+CREATE INDEX IF NOT EXISTS trigger_bank_invoices_open ON tank.trigger_bank_invoices(tenant_id, due_at)
+    WHERE status = 'open';
+CREATE INDEX IF NOT EXISTS trigger_bank_invoices_order_number ON tank.trigger_bank_invoices(tenant_id, order_number)
+    WHERE order_number IS NOT NULL;
+CREATE TABLE IF NOT EXISTS tank.trigger_bank_review (
+    tenant_id uuid NOT NULL,
+    id uuid NOT NULL,
+    row_digest text NOT NULL,
+    source text NOT NULL CHECK (source IN ('statement','feed')),
+    result text NOT NULL,
+    reference text,
+    amount text,
+    currency text,
+    booked_on text,
+    status text NOT NULL DEFAULT 'open' CHECK (status IN ('open','posted')),
+    created_at timestamptz NOT NULL DEFAULT now(),
+    invoice_id uuid,
+    card_id uuid,
+    posted_by text,
+    posted_at timestamptz,
+    PRIMARY KEY (tenant_id, id),
+    UNIQUE (tenant_id, row_digest),
+    FOREIGN KEY (tenant_id, invoice_id) REFERENCES tank.trigger_bank_invoices(tenant_id, id),
+    CHECK ((status = 'posted') = (invoice_id IS NOT NULL AND card_id IS NOT NULL AND posted_at IS NOT NULL))
+);
+CREATE TABLE IF NOT EXISTS tank.trigger_bank_events (
+    tenant_id uuid NOT NULL,
+    invoice_id uuid NOT NULL,
+    kind text NOT NULL CHECK (kind IN ('paid','expired')),
+    body jsonb NOT NULL,
+    created_at timestamptz NOT NULL DEFAULT now(),
+    attempts integer NOT NULL DEFAULT 0,
+    next_at timestamptz NOT NULL DEFAULT now(),
+    delivered_at timestamptz,
+    PRIMARY KEY (tenant_id, invoice_id),
+    FOREIGN KEY (tenant_id, invoice_id) REFERENCES tank.trigger_bank_invoices(tenant_id, id)
+);
+CREATE INDEX IF NOT EXISTS trigger_bank_events_due ON tank.trigger_bank_events(next_at)
+    WHERE delivered_at IS NULL;
+CREATE TABLE IF NOT EXISTS tank.trigger_bank_feeds (
+    tenant_id uuid NOT NULL,
+    provider text NOT NULL CHECK (provider ~ '^[a-z0-9_-]{1,64}$'),
+    credentials_sealed text NOT NULL,
+    cursor text,
+    next_at timestamptz NOT NULL DEFAULT now(),
+    updated_by text NOT NULL,
+    updated_at timestamptz NOT NULL DEFAULT now(),
+    PRIMARY KEY (tenant_id, provider)
+);
+DO $$ DECLARE t text; BEGIN
+ IF EXISTS(SELECT 1 FROM pg_class WHERE oid='tank.command_threads'::regclass AND relrowsecurity) THEN
+  FOREACH t IN ARRAY ARRAY['trigger_bank_settings','trigger_bank_nonces','trigger_bank_invoices',
+                           'trigger_bank_review','trigger_bank_events','trigger_bank_feeds'] LOOP
+   EXECUTE format('ALTER TABLE tank.%I ENABLE ROW LEVEL SECURITY', t);
+   EXECUTE format('ALTER TABLE tank.%I FORCE ROW LEVEL SECURITY', t);
+   IF NOT EXISTS(SELECT 1 FROM pg_policy WHERE polrelid=format('tank.%I', t)::regclass AND polname='tenant_access') THEN
+    EXECUTE format('CREATE POLICY tenant_access ON tank.%I FOR ALL TO PUBLIC USING(tenant_id=NULLIF(current_setting(''app.tenant_id'',true),'''')::uuid) WITH CHECK(tenant_id=NULLIF(current_setting(''app.tenant_id'',true),'''')::uuid)', t);
+   END IF;
+   IF NOT EXISTS(SELECT 1 FROM pg_policy WHERE polrelid=format('tank.%I', t)::regclass AND polname='tenant_boundary') THEN
+    EXECUTE format('CREATE POLICY tenant_boundary ON tank.%I AS RESTRICTIVE FOR ALL TO PUBLIC USING(tenant_id=NULLIF(current_setting(''app.tenant_id'',true),'''')::uuid) WITH CHECK(tenant_id=NULLIF(current_setting(''app.tenant_id'',true),'''')::uuid)', t);
+   END IF;
+  END LOOP;
+ END IF;
+END $$;
 -- END trigger
 -- BEGIN base (new blocks for base go here)
 -- FFL dealers: public facts derived from the platform ATF reference. No tenant data.
@@ -3615,6 +3736,12 @@ CREATE TABLE IF NOT EXISTS tank.paid_step_approvals (
     CHECK(state <> 'denied' OR (decided_by IS NOT NULL AND length(btrim(reason)) > 0))
 );
 CREATE INDEX IF NOT EXISTS paid_step_pending ON tank.paid_step_approvals(tenant_id,created_at) WHERE state='pending';
+CREATE TABLE IF NOT EXISTS tank.model_dispatch_leases (
+    tenant_id uuid NOT NULL,
+    id uuid NOT NULL,
+    expires_at timestamptz NOT NULL,
+    PRIMARY KEY(tenant_id,id)
+);
 CREATE TABLE IF NOT EXISTS tank.paid_step_calls (
     tenant_id uuid NOT NULL,
     run_id uuid NOT NULL,
@@ -3634,7 +3761,7 @@ BEGIN
      WHERE n.nspname='tank' AND c.relname='ledger' AND c.relrowsecurity) THEN
   RETURN;
  END IF;
- FOREACH relation IN ARRAY ARRAY['paid_step_settings','paid_step_settings_log','paid_step_approvals','paid_step_calls'] LOOP
+ FOREACH relation IN ARRAY ARRAY['paid_step_settings','paid_step_settings_log','paid_step_approvals','paid_step_calls','model_dispatch_leases'] LOOP
   EXECUTE format('ALTER TABLE tank.%I ENABLE ROW LEVEL SECURITY', relation);
   EXECUTE format('ALTER TABLE tank.%I FORCE ROW LEVEL SECURITY', relation);
   IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE schemaname='tank' AND tablename=relation AND policyname='tenant_access') THEN
@@ -3660,6 +3787,7 @@ ALTER TABLE tank.paid_step_approvals ADD COLUMN IF NOT EXISTS delivery_thread_id
 ALTER TABLE tank.paid_steps ADD COLUMN IF NOT EXISTS task_type text;
 ALTER TABLE tank.paid_steps ADD COLUMN IF NOT EXISTS model text;
 -- END PAID LADDER STEPS
+CREATE INDEX IF NOT EXISTS shadow_spend_day ON tank.shadow_spend(day);
 -- DECISION C1 is default-off; enabling it also requires a positive per-task TTL.
 ALTER TABLE tank.policy ADD COLUMN IF NOT EXISTS cache_ttl_s integer NOT NULL DEFAULT 0 CHECK (cache_ttl_s BETWEEN 0 AND 2592000);
 -- END platform
@@ -4237,6 +4365,7 @@ CREATE TABLE IF NOT EXISTS tank.savings_ledger (
     UNIQUE (tenant_id,ledger_id)
 );
 CREATE INDEX IF NOT EXISTS savings_ledger_period ON tank.savings_ledger(tenant_id,created_at);
+CREATE INDEX IF NOT EXISTS savings_ledger_receipt_period ON tank.savings_ledger(tenant_id,receipt_at);
 CREATE OR REPLACE FUNCTION tank.savings_ledger_digest(r tank.savings_ledger) RETURNS text
 LANGUAGE sql STABLE AS $$
     SELECT encode(sha256(convert_to(concat_ws('|', r.prev_hash, r.tenant_id::text, r.seq::text,
@@ -4257,7 +4386,7 @@ BEGIN
       WHERE tenant_id=NEW.tenant_id ORDER BY seq DESC LIMIT 1;
     NEW.seq := coalesce(last_seq,0)+1;
     NEW.prev_hash := coalesce(last_hash,repeat('0',64));
-    NEW.created_at := now(); -- never back-dated into a period already billed
+    NEW.created_at := now(); -- append timestamp, independent of the receipt period
     NEW.row_hash := tank.savings_ledger_digest(NEW);
     RETURN NEW;
 END $$;
@@ -4311,12 +4440,22 @@ CREATE TABLE IF NOT EXISTS tank.savings_meter_events (
     sent_at timestamptz NOT NULL DEFAULT now(),
     PRIMARY KEY (tenant_id,period)
 );
+-- Reserve the closed statement before submitting it. Confirmation remains a separate fact.
+CREATE TABLE IF NOT EXISTS tank.savings_meter_intents (
+    tenant_id uuid NOT NULL,
+    period text NOT NULL CHECK (period ~ '^[0-9]{4}-[0-9]{2}$'),
+    identifier text NOT NULL UNIQUE,
+    value_cents bigint NOT NULL CHECK (value_cents>=0),
+    rows_digest text NOT NULL,
+    reserved_at timestamptz NOT NULL DEFAULT now(),
+    PRIMARY KEY (tenant_id,period)
+);
 -- Follow an existing RLS rollout exactly like personal_tokens; never switch it on alone.
 DO $$
 DECLARE tab text;
 BEGIN
     IF EXISTS (SELECT 1 FROM pg_class WHERE oid='tank.command_threads'::regclass AND relrowsecurity) THEN
-        FOREACH tab IN ARRAY ARRAY['savings_ledger','savings_meter_events'] LOOP
+        FOREACH tab IN ARRAY ARRAY['savings_ledger','savings_meter_events','savings_meter_intents'] LOOP
             EXECUTE format('ALTER TABLE tank.%I ENABLE ROW LEVEL SECURITY',tab);
             EXECUTE format('ALTER TABLE tank.%I FORCE ROW LEVEL SECURITY',tab);
             IF NOT EXISTS (SELECT 1 FROM pg_policy WHERE polrelid=format('tank.%I',tab)::regclass AND polname='tenant_access') THEN

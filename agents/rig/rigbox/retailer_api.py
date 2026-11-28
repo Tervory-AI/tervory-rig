@@ -95,7 +95,7 @@ async def retailer_operation(operation: str, request: Request) -> JSONResponse:
         elif operation == "mapping":
             import csv
             import zipfile
-            import xml.etree.ElementTree as ET
+            from defusedxml.ElementTree import ParseError
             from rigbox.feeds.catalogue import suggest_mapping
             kind = data.get("provider")
             if kind == "google":
@@ -104,7 +104,7 @@ async def retailer_operation(operation: str, request: Request) -> JSONResponse:
                 kind = data.get("format")
             try:
                 result = suggest_mapping({**data, "format": kind}, data["contents"])
-            except (ValueError, TypeError, KeyError, IndexError, AttributeError, RecursionError, UnicodeError, csv.Error, ET.ParseError, zipfile.BadZipFile, RuntimeError):
+            except (ValueError, TypeError, KeyError, IndexError, AttributeError, RecursionError, UnicodeError, csv.Error, ParseError, zipfile.BadZipFile, RuntimeError):
                 raise ValueError("Check the file format and product list path.") from None
         elif operation == "exchange-page":
             from rigbox.exchange import page

@@ -13,6 +13,7 @@ charset-normalizer==3.5.2
 click==8.5.0
 courts-db==0.10.27
 cryptography==50.0.2
+defusedxml==0.7.1
 distro==1.9.0
 dnspython==2.9.2
 docxtpl==0.20.2
