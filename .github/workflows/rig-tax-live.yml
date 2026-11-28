@@ -1,8 +1,7 @@
 name: Rig live paid-order signing
 on:
   workflow_dispatch:
-  schedule:
-    - cron: '37 9 * * *'
+  # Restore the schedule once the new servers serve the configured client room.
 
 permissions:
   contents: read

@@ -10,7 +10,9 @@ import io
 import json
 import re
 import zipfile
-import xml.etree.ElementTree as ET
+from xml.etree.ElementTree import Element
+
+from defusedxml import ElementTree as ET
 from typing import Any
 
 from rigbox.catalogue import FlagError, _product_row
@@ -43,12 +45,12 @@ ALIASES = {
 REQUIRED = ("sku", "name", "brand", "category", "price", "image_url")
 
 
-def safe_xml(raw: bytes | str) -> ET.Element:
+def safe_xml(raw: bytes | str) -> Element:
     # Reject UTF-16/32 and declarations before invoking an XML parser.
     text = raw.decode("utf-8-sig") if isinstance(raw, bytes) else raw.lstrip("\ufeff")
     if "\x00" in text or "<!DOCTYPE" in text.upper() or "<!ENTITY" in text.upper():
         raise ValueError("XML declarations are not allowed.")
-    return ET.fromstring(text.strip())
+    return ET.fromstring(text.strip(), forbid_dtd=True)
 
 
 def flatten(value: dict, prefix: str = "", depth: int = 0) -> dict:
@@ -66,7 +68,7 @@ def flatten(value: dict, prefix: str = "", depth: int = 0) -> dict:
     return result
 
 
-def xml_fields(node: ET.Element, depth: int = 0) -> dict:
+def xml_fields(node: Element, depth: int = 0) -> dict:
     if depth > 12:
         raise ValueError("XML fields are nested too deeply.")
     result = {"@" + key.rsplit("}", 1)[-1]: value for key, value in node.attrib.items()}

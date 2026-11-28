@@ -10,7 +10,7 @@ ROOT = Path(__file__).resolve().parents[1]
 # Reuse exact versions and wheel hashes from the existing checked-in lock.
 # This closure excludes the model, browser and GPU tooling used by the full suite.
 PACKAGES = set("""
-annotated-doc annotated-types anyio asyncpg boto3 botocore certifi charset-normalizer fastapi h11 httpcore
+annotated-doc annotated-types anyio asyncpg boto3 botocore certifi charset-normalizer defusedxml fastapi h11 httpcore
 fasteners httpx idna iniconfig jmespath opentelemetry-api packaging pluggy pydantic pydantic-core
 pgserver platformdirs psutil pygments pytest pytest-asyncio pytest-socket pytest-timeout pyyaml regex requests
 python-dateutil s3transfer six starlette tiktoken typing-extensions typing-inspection urllib3

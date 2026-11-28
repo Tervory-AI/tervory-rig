@@ -129,6 +129,21 @@ async def test_selling_price_needs_no_cost_rule_and_bad_rates_rollback_all_produ
     assert (await retailer.service.product(TENANT, "STORE-DESK"))["price"]["amount"] == 799.95
 
 
+@pytest.mark.parametrize("declaration", [
+    '<!ENTITY first "fixture"><!ENTITY second "&first;">',
+    '<!ENTITY external SYSTEM "urn:test:unresolvable">',
+])
+def test_feed_parsers_refuse_entity_declarations(declaration):
+    from rigbox.feeds.mapper import map_google_merchant
+
+    document = f"<!DOCTYPE catalogue [{declaration}]><catalogue/>"
+    result = pull({"format": "xml", "currency": "USD"}, document)
+    assert result["rows"] == [] and result["rejected"]
+    merchant = map_google_merchant(document)
+    assert merchant["rows"] == []
+    assert merchant["rejected"] == [{"row": 0, "reason": "merchant feed declarations are not allowed"}]
+
+
 @pytest.mark.parametrize("kind,raw", [("xml", '<!DOCTYPE x [<!ENTITY y "boom">]><catalogue/>'), ("xml", '<!ENTITY x "boom"><catalogue/>'), ("xml", '\x00<catalogue/>'), ("csv", "sku,sku\na,b"), ("xlsx", "not-a-workbook")])
 def test_unsafe_or_invalid_documents_reject_without_partial_rows(kind, raw):
     result = pull({"format": kind, "currency": "USD"}, raw)
