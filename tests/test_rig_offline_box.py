@@ -476,6 +476,7 @@ def test_compose_profile_is_one_internal_box_on_4_cpu_8_gb():
     assert set(services) == {"rig-offline-box"}
     box = services["rig-offline-box"]
     assert box["profiles"] == ["offline-box"]
+    assert not any(name.startswith("R2_") for name in box["environment"])
     assert box["cpus"] == 4 and box["mem_limit"] == "8g"
     assert box["environment"]["RIG_OFFLINE_BOX_ENABLED"] == "${RIG_OFFLINE_BOX_ENABLED:-}"
     assert box["command"][:2] == ["uvicorn", "rigbox.offline_box.app:app"]

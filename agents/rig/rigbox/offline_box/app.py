@@ -112,8 +112,8 @@ def create_app(env=None, *, post=None) -> FastAPI:
         raise ConfigError(settings.ENABLED)
     started = time.monotonic()
     box = settings.box_id(env)
-    manifest = Path(env.get(settings.MANIFEST, ""))
-    data_dir = Path(env.get(settings.DATA_DIR, "/data/offline-box"))
+    manifest = Path(env.get("RIG_OFFLINE_BOX_MANIFEST", ""))
+    data_dir = Path(env.get("RIG_OFFLINE_BOX_DATA_DIR", "/data/offline-box"))
 
     @asynccontextmanager
     async def lifespan(application: FastAPI):
@@ -136,7 +136,7 @@ def create_app(env=None, *, post=None) -> FastAPI:
                                  "ready_ms": int((time.monotonic() - started) * 1000)}
         client = None
         sender = post
-        base = env.get(settings.SYNC_URL, "")
+        base = env.get("RIG_OFFLINE_BOX_SYNC_URL", "")
         if sender is None and base:
             client = httpx.AsyncClient()
             sender = http_post(base, client)
