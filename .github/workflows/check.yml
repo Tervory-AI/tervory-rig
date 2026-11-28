@@ -47,13 +47,30 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
         with:
           node-version: "22"
-      - name: Tank source at the vendored commit
+      - name: Read the vendored Tank commit
+        id: tank-source
+        shell: bash
         run: |
-          src=$(tr -d '[:space:]' < vendor/tervory-tank/SOURCE)
-          git init -q "$RUNNER_TEMP/tank-src"
-          git -C "$RUNNER_TEMP/tank-src" fetch -q --depth 1 https://github.com/Tervory-AI/tervory-tank.git "$src"
-          git -C "$RUNNER_TEMP/tank-src" checkout -q FETCH_HEAD
+          sha=$(tr -d '[:space:]' < vendor/tervory-tank/SOURCE)
+          [[ "$sha" =~ ^[0-9a-f]{40}$ ]]
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+      - name: Check out Tank with the organisation read token
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: Tervory-AI/tervory-tank
+          ref: ${{ steps.tank-source.outputs.sha }}
+          token: ${{ secrets.TANK_READ_TOKEN }}
+          path: .tank-source-checkout
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Stage the pinned Tank source outside the product checkout
+        env:
+          SOURCE_SHA: ${{ steps.tank-source.outputs.sha }}
+        run: |
+          test "$(git -C .tank-source-checkout rev-parse HEAD)" = "$SOURCE_SHA"
+          mv .tank-source-checkout "$RUNNER_TEMP/tank-src"
           echo "TANK_SOURCE_REPO=$RUNNER_TEMP/tank-src" >> "$GITHUB_ENV"
+          echo "TANK_SOURCE_DIR=$RUNNER_TEMP/tank-src" >> "$GITHUB_ENV"
       - name: Install Tank's hash-locked dependencies at that commit
         working-directory: ${{ runner.temp }}/tank-src
         run: |
