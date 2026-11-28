@@ -32,7 +32,10 @@ def test_every_rig_release_image_is_built_by_tanks_pinned_product_workflow():
         match = re.fullmatch(r"Tervory-AI/tervory-tank/\.github/workflows/product-image\.yml@([0-9a-f]{40})", uses)
         assert match, uses
         assert job["permissions"] == {"contents": "read", "packages": "write"}
-        assert job["secrets"] == {"TANK_LOCK_PR_TOKEN": "${{ secrets.TANK_LOCK_PR_TOKEN }}"}
+        assert job["secrets"] == {
+            "TANK_LOCK_PR_TOKEN": "${{ secrets.TANK_LOCK_PR_TOKEN }}",
+            "TANK_READ_TOKEN": "${{ secrets.TANK_READ_TOKEN }}",
+        }
         built[job["with"]["product"]] = job["with"]
     # agent-rig runs ghcr.io/tervory-ai/rig (Tank keeps agents/rig as its mirror); rig-forge and
     # rig-forge-egress run ghcr.io/tervory-ai/rig-forge.

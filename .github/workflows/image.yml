@@ -19,7 +19,7 @@ permissions:
 
 jobs:
   room:
-    uses: Tervory-AI/tervory-tank/.github/workflows/product-image.yml@469a28a6d8c0c0173b5b60ed7b71a156b05d5205
+    uses: Tervory-AI/tervory-tank/.github/workflows/product-image.yml@dc40ba66484214ddec31c9156fcbe9f4da5a7b3f
     permissions:
       contents: read
       packages: write
@@ -28,9 +28,10 @@ jobs:
       dockerfile: Dockerfile
       mirror: agents/rig
     secrets:
+      TANK_READ_TOKEN: ${{ secrets.TANK_READ_TOKEN }}
       TANK_LOCK_PR_TOKEN: ${{ secrets.TANK_LOCK_PR_TOKEN }}
   forge:
-    uses: Tervory-AI/tervory-tank/.github/workflows/product-image.yml@469a28a6d8c0c0173b5b60ed7b71a156b05d5205
+    uses: Tervory-AI/tervory-tank/.github/workflows/product-image.yml@dc40ba66484214ddec31c9156fcbe9f4da5a7b3f
     permissions:
       contents: read
       packages: write
@@ -38,4 +39,5 @@ jobs:
       product: rig-forge
       dockerfile: Dockerfile.forge
     secrets:
+      TANK_READ_TOKEN: ${{ secrets.TANK_READ_TOKEN }}
       TANK_LOCK_PR_TOKEN: ${{ secrets.TANK_LOCK_PR_TOKEN }}
