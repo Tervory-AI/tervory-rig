@@ -5,8 +5,6 @@ on:
       - agents/rig/forge/**
       - agents/rig/rig_brain/**
       - agents/rig/docker-compose.yml
-      - vendor/tervory-tank/tank/rig_forge_routes.py
-      - vendor/tervory-tank/ops/seal-check.sh
       - tests/test_rig_forge*.py
       - .github/workflows/rig-forge.yml
 concurrency:
@@ -20,6 +18,22 @@ jobs:
       contents: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - name: Check out Tank's main with the organisation read token
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: Tervory-AI/tervory-tank
+          ref: main
+          token: ${{ secrets.TANK_READ_TOKEN }}
+          path: .tank-source-checkout
+          fetch-depth: 1
+          persist-credentials: false
+      - name: Move Tank outside the product checkout
+        run: |
+          mv .tank-source-checkout "$RUNNER_TEMP/tank-src"
+          echo "TANK_SOURCE_DIR=$RUNNER_TEMP/tank-src" >> "$GITHUB_ENV"
+          echo "TANK_SOURCE_REPO=$RUNNER_TEMP/tank-src" >> "$GITHUB_ENV"
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
         with:
           python-version: '3.12'
@@ -29,7 +43,8 @@ jobs:
         run: |
           docker run --rm --network none --cap-drop ALL --security-opt no-new-privileges \
             --read-only --tmpfs /tmp:rw,nosuid,nodev,size=1g,uid=1000,gid=1000 \
-            -v "$PWD:/repo:ro" -w /repo -e PYTHONPATH=/repo:/repo/vendor/tervory-tank/tank:/repo/vendor/tervory-tank/agents/_chassis:/app \
+            -v "$PWD:/repo:ro" -v "$TANK_SOURCE_DIR:/tank:ro" -w /repo \
+            -e TANK_SOURCE_DIR=/tank -e PYTHONPATH=/repo:/tank/tank:/tank/agents/_chassis:/app \
             tervory-rig-forge:ci python -m pytest -q -p no:cacheprovider \
             tests/test_rig_forge_geometry.py tests/test_rig_forge_pipeline.py tests/test_rig_forge_gpu.py \
             tests/test_rig_forge_review.py tests/test_rig_forge_gpu_artifacts.py tests/test_rig_forge_relay.py tests/test_rig_forge_job_state.py

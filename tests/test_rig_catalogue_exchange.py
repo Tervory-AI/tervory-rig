@@ -1,4 +1,5 @@
 import json
+import os
 import sys
 from pathlib import Path
 from uuid import uuid4
@@ -9,7 +10,8 @@ import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "agents/rig"))
-sys.path.insert(0, str(ROOT / "vendor/tervory-tank/agents/_chassis"))
+if not (ROOT / "agents/_chassis").is_dir():  # run in place: Tank arrives at run time
+    sys.path.insert(0, str(Path(os.environ["TANK_SOURCE_DIR"]) / "agents/_chassis"))
 
 from rigbox.exchange import mutate, page
 from rigbox.service import RigError, Service

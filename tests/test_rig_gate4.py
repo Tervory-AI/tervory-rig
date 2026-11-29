@@ -123,7 +123,7 @@ with TestClient(app) as client:
 '''
     env = {k: v for k, v in os.environ.items() if k not in {n for ns in GROUPS.values() for n in ns}}
     env.update(DATA_DIR=str(tmp_path), PYTHONDONTWRITEBYTECODE='1',
-        PYTHONPATH=os.pathsep.join(map(str, (ROOT / 'agents/rig', ROOT / 'agents/_chassis', ROOT / 'vendor/tervory-tank/agents/_chassis', ROOT))))
+        PYTHONPATH=os.pathsep.join(map(str, (ROOT / 'agents/rig', ROOT / 'agents/_chassis', Path(os.environ.get('TANK_SOURCE_DIR', ROOT)) / 'agents/_chassis', ROOT))))
     result = subprocess.run([sys.executable, '-c', code], cwd=ROOT, env=env, capture_output=True, text=True, timeout=20)
     assert result.returncode == 0, result.stdout + result.stderr
     assert not list(tmp_path.iterdir())
@@ -133,7 +133,7 @@ def test_brain_missing_key_reports_name_before_creating_task(monkeypatch, tmp_pa
     # Match Dockerfile.brain's COPY agents/_brain /app/brain package name.
     shared = ROOT / 'agents/_brain'
     if not shared.is_dir():
-        shared = ROOT / 'vendor/tervory-tank/agents/_brain'
+        shared = Path(os.environ['TANK_SOURCE_DIR']) / 'agents/_brain'
     packages = tmp_path / 'packages'
     packages.mkdir()
     (packages / 'brain').symlink_to(shared, target_is_directory=True)

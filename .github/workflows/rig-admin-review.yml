@@ -5,8 +5,6 @@ on:
     paths:
       - "workspace/app/rig/admin/**"
       - "workspace/lib/tank.ts"
-      - "vendor/tervory-tank/workspace/app/rig/admin/**"
-      - "vendor/tervory-tank/workspace/lib/tank.ts"
       - "tests/rig_feeds_admin*"
       - ".github/workflows/rig-admin-review.yml"
 
@@ -23,13 +21,29 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - name: Check out Tank's main with the organisation read token
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: Tervory-AI/tervory-tank
+          ref: main
+          token: ${{ secrets.TANK_READ_TOKEN }}
+          path: .tank-source-checkout
+          fetch-depth: 1
+          persist-credentials: false
+      - name: Move Tank outside the product checkout
+        run: |
+          mv .tank-source-checkout "$RUNNER_TEMP/tank-src"
+          echo "TANK_SOURCE_DIR=$RUNNER_TEMP/tank-src" >> "$GITHUB_ENV"
+          echo "TANK_SOURCE_REPO=$RUNNER_TEMP/tank-src" >> "$GITHUB_ENV"
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
         with:
           node-version: "22"
-      # The Rig admin pages are Workspace's (Tank mirror); this repo checks them at the
-      # source-verified vendored Tank commit, laid out at the paths the tests read.
-      - name: Lay out the vendored Workspace at its original path
-        run: python3 scripts/check_vendor.py && cp -R vendor/tervory-tank/workspace workspace
+      # The Rig admin pages are Workspace's (Tank mirror); this repo checks them as they are on
+      # Tank's main, laid out at the paths the tests read. One Tank: no copy is kept here.
+      - name: Lay out Tank's Workspace at its original path
+        run: python3 scripts/check_one_tank.py && cp -R "$TANK_SOURCE_DIR/workspace" workspace
       - name: Install Workspace dependencies
         working-directory: workspace
         run: npm ci --no-audit --no-fund

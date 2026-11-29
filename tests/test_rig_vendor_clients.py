@@ -1,5 +1,6 @@
 """Exercise shipped chassis clients with offline HTTP edges, not client stubs."""
 import json
+import os
 from pathlib import Path
 from uuid import UUID, uuid5
 
@@ -15,9 +16,12 @@ ACTOR = user_assertion.SignedUser(TENANT, "placeholder-user", "member")
 
 
 def test_clients_and_lazy_dependencies_come_from_this_assembly():
+    # In the check's assembled tree the chassis is beside the tests; run in place, it is Tank's
+    # source as supplied at run time (TANK_SOURCE_DIR). This repo holds no copy.
     root = Path(__file__).resolve().parents[1]
-    vendor = root / "vendor/tervory-tank"
-    chassis = (vendor if vendor.is_dir() else root) / "agents/_chassis/chassis"
+    if not (root / "agents/_chassis").is_dir():
+        root = Path(os.environ["TANK_SOURCE_DIR"])
+    chassis = root / "agents/_chassis/chassis"
     for module in (memory, tank, task_contract, user_assertion):
         assert Path(module.__file__).resolve().parent == chassis.resolve()
 

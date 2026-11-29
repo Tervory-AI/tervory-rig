@@ -4,7 +4,8 @@
 product-image.yml builds with this repository's root as the build context, so the root Dockerfile
 (ghcr.io/tervory-ai/rig) and Dockerfile.forge (ghcr.io/tervory-ai/rig-forge) are agents/rig/Dockerfile
 and the runtime stage of agents/rig/forge/Dockerfile with their COPY sources at root paths. The
-chassis comes from the source-verified vendored Tank. tests/test_rig_images.py checks both files
+chassis comes from Tank through the build context named tank (COPY --from=tank, one Tank path per
+line); this repo holds no copy of it. tests/test_rig_images.py checks both files
 are exactly what this derives; run with --write after changing a room Dockerfile.
 """
 import sys
@@ -20,7 +21,7 @@ def room() -> str:
     lines = []
     for line in text.splitlines(keepends=True):
         if line.startswith("COPY "):
-            line = (line.replace(" _chassis/", " vendor/tervory-tank/agents/_chassis/")
+            line = (line.replace(" _chassis/", " --from=tank agents/_chassis/")
                         .replace(" rig/", " agents/rig/"))
         lines.append(line)
     return HEADER.format(source="agents/rig/Dockerfile") + "".join(lines)

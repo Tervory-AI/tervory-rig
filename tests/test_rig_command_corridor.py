@@ -1,6 +1,6 @@
 """Rig's quote through Tank's Command Confirm corridor (moved from Tank's tests/test_command.py).
 
-The fixtures are Tank's own, from its source-verified vendored tests/test_command.py.
+The fixtures are Tank's own, from its tests/test_command.py.
 """
 from fastapi import HTTPException
 import pytest

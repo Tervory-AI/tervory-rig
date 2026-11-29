@@ -1,31 +1,53 @@
 #!/usr/bin/env python3
-"""Run unchanged Rig tests in their original layout using the verified vendor copy."""
+"""Run unchanged Rig tests in their original layout, over Tank's source as it is at run time.
+
+One Tank: this repo holds no copy of Tank. TANK_SOURCE_DIR (scripts/check.sh sets it from
+scripts/tank.sh) is a git checkout of Tervory-AI/tervory-tank; the Tank in use is its HEAD."""
 import json
 import os
 from pathlib import Path
 import shutil
 import subprocess
 import sys
+import tarfile
 import tempfile
 import xml.etree.ElementTree as ET
 
 ROOT = Path(__file__).resolve().parents[1]
-VENDOR = ROOT / 'vendor/tervory-tank'
+
+
+def tank_source() -> Path:
+    path = os.environ.get('TANK_SOURCE_DIR')
+    if not path:
+        raise SystemExit('TANK_SOURCE_DIR is not set; run scripts/check.sh, which sets it from scripts/tank.sh')
+    return Path(path).resolve()
 
 
 def main():
     output = ROOT / '.checks'
     output.mkdir(exist_ok=True)
+    tank = tank_source()
+    commit = subprocess.check_output(['git', '-C', str(tank), 'rev-parse', 'HEAD'], text=True).strip()
+    print(f'Tank {commit}', flush=True)
     # Materialize a disposable test tree: many existing tests use ROOT / 'tank'
     # or ROOT / 'workspace'. Product files retain their exact original paths.
-    # Source stays under vendor; no sibling Tank checkout is read or changed.
+    # Tank's files are its committed tree at HEAD; the checkout is read, never changed.
     with tempfile.TemporaryDirectory(prefix='rig-check-') as folder:
         tree = Path(folder)
-        for name in json.loads((ROOT / 'scripts/vendor-paths.json').read_text()):
-            destination = tree / name
-            destination.parent.mkdir(parents=True, exist_ok=True)
-            shutil.copy2(VENDOR / name, destination)
+        archive = subprocess.Popen(['git', '-C', str(tank), 'archive', '--format=tar', 'HEAD'], stdout=subprocess.PIPE)
+        with tarfile.open(fileobj=archive.stdout, mode='r|') as tar:
+            tar.extractall(tree, filter='data')
+        if archive.wait() != 0:
+            raise SystemExit('Could not read Tank at ' + commit)
         moved = (ROOT / 'MOVED-PATHS.txt').read_text().splitlines()
+        # Rig's paths come from this repo only: Tank's mirror of them is removed first, so a
+        # file deleted here is not read from the mirror.
+        for name in moved:
+            stale = tree / name
+            if name.strip() and (stale.is_dir() and not stale.is_symlink()):
+                shutil.rmtree(stale)
+            elif name.strip() and (stale.is_file() or stale.is_symlink()):
+                stale.unlink()
         for name in moved:
             source = ROOT / name
             if source.is_dir():
@@ -34,18 +56,9 @@ def main():
             elif source.is_file():
                 (tree / name).parent.mkdir(parents=True, exist_ok=True)
                 shutil.copy2(source, tree / name)
-        # Validate shared patches only in this disposable test tree. Tank and
-        # the source-verified vendor snapshot remain untouched.
-        # Rig's additive command/routes patch also updates Tank's frozen registry.
-        for source, name in [('registry-base.golden', 'registry_frozen.golden'),
-                             ('registry_snapshot.py', 'test_registry_frozen.py')]:
-            shutil.copy2(ROOT / 'scripts' / source, tree / 'tests' / name)
-        for patch in sorted((ROOT / 'tank-patches').glob('*.patch')):
-            subprocess.run(['git', 'apply', '--check', str(patch)], cwd=tree, check=True)
-            subprocess.run(['git', 'apply', str(patch)], cwd=tree, check=True)
         # Node tests need installed packages, never a second source checkout.
         for name in ('workspace', 'agents/rig/forge'):
-            candidates = [ROOT / name / 'node_modules', VENDOR / name / 'node_modules']
+            candidates = [ROOT / name / 'node_modules']
             if name == 'workspace':
                 candidates.insert(0, ROOT / '.checks/workspace-node/node_modules')
             source = next((p for p in candidates if p.is_dir()), None)
@@ -54,7 +67,7 @@ def main():
             (tree / name / 'node_modules').symlink_to(source.resolve(), target_is_directory=True)
         env = dict(os.environ)
         env['PYTHONPATH'] = ':'.join(map(str, [tree / 'tank', tree / 'tests', tree / 'agents/_chassis',
-                                             VENDOR / 'tank', VENDOR / 'agents/_chassis', VENDOR, tree]))
+                                             tree]))
         env.setdefault('READ1_CHROMIUM_EXECUTABLE', shutil.which('chromium') or '/usr/bin/chromium')
         env['RIG_SCREENSHOT_DIR'] = str(output / 'screenshots')
         env['PATH'] = str(tree / 'agents/rig/forge/node_modules/.bin') + ':' + env['PATH']

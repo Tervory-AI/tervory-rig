@@ -3,7 +3,6 @@ on:
   pull_request:
     paths:
       - tests/test_rig_landing_overflow.py
-      - vendor/tervory-tank/tests/conftest.py
       - agents/rig/rigbox/page/v5/**
       - .github/workflows/rig-overflow-proof.yml
 permissions:
@@ -16,14 +15,28 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
+      - name: Check out Tank's main with the organisation read token
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: Tervory-AI/tervory-tank
+          ref: main
+          token: ${{ secrets.TANK_READ_TOKEN }}
+          path: .tank-source-checkout
+          fetch-depth: 1
+          persist-credentials: false
+      - name: Move Tank outside the product checkout
+        run: |
+          mv .tank-source-checkout "$RUNNER_TEMP/tank-src"
+          echo "TANK_SOURCE_DIR=$RUNNER_TEMP/tank-src" >> "$GITHUB_ENV"
+          echo "TANK_SOURCE_REPO=$RUNNER_TEMP/tank-src" >> "$GITHUB_ENV"
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
         with:
           python-version: '3.12'
       - run: |
           pip install --require-hashes --only-binary=:all: -r tests/rig-overflow-requirements.lock
       - run: python -m playwright install --with-deps chromium
-      - name: Lay out Tank's verified test harness (its real_chromium fixture) at its original path
-        run: python3 scripts/check_vendor.py && cp vendor/tervory-tank/tests/conftest.py tests/conftest.py
+      - name: Lay out Tank's test harness (its real_chromium fixture) at its original path
+        run: python3 scripts/check_one_tank.py && cp "$TANK_SOURCE_DIR/tests/conftest.py" tests/conftest.py
       - name: Compare the original and contained viewport
         run: |
           mkdir -p .tmp

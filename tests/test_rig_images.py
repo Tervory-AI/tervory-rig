@@ -11,12 +11,18 @@ dockerfiles = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(dockerfiles)
 
 
+TANK_REF = "${{ github.event.client_payload.tank_ref || '' }}"
+
+
 def test_image_dockerfiles_are_the_room_dockerfiles_at_root_paths():
     for name, build in dockerfiles.FILES.items():
         assert (ROOT / name).read_text() == build(), name
     room = (ROOT / "Dockerfile").read_text()
     assert "COPY _chassis/" not in room and "COPY rig/" not in room
-    assert "COPY vendor/tervory-tank/agents/_chassis/chassis /app/chassis" in room
+    # One Tank: Tank's files enter the image only from the build context named tank.
+    assert "COPY --from=tank agents/_chassis/chassis /app/chassis" in room
+    assert "COPY --from=tank agents/_chassis/requirements.txt ." in room
+    assert "vendor/" not in room and "vendor/" not in (ROOT / "Dockerfile.forge").read_text()
     forge = (ROOT / "Dockerfile.forge").read_text()
     assert "COPY agents/rig/forge /app/forge/" in forge and "AS test" not in forge
     assert forge.rstrip().endswith('"--no-proxy-headers"]')
@@ -25,7 +31,9 @@ def test_image_dockerfiles_are_the_room_dockerfiles_at_root_paths():
 def test_every_rig_release_image_is_built_by_tanks_pinned_product_workflow():
     workflow = yaml.safe_load((ROOT / ".github/workflows/image.yml").read_text())
     events = workflow.get("on", workflow.get(True))
-    assert set(events) == {"push", "workflow_dispatch"} and events["push"]["branches"] == ["main"]
+    # A push to main, a run by hand, or Tank asking for a rebuild against one of its commits.
+    assert set(events) == {"push", "repository_dispatch", "workflow_dispatch"}
+    assert events["push"]["branches"] == ["main"] and events["repository_dispatch"] == {"types": ["tank-updated"]}
     built = {}
     for job in workflow["jobs"].values():
         uses = job["uses"]
@@ -39,6 +47,6 @@ def test_every_rig_release_image_is_built_by_tanks_pinned_product_workflow():
         built[job["with"]["product"]] = job["with"]
     # agent-rig runs ghcr.io/tervory-ai/rig (Tank keeps agents/rig as its mirror); rig-forge and
     # rig-forge-egress run ghcr.io/tervory-ai/rig-forge.
-    assert built == {"rig": {"product": "rig", "dockerfile": "Dockerfile", "mirror": "agents/rig"},
-                     "rig-forge": {"product": "rig-forge", "dockerfile": "Dockerfile.forge"}}
+    assert built == {"rig": {"product": "rig", "dockerfile": "Dockerfile", "mirror": "agents/rig", "tank_ref": TANK_REF},
+                     "rig-forge": {"product": "rig-forge", "dockerfile": "Dockerfile.forge", "tank_ref": TANK_REF}}
     assert len({job["uses"] for job in workflow["jobs"].values()}) == 1

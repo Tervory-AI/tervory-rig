@@ -1,7 +1,7 @@
 """Rig contract tests use Head's real SQL/Qdrant fixture and current client.
 
 These client-level checks supplement the signed entry-path acceptance suite.
-The original split vendor remains source-verified and unchanged.
+Tank's own files are read from its source as supplied at run time.
 """
 from __future__ import annotations
 

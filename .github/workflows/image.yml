@@ -1,4 +1,6 @@
-# Rig's images (founder, 25 Nov 2026: each product builds its own image). On a push to main,
+# Rig's images (founder, 25 Nov 2026: each product builds its own image; 28 Nov 2026: one Tank, no
+# copies). On a push to main, or when Tank asks for a rebuild against one of its commits (the
+# tank-updated event, which carries tank_ref),
 # Tank's reusable product-image.yml runs scripts/check.sh, pushes the image and opens a Tank pull
 # request that bumps its line in ops/servers/products-lock.json. Nothing ships until the founder
 # merges that: release.py refuses any other digest.
@@ -6,12 +8,14 @@
 #          agents/rig mirror with this commit's tree.
 #   forge: ghcr.io/tervory-ai/rig-forge (rig-forge and rig-forge-egress), from Dockerfile.forge.
 # The browser and its gateway are Base's shared images, which Tank still builds.
-# Pinned to the Tank commit that last changed product-image.yml (Tank #904).
+# Tank's files enter the room image only from the build context named tank (COPY --from=tank).
+# uses: names Tank's main at the time of writing; its first line is # ONE-TANK-CONTRACT-1.
 name: image
 
 on:
   push:
     branches: [main]
+  repository_dispatch: {types: [tank-updated]}
   workflow_dispatch:
 
 permissions:
@@ -19,7 +23,7 @@ permissions:
 
 jobs:
   room:
-    uses: Tervory-AI/tervory-tank/.github/workflows/product-image.yml@dc40ba66484214ddec31c9156fcbe9f4da5a7b3f
+    uses: Tervory-AI/tervory-tank/.github/workflows/product-image.yml@e3c4abb388f40e6f1eea058d42534ac44de9f609
     permissions:
       contents: read
       packages: write
@@ -27,17 +31,19 @@ jobs:
       product: rig
       dockerfile: Dockerfile
       mirror: agents/rig
+      tank_ref: ${{ github.event.client_payload.tank_ref || '' }}
     secrets:
       TANK_READ_TOKEN: ${{ secrets.TANK_READ_TOKEN }}
       TANK_LOCK_PR_TOKEN: ${{ secrets.TANK_LOCK_PR_TOKEN }}
   forge:
-    uses: Tervory-AI/tervory-tank/.github/workflows/product-image.yml@dc40ba66484214ddec31c9156fcbe9f4da5a7b3f
+    uses: Tervory-AI/tervory-tank/.github/workflows/product-image.yml@e3c4abb388f40e6f1eea058d42534ac44de9f609
     permissions:
       contents: read
       packages: write
     with:
       product: rig-forge
       dockerfile: Dockerfile.forge
+      tank_ref: ${{ github.event.client_payload.tank_ref || '' }}
     secrets:
       TANK_READ_TOKEN: ${{ secrets.TANK_READ_TOKEN }}
       TANK_LOCK_PR_TOKEN: ${{ secrets.TANK_LOCK_PR_TOKEN }}

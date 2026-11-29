@@ -1,5 +1,6 @@
 """Forge network policy, parser isolation, and source-address boundaries."""
 import json
+import os
 import struct
 from pathlib import Path
 
@@ -20,8 +21,9 @@ def test_compose_only_brain_controls_forge_and_only_proxy_has_egress():
     assert services["rig-forge"]["networks"] == ["forge-control","forge-egress"]
     assert not any("HF_JOBS_TOKEN" in spec.get("environment", {}) for spec in services.values())
     # The full suite materializes the verified Tank files at its temporary root.
-    vendor = ROOT / "vendor" / "tervory-tank"
-    tank_root = vendor if vendor.is_dir() else ROOT
+    # Tank's compose file: beside the tests in the check's assembled tree; run in place, in
+    # Tank's source as supplied at run time (TANK_SOURCE_DIR). This repo holds no copy.
+    tank_root = ROOT if (ROOT / "docker-compose.yml").is_file() else Path(os.environ["TANK_SOURCE_DIR"])
     tank_services = yaml.safe_load((tank_root / "docker-compose.yml").read_text())["services"]
     assert {name for name, spec in tank_services.items()
             if "HF_JOBS_TOKEN" in spec.get("environment", {})} == {"tank"}

@@ -19,10 +19,15 @@ fi
 for folder in scripts/browser-check agents/rig/forge; do
   [[ -d $folder/node_modules ]] || npm ci --prefix "$folder" --ignore-scripts --no-audit --no-fund
 done
-if [[ ! -d .checks/workspace-node/node_modules && ! -d vendor/tervory-tank/workspace/node_modules ]]; then
+# Workspace's own locked packages, from Tank's source (scripts/check.sh exports TANK_SOURCE_DIR).
+# The lock's hash names the folder, so a newer Tank installs its own lock.
+workspace_lock="$(sha256sum "$TANK_SOURCE_DIR/workspace/package-lock.json" | cut -c1-16)"
+if [[ ! -d .checks/workspace-node/node_modules || "$(cat .checks/workspace-node/.lock 2>/dev/null)" != "$workspace_lock" ]]; then
+  rm -rf .checks/workspace-node
   mkdir -p .checks/workspace-node
-  cp vendor/tervory-tank/workspace/package.json vendor/tervory-tank/workspace/package-lock.json .checks/workspace-node/
+  cp "$TANK_SOURCE_DIR/workspace/package.json" "$TANK_SOURCE_DIR/workspace/package-lock.json" .checks/workspace-node/
   npm ci --prefix .checks/workspace-node --ignore-scripts --no-audit --no-fund
+  printf '%s' "$workspace_lock" > .checks/workspace-node/.lock
 fi
 # Forge's own pins (as Tank's CI installed them beside Tank's locks for these tests).
 python -c 'import boto3, trimesh' 2>/dev/null \

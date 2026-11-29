@@ -100,7 +100,8 @@ async def test_confirm_card_binds_actor_quote_and_writes_zero_code_receipt(monke
     status, result = await dispatch_confirmed(action, actor, thread_id, card["card_id"])
     assert status == 200 and result["state"] == "supplier_ordered"
     assert result["ledger_id"] == str(ledger_id)
-    assert receipts == [(actor.tenant_id, "us-east", TOOL, None, "rig")]
+    # Tank's code receipt records its outcome too (Tank's main, tank/trigger_routes.code_receipt).
+    assert receipts == [(actor.tenant_id, "us-east", TOOL, None, "rig", "delivered")]
     assert requests == [(actor.tenant_id, "confirm-store-payment", {"quote_id": quote_id})]
     assert len(store.locate_orders) == 1 and len(list(tmp_path.glob("*.eml"))) == 1
 
