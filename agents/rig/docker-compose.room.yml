@@ -1,3 +1,4 @@
+# coolify: raw compose
 # Per-store data plane only. Brain, browser and 3D workers remain shared.
 # The offline lifecycle records this template and its room bindings without starting containers.
 services:
