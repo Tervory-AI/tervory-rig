@@ -214,9 +214,12 @@ async def test_live_stock_checker_stall_is_unknown_and_never_an_order(monkeypatc
     monkeypatch.setattr(locate_live, 'asyncio', SimpleNamespace(wait_for=lambda awaitable, timeout: wait_for(awaitable, .01)))
     http = SimpleNamespace(get=AsyncMock(side_effect=stalled), post=AsyncMock(side_effect=stalled))
     source = {'id': 'placeholder'}
+    store = SimpleNamespace(retailer=AsyncMock(return_value={'locate_enabled': True}))
+    if kind == 'tiger':
+        source = {'id': 'placeholder', 'approved': True, 'tenant_id': TENANT}
     checker = locate_live.SourceApiChecker(http, {'RIG_SUPPLY_API_URL_PLACEHOLDER': 'https://placeholder.example',
         'RIG_SUPPLY_API_KEY_PLACEHOLDER': 'placeholder-private'}) if kind == 'source' else locate_live.TigerChecker(http,
-        {'RIG_TIGER_URL': 'https://placeholder.example', 'RIG_TIGER_CHECK_KEY': 'placeholder-private'})
+        store, {'TANK_URL': 'http://tank:8000', 'TANK_KEY': 'placeholder-private'})
     result = await checker.check(TENANT, source, {'sku': 'placeholder', 'url': 'https://placeholder.example/product'})
     assert result.status == 'unknown' and result.evidence == {'reason': 'unavailable'}
     assert http.get.await_count + http.post.await_count == 1
