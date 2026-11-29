@@ -17,8 +17,9 @@ from fastapi import FastAPI
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "agents" / "rig"))
 sys.path.insert(0, str(ROOT / "agents"))
-sys.path.insert(0, str(ROOT / "vendor" / "tervory-tank" / "agents" / "_chassis"))
-sys.path.insert(0, str(ROOT / "vendor" / "tervory-tank"))
+if not (ROOT / "agents" / "_chassis").is_dir():  # run in place: Tank arrives at run time
+    sys.path.insert(0, str(Path(os.environ["TANK_SOURCE_DIR"]) / "agents" / "_chassis"))
+    sys.path.insert(0, os.environ["TANK_SOURCE_DIR"])
 
 from rig_memory_fakes import FakeMemory, FIXED_FAKE_PER_CALL
 from rig_memory import (

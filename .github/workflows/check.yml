@@ -1,4 +1,6 @@
-name: vendor-runtime
+# One Tank: this repo holds no copy of Tank. Both jobs check out Tank's main with the organisation
+# read token, move it to $RUNNER_TEMP/tank-src and export TANK_SOURCE_DIR and TANK_SOURCE_REPO.
+name: check
 
 on:
   pull_request:
@@ -8,11 +10,11 @@ permissions:
   contents: read
 
 concurrency:
-  group: vendor-runtime-${{ github.event.pull_request.number }}
+  group: check-${{ github.event.pull_request.number }}
   cancel-in-progress: true
 
 jobs:
-  vendor-runtime:
+  runtime:
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
@@ -20,16 +22,30 @@ jobs:
         with:
           ref: ${{ github.event.pull_request.head.sha }}
           persist-credentials: false
+      - name: Check out Tank's main with the organisation read token
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: Tervory-AI/tervory-tank
+          ref: main
+          token: ${{ secrets.TANK_READ_TOKEN }}
+          path: .tank-source-checkout
+          fetch-depth: 1
+          persist-credentials: false
+      - name: Move Tank outside the product checkout
+        run: |
+          mv .tank-source-checkout "$RUNNER_TEMP/tank-src"
+          echo "TANK_SOURCE_DIR=$RUNNER_TEMP/tank-src" >> "$GITHUB_ENV"
+          echo "TANK_SOURCE_REPO=$RUNNER_TEMP/tank-src" >> "$GITHUB_ENV"
       - name: Install the bounded runtime closure from the existing hash lock
         run: |
           python3.12 -m venv "$RUNNER_TEMP/rig-runtime"
-          python3.12 scripts/check_vendor_runtime.py --requirements > "$RUNNER_TEMP/rig-runtime.lock"
+          python3.12 scripts/check_runtime.py --requirements > "$RUNNER_TEMP/rig-runtime.lock"
           "$RUNNER_TEMP/rig-runtime/bin/python" -m pip install --require-hashes -r "$RUNNER_TEMP/rig-runtime.lock"
-      - name: Verify the vendor snapshot and run the offline runtime, Forge isolation and schema lock checks
-        run: '"$RUNNER_TEMP/rig-runtime/bin/python" scripts/check_vendor_runtime.py'
+      - name: Run the offline runtime, Forge isolation and schema lock checks against Tank's chassis
+        run: '"$RUNNER_TEMP/rig-runtime/bin/python" scripts/check_runtime.py'
 
   # The full product check, exactly as Tank's product-image.yml runs it before building Rig's
-  # images on main: Tank's hash-locked dependencies at the vendored SOURCE, the runner's Chrome,
+  # images on main: Tank's hash-locked dependencies from Tank's main, the runner's Chrome,
   # then scripts/check.sh (every moved Rig test; it provisions the pinned Forge, Hermes SDK and
   # Traefik test tools itself).
   check:
@@ -47,31 +63,21 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
         with:
           node-version: "22"
-      - name: Read the vendored Tank commit
-        id: tank-source
-        shell: bash
-        run: |
-          sha=$(tr -d '[:space:]' < vendor/tervory-tank/SOURCE)
-          [[ "$sha" =~ ^[0-9a-f]{40}$ ]]
-          echo "sha=$sha" >> "$GITHUB_OUTPUT"
-      - name: Check out Tank with the organisation read token
+      - name: Check out Tank's main with the organisation read token
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: Tervory-AI/tervory-tank
-          ref: ${{ steps.tank-source.outputs.sha }}
+          ref: main
           token: ${{ secrets.TANK_READ_TOKEN }}
           path: .tank-source-checkout
           fetch-depth: 0
           persist-credentials: false
-      - name: Stage the pinned Tank source outside the product checkout
-        env:
-          SOURCE_SHA: ${{ steps.tank-source.outputs.sha }}
+      - name: Move Tank outside the product checkout
         run: |
-          test "$(git -C .tank-source-checkout rev-parse HEAD)" = "$SOURCE_SHA"
           mv .tank-source-checkout "$RUNNER_TEMP/tank-src"
-          echo "TANK_SOURCE_REPO=$RUNNER_TEMP/tank-src" >> "$GITHUB_ENV"
           echo "TANK_SOURCE_DIR=$RUNNER_TEMP/tank-src" >> "$GITHUB_ENV"
-      - name: Install Tank's hash-locked dependencies at that commit
+          echo "TANK_SOURCE_REPO=$RUNNER_TEMP/tank-src" >> "$GITHUB_ENV"
+      - name: Install Tank's hash-locked dependencies from there
         working-directory: ${{ runner.temp }}/tank-src
         run: |
           python -m pip install --disable-pip-version-check --require-hashes -r tank/requirements.lock

@@ -6,10 +6,12 @@ import base64
 import hmac
 import importlib.util
 import json
+import os
 import time
 from contextlib import aclosing
 from datetime import timedelta
 from decimal import Decimal
+from pathlib import Path
 from types import SimpleNamespace
 from uuid import uuid4
 
@@ -29,7 +31,7 @@ KEY = bytes(range(32))
 def vault():
     path = base.ROOT / 'tank/vault.py'
     if not path.exists():
-        path = base.ROOT / 'vendor/tervory-tank/tank/vault.py'
+        path = Path(os.environ['TANK_SOURCE_DIR']) / 'tank/vault.py'
     spec = importlib.util.spec_from_file_location('rig_bank_vault', path)
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)

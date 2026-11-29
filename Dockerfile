@@ -2,7 +2,7 @@
 # python scripts/product_dockerfiles.py --write (tests/test_rig_images.py checks this).
 FROM python:3.12-slim
 WORKDIR /app
-COPY vendor/tervory-tank/agents/_chassis/requirements.txt .
+COPY --from=tank agents/_chassis/requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt \
     && useradd --create-home --uid 1000 agent \
     && mkdir -p /data \
@@ -10,7 +10,7 @@ RUN pip install --no-cache-dir -r requirements.txt \
 # DECISION reuse Tank's reviewed wheel pins for Rig's added tokenizer closure.
 COPY agents/rig/requirements.savings.lock .
 RUN pip install --no-cache-dir --require-hashes -r requirements.savings.lock
-COPY vendor/tervory-tank/agents/_chassis/chassis /app/chassis
+COPY --from=tank agents/_chassis/chassis /app/chassis
 COPY agents/rig/rigbox /app/rigbox
 # Refuse an image whose current page assets were not published as retained objects.
 RUN python -c 'import hashlib; from pathlib import Path; root = Path("rigbox/page/v5"); names = ("rig.css", "rig.js"); assert all((root / "assets" / (hashlib.sha256((root / name).read_bytes()).hexdigest() + "-" + name)).read_bytes() == (root / name).read_bytes() for name in names)'

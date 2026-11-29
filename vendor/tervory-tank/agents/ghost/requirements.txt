@@ -1,3 +1,0 @@
-# Native Pub/Sub verification reuses Tank's existing JWT/cryptography pins.
-PyJWT[crypto]==2.15.1
-cryptography==50.0.2

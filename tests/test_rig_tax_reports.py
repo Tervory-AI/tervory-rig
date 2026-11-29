@@ -5,6 +5,7 @@ import copy
 import hmac
 import json
 import logging
+import os
 import sys
 import time
 from datetime import datetime, timedelta, timezone
@@ -255,11 +256,11 @@ def signed(raw):
 
 
 def key_packet(monkeypatch, tenant=TENANT, store='store.example', **overrides):
-    # Exercise Tank's actual AES-GCM envelope writer from the pinned source.
+    # Exercise Tank's actual AES-GCM envelope writer.
     import importlib.util
     vault_path = ROOT / 'tank/vault.py'
     if not vault_path.exists():
-        vault_path = ROOT / 'vendor/tervory-tank/tank/vault.py'
+        vault_path = Path(os.environ['TANK_SOURCE_DIR']) / 'tank/vault.py'
     spec = importlib.util.spec_from_file_location('rig_test_vault', vault_path)
     vault = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(vault)
