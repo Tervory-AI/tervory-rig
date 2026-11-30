@@ -1,0 +1,27 @@
+name: branch-cleanup
+
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "list (deletes nothing) or delete"
+        required: true
+        default: list
+        type: choice
+        options:
+          - list
+          - delete
+
+permissions: {}
+
+jobs:
+  cleanup:
+    permissions:
+      contents: write
+      pull-requests: read
+    uses: Tervory-AI/tervory-tank/.github/workflows/branch-cleanup.yml@deb3f75d78e516764e388c6464c1e195f82fb2dd
+    with:
+      mode: ${{ inputs.mode }}
+      tank_ref: deb3f75d78e516764e388c6464c1e195f82fb2dd
+    secrets:
+      TANK_READ_TOKEN: ${{ secrets.TANK_READ_TOKEN }}
