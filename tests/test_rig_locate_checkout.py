@@ -267,25 +267,12 @@ class SandboxOrders:
 
 @pytest.mark.asyncio
 async def test_product_checkers_fail_closed():
-    source = {"id": "other-store", "provider": "tiger"}
     offer = {"sku": "x", "url": "https://other.example/p"}
-    seen = []
 
     def answer(request):
-        seen.append((str(request.url), dict(request.headers)))
-        if request.url.path == "/rig/check-now":
-            return httpx.Response(200, json={"status": "available", "price": "45.00", "currency": "USD",
-                                             "checked_at": NOW.isoformat(), "gtin": "2000000903071"})
         return httpx.Response(200, json={"status": "available"})
 
     async with httpx.AsyncClient(transport=httpx.MockTransport(answer)) as http:
-        assert (await TigerChecker(http, {}).check(TENANT, source, offer)).status == "unknown"
-        assert (await TigerChecker(http, {"RIG_TIGER_URL": "http://tiger", "RIG_TIGER_CHECK_KEY": "k"}).check(
-            TENANT, source, {"sku": "x", "url": "http://other.example/p"})).status == "unknown"
-        live = await TigerChecker(http, {"RIG_TIGER_URL": "http://tiger", "RIG_TIGER_CHECK_KEY": "k"}).check(
-            TENANT, source, offer)
-        assert live.status == "available" and live.price == Decimal("45.00") and live.gtin == "02000000903071"
-        assert seen[-1][1]["x-rig-check-key"] == "k"
         api = {"id": "other-store", "provider": "api"}
         assert (await SourceApiChecker(http, {}).check(TENANT, api, offer)).status == "unknown"
         env = {"RIG_SUPPLY_API_URL_OTHER_STORE": "https://supplier.example/v1", "RIG_SUPPLY_API_KEY_OTHER_STORE": "k"}
@@ -295,66 +282,95 @@ async def test_product_checkers_fail_closed():
         assert (await SourceApiChecker(http, env).check(TENANT, api, offer)).status == "unknown"
 
 
-# 7. Tiger check-now: a watched page, robots, explicit stock and price only.
+# 7. Tiger price checks go through Tank's front door as a paid Tiger job for the store.
 
-class Watches:
-    def __init__(self, url):
-        self.url = url
+TANK_ENV = {"TANK_URL": "http://tank:8000", "TANK_KEY": "placeholder-rig-room-key"}
+TIGER_SOURCE = {"id": "other-store", "provider": "tiger", "approved": True, "tenant_id": TENANT}
+TIGER_OFFER = {"sku": "x", "url": "https://other.example/p"}
 
-    async def get_watch(self, tenant, url):
-        return {"enabled": True} if url == self.url else None
+
+async def tiger_store(locate_on=True):
+    store = MemoryStore()
+    await store.put_retailer(TENANT, "shop", "shop@example.com", None, "Shop", locate_enabled=locate_on)
+    return store
+
+
+def tank_answer(seen, status=200, body=None):
+    def answer(request):
+        seen.append(request)
+        payload = body if body is not None else {
+            "status": "available", "price": "45.00", "currency": "USD", "checked_at": NOW.isoformat(),
+            "gtin": "2000000903071", "url": TIGER_OFFER["url"], "method": "json_ld", "tenant_id": TENANT,
+            "job_id": "placeholder-job", "ledger_id": "placeholder-ledger"}
+        return httpx.Response(status, json=payload)
+    return answer
 
 
 @pytest.mark.asyncio
-async def test_tiger_check_now_reads_only_explicit_stock_on_watched_pages():
-    import asyncio
-    sys.path.insert(0, str(ROOT / "agents" / "tiger"))
-    from rig_watch import check_now
-    url = "https://other.example/product/cam-pin/"
-
-    async def robots(_):
-        return "User-agent: *\nDisallow: /cart/"
-
-    def page(availability, price="234.00"):
-        async def render(_):
-            return {"ok": True, "html": "<html></html>"}
-        async def extract(html, _):
-            return {"method": "jsonld", "items": [{"name": "Cam pin", "price": price, "currency": "USD",
-                                                    "availability": availability, "gtin": "2000000903071",
-                                                    "method": "jsonld"}]}
-        return render, extract
-
-    render, extract = page("InStock")
-    result = await check_now(Watches(url), TENANT, url, render, extract, robots)
-    assert result["status"] == "available" and result["price"] == "234.00" and result["currency"] == "USD"
-    render, extract = page("OutOfStock")
-    assert (await check_now(Watches(url), TENANT, url, render, extract, robots))["status"] == "unavailable"
-    render, extract = page("SomethingElse")
-    assert (await check_now(Watches(url), TENANT, url, render, extract, robots))["status"] == "unknown"
-    render, extract = page("InStock")
-    assert (await check_now(Watches("https://elsewhere.example/"), TENANT, url, render, extract, robots)) == {
-        "status": "unknown", "reason": "not_watched", "url": url}
-
-    async def disallow(_):
-        return "User-agent: *\nDisallow: /product/"
-    assert (await check_now(Watches(url), TENANT, url, render, extract, disallow))["reason"] == "robots"
-
-    async def challenge(_):
-        return {"ok": True, "challenge": True, "html": "<html>Just a moment</html>"}
-    assert (await check_now(Watches(url), TENANT, url, challenge, extract, robots))["reason"] == "blocked"
-
-    async def slow(_):
-        await asyncio.sleep(1)
-    assert (await check_now(Watches(url), TENANT, url, slow, extract, robots, budget=0.05))["reason"] == "timeout"
+@pytest.mark.parametrize("case", ["locate_off", "unapproved", "other_tenant_source", "no_store"])
+async def test_no_tiger_call_leaves_rig_without_the_stores_permission(case):
+    seen = []
+    store = None if case == "no_store" else await tiger_store(locate_on=case != "locate_off")
+    source = {**TIGER_SOURCE, **({"approved": False} if case == "unapproved" else {}),
+              **({"tenant_id": OTHER} if case == "other_tenant_source" else {})}
+    async with httpx.AsyncClient(transport=httpx.MockTransport(tank_answer(seen))) as http:
+        live = await TigerChecker(http, store, TANK_ENV).check(TENANT, source, TIGER_OFFER)
+    assert live.status == "unknown" and live.evidence == {"reason": "not_allowed"} and live.price is None
+    assert seen == []
 
 
-def test_tiger_check_now_uses_the_45_second_budget():
-    sys.path.insert(0, str(ROOT / "agents" / "tiger"))
-    import rig_watch
+@pytest.mark.asyncio
+async def test_permitted_check_is_one_request_to_tank_and_none_to_tiger():
+    seen = []
+    async with httpx.AsyncClient(transport=httpx.MockTransport(tank_answer(seen))) as http:
+        live = await TigerChecker(http, await tiger_store(), TANK_ENV).check(TENANT, TIGER_SOURCE, TIGER_OFFER)
+    assert live.status == "available" and live.price == Decimal("45.00") and live.currency == "USD"
+    assert live.gtin == "02000000903071"
+    assert live.evidence["job_id"] == "placeholder-job" and live.evidence["ledger_id"] == "placeholder-ledger"
+    assert [(r.method, str(r.url)) for r in seen] == [("POST", "http://tank:8000/v1/access/rig/tiger/check")]
+    request = seen[0]
+    assert request.headers["x-tank-key"] == "placeholder-rig-room-key" and request.headers["x-tervory-tenant"] == TENANT
+    assert "x-rig-check-key" not in request.headers
+    body = json.loads(request.content)
+    assert set(body) == {"tenant_id", "request_id", "url"} and body["tenant_id"] == TENANT and body["url"] == TIGER_OFFER["url"]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("status,body", [
+    (403, {"detail": "This store has not allowed outside search."}),
+    (401, {"detail": "Owning room key required."}),
+    (503, {"detail": "Tiger is unavailable."}),
+    (200, {"status": "unknown", "reason": "not_watched", "url": TIGER_OFFER["url"]}),
+    (200, {"status": "unknown", "reason": "robots", "url": TIGER_OFFER["url"], "tenant_id": TENANT}),
+    (200, {"status": "available", "url": TIGER_OFFER["url"], "tenant_id": TENANT}),
+    (200, {"status": "available", "price": "45.00", "currency": "USD", "tenant_id": OTHER}),
+    (200, ["not", "an", "answer"]),
+])
+async def test_refused_or_failed_check_is_unknown_never_a_guessed_price(status, body):
+    seen = []
+    async with httpx.AsyncClient(transport=httpx.MockTransport(tank_answer(seen, status, body))) as http:
+        live = await TigerChecker(http, await tiger_store(), TANK_ENV).check(TENANT, TIGER_SOURCE, TIGER_OFFER)
+    assert live.status == "unknown" and live.price is None and live.currency is None
+    assert len(seen) == 1
+
+
+@pytest.mark.asyncio
+async def test_old_direct_tiger_settings_open_nothing():
+    seen = []
+    old = {"RIG_TIGER_URL": "http://agent-tiger:8000", "RIG_TIGER_CHECK_KEY": "placeholder-old-key"}
+    async with httpx.AsyncClient(transport=httpx.MockTransport(tank_answer(seen))) as http:
+        live = await TigerChecker(http, await tiger_store(), old).check(TENANT, TIGER_SOURCE, TIGER_OFFER)
+        plain = await TigerChecker(http, await tiger_store(), TANK_ENV).check(TENANT, TIGER_SOURCE,
+                                                                              {"sku": "x", "url": "http://other.example/p"})
+    assert live.evidence == {"reason": "not_configured"} and plain.evidence == {"reason": "no_page"}
+    assert seen == []
+
+
+def test_tiger_check_waits_for_tigers_45_second_budget():
     from rigbox import locate_live
-    assert rig_watch.CHECK_NOW_BUDGET_S == locate_live.TIGER_BUDGET_SECONDS == 45
-    source = (ROOT / "agents" / "tiger" / "app.py").read_text()
-    assert '"request_timeout_ms": 45000' in source and '@app.post("/rig/check-now")' in source
+    assert locate_live.TIGER_BUDGET_SECONDS == 45
+    source = (ROOT / "agents" / "rig" / "rigbox" / "locate_live.py").read_text()
+    assert "RIG_TIGER_URL" not in source and "RIG_TIGER_CHECK_KEY" not in source and "/rig/check-now" not in source
 
 
 # 8. Real Postgres: default false, holds tenant scoped and single use.
