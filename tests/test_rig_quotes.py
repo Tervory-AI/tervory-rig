@@ -53,6 +53,24 @@ async def test_quote_reprices_and_only_sends_approved_parts():
 
 
 @pytest.mark.asyncio
+async def test_swap_reprices_from_the_catalogue_and_refuses_parts_without_a_fit():
+    """Issue #3: the server never trusts a client's parts or totals on /v1/rig/swap."""
+    rig = await service()
+    built = (await rig.setups(TENANT, "CORE-1"))["setups"][0]
+    built["total"]["amount"] = 1
+    for part in built["parts"]:
+        part["product"]["price"]["amount"] = 1
+    swapped = await rig.swap(TENANT, built, "Part")
+    assert [part["product"]["price"]["amount"] for part in swapped["setup"]["parts"]] == [100, 20]
+    assert swapped["setup"]["total"]["amount"] == 120
+    assert [option["id"] for option in swapped["options"]] == ["PART-B"]
+    # A part that is not in this retailer's catalogue at all.
+    built["parts"][1]["product"]["id"] = "NOT-IN-CATALOGUE"
+    with pytest.raises(RigError, match="approved fit"):
+        await rig.swap(TENANT, built, "Part")
+
+
+@pytest.mark.asyncio
 async def test_missing_configuration_is_stored_pending_and_can_be_retried(monkeypatch):
     monkeypatch.setenv("RIG_QUOTE_FLOWS", "")
     rig = await service(RetailerHandoff(None))
