@@ -38,6 +38,9 @@ def test_packaged_bundle_and_configured_test_page(monkeypatch):
         assert "immutable" in response.headers["Cache-Control"]
         assert response.headers["Access-Control-Allow-Origin"] == "*"
         assert "mock_not_bundled" in response.text
+        # Issue #2: the retailer bundle carries the refusing stand-in, never the sample
+        # catalogue, whose every record was tagged with a "sample" attribute.
+        assert "sample" not in response.text.lower()
         assert client.get("/widget/test").status_code == 503
         key = "rk_pub_placeholder_hosting"
         store = MemoryStore()

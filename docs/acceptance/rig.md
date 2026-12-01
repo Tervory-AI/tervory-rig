@@ -53,7 +53,7 @@ production database. Synthetic supplier names stay private throughout.
 - **3D:** `tests/fixtures/rig_three_d/sample.py`, local measured stand-in GLBs,
   approved fits and `rig_3d` only on its test tenant. No conversion/GPU runs.
   Admin/backend proof does not approve frames 06–07 or expose a shopper button.
-- **Rooms:** two disposable stores A/B; the Core sample plus ROOM-A only / ROOM-B only (SKU ROOM-A / ROOM-B, USD 10), each in its own database. Use separate public/admin keys and the US fake-platform profile. The proof uses real Command turn/Confirm HTTP handlers, signed lifecycle HTTP against fake Coolify, actual PostgreSQL, cart/quote handlers and the real bucket signer against a fake bucket. It does not contact real stores or deploy applications.
+- **Rooms:** two disposable stores A/B; the Core sample plus ROOM-A only / ROOM-B only (SKU ROOM-A / ROOM-B, USD 10), each in its own database. Use separate public/admin keys and the US fake-platform profile. The proof uses real Command turn/Confirm HTTP handlers, signed lifecycle HTTP against a fixture of the room-lifecycle control API (its settings are still named `RIG_COOLIFY_*`; no Coolify runs on the current Hetzner servers, which only pull images built in CI), actual PostgreSQL, cart/quote handlers and the real bucket signer against a fake bucket. It does not contact real stores or deploy applications.
 - **Plugins:** a separate fixture tenant and vault. The off-state row needs no
   activation. Enabled-vault rows require an existing authorized test-vault grant;
   they do not imply that the production Rig vault is enabled.
@@ -235,7 +235,7 @@ merged-host proofs: both passed, including the real local Traefik proxy.
 Full current results are recorded with the gate validation, rather than implying
 that an earlier baseline run validates new rows.
 
-Room proof boundaries: the Coolify API and bucket are fixture HTTP transports;
+Room proof boundaries: the room-lifecycle control API (settings `RIG_COOLIFY_*`, from the retired Coolify layout) and the bucket are fixture HTTP transports;
 store databases, Command turn/Confirm state, room routing, carts and quote delivery
 are real handlers. The load row executes the shipped k6 scenarios with fixture
 HTTP and measured-duration inputs, then the actual harness/report path with a
