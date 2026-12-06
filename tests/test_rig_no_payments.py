@@ -302,6 +302,7 @@ async def test_postgres_store_confirmation_schema_twice_and_tenant_isolation(mon
         await store.put_retailer(TENANT, "placeholder-store", "placeholder-store@example.invalid", None, "placeholder-store", locate_enabled=True,
                                  auto_order=True, delivery={"min_days": 2, "max_days": 3})
         await store.save_rate(TENANT, "USD", "18", "ZAR")
+        await store.save_commerce_config(TENANT, {"mode": "quote", "group_site": True})
         supply = SupplyStore(store)
         await supply.source(TENANT, SOURCE)
         from decimal import Decimal

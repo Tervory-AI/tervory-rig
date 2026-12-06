@@ -220,6 +220,7 @@ async def cloud(env: dict[str, str], monkeypatch) -> tuple[FastAPI, dict]:
     async def platforms(tenant, config):
         return Platform(http, config, CREDS)
     service.cart = Cart(service, platforms)
+    await service.cart.set_group_site(OUTDOOR, True, founder=True)
     await service.cart.connect(OUTDOOR, {"mode": "cart", "region": "US", "delivery": {"ship_days": 2},
                                          "platform": "woocommerce", "site": "https://store.example",
                                          "vault_name": "store-platform",

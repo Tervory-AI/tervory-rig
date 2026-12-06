@@ -119,6 +119,7 @@ async def test_bigcommerce_option_sku_reaches_store_checkout_with_its_variant(mo
         async def platform(tenant, config):
             return Platform(client, config, CREDS)
         cart = Cart(Service(store), platform)
+        await cart.set_group_site(TENANT, True, founder=True)
         await cart.connect(TENANT, {'platform': 'bigcommerce', 'site': 'https://store.example',
             'store_hash': 'placeholder', 'mode': 'cart', 'region': 'US', 'vault_name': 'placeholder',
             'delivery': {'ship_days': 2}})
