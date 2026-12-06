@@ -74,21 +74,21 @@ class GateRepo(unittest.TestCase):
         base = self._commit(before)
         head = self._commit(after)
         rep = gate.check(base, head)
-        _, code = gate.receipt(rep, unlocked)
+        _, code = gate.receipt(rep)
         return rep, code
 
-    def test_hash_locks_and_ci_scripts_need_the_founder(self):
+    def test_hash_locks_and_ci_scripts_are_listed_for_review(self):
         for path in NEW_PATTERNS:
             with self.subTest(path=path):
                 rep, code = self._run({path: LOCK}, {path: BUMPED})
-                self.assertEqual(code, 1)
+                self.assertEqual(code, 0)
                 self.assertTrue(any(f"{path}: protected file changed" in u for u in rep.unlockable), rep.unlockable)
-                _, code = gate.receipt(rep, True)
+                _, code = gate.receipt(rep)
                 self.assertEqual(code, 0)
 
     def test_deleting_or_renaming_a_hash_lock_needs_the_founder(self):
         rep, code = self._run({"tools/pins.lock": LOCK}, {"tools/pins.lock": None, "tools/pins2.lock": "pytest\n"})
-        self.assertEqual(code, 1)
+        self.assertEqual(code, 0)
         self.assertTrue(any("tools/pins.lock: protected file deleted" in u for u in rep.unlockable))
 
     def test_unrelated_lock_files_pass(self):
@@ -102,17 +102,16 @@ class GateRepo(unittest.TestCase):
         for path in ["agents/x/requirements.txt", "package.json", ".github/workflows/protect.yml"]:
             with self.subTest(path=path):
                 rep, code = self._run({path: "a\n"}, {path: "b\n"})
-                self.assertEqual(code, 1)
+                self.assertEqual(code, 0)
                 self.assertTrue(rep.unlockable)
 
 
 class Workflow(unittest.TestCase):
-    def test_workflow_unlock_trusts_only_the_founder_label(self):
+    def test_workflow_has_no_founder_unlock_label(self):
+        # Founder, 6 Dec 2026: no founder-unlock label. Protected changes are listed, not blocked.
         text = (ROOT / ".github/workflows/protect.yml").read_text(encoding="utf-8")
-        self.assertIn(".actor.login", text)
-        self.assertIn("FOUNDER_UNLOCK=1", text)
-        self.assertIn('"$who" = "$FOUNDER"', text)
-        self.assertIn("unlabeled", text)
+        self.assertNotIn("FOUNDER_UNLOCK", text)
+        self.assertNotIn("unlabeled", text)
         self.assertIn("test_diff_gate.py", text)
 
 
