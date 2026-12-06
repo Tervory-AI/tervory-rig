@@ -92,7 +92,7 @@ async def test_postgres_paid_cart_lease_concurrency_retry_and_quantity(monkeypat
         checkout = await memory.checkout(TENANT, SESSION)
         initial = await memory.rows.get(TENANT, checkout['id'])
         await store.put_retailer(TENANT, 'placeholder-store', None, None, locate_enabled=True)
-        await store.save_commerce_config(TENANT, config)
+        await store.save_commerce_config(TENANT, {**config, 'group_site': True})
         cart = Cart(SimpleNamespace(store=store), memory.platforms, clock=lambda: clock[0])
         await cart.rows.put(TENANT, initial['id'], initial)
         assert await cart.rows.get(OTHER, initial['id']) is None

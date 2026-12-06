@@ -127,6 +127,8 @@ async def setup(monkeypatch):
             calls.append((kwargs['tenant_id'], kwargs))
         return result
     cart.fulfilment.place_located_order = place
+    # The full flow runs on the group's own sites only; the founder marks this one.
+    await cart.set_group_site(TENANT, True, founder=True)
     await cart.connect(TENANT, config)
     return cart, fake, config, calls, clock, client
 

@@ -53,6 +53,7 @@
   "tests/test_rig_gate5.py",
   "tests/test_rig_gate6.py",
   "tests/test_rig_gate6_tank.py",
+  "tests/test_rig_group_sites.py",
   "tests/test_rig_gold.py",
   "tests/test_rig_isolation.py",
   "tests/test_rig_journey.py",

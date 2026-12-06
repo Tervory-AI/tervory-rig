@@ -287,6 +287,7 @@ async def paid_cart(monkeypatch, *, regulated=None, keyed=True):
         return Platform(client, config, CREDS)
     clock = [NOW]
     cart = Cart(Service(store), platforms, clock=lambda: clock[0])
+    await cart.set_group_site(TENANT, True, founder=True)
     await cart.connect(TENANT, {'mode': 'cart', 'region': 'US', 'delivery': {'ship_days': 2}, 'platform': 'woocommerce',
                                 'site': 'https://store.example', 'vault_name': 'store-platform',
                                 'products': {'stock': {'product_id': 1}}})

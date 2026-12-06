@@ -87,7 +87,7 @@ async def test_delivery_and_orders_use_only_account_tenant(monkeypatch):
                         {'min_days': 1.5, 'max_days': 3}, {'min_days': 1, 'max_days': 3, 'tenant_id': OTHER}):
             with pytest.raises(CommerceError, match='delivery'):
                 await commerce_operation(cart, TENANT, 'store-delivery', invalid)
-        assert (await cart.store.commerce_config(TENANT)) == config
+        assert (await cart.store.commerce_config(TENANT)) == {**config, 'group_site': True}
         assert await commerce_operation(cart, TENANT, 'store-delivery', {'min_days': 2, 'max_days': 3}) == {'saved': True}
         assert (await cart.store.commerce_config(TENANT))['delivery'] == {'min_days': 2, 'max_days': 3}
         await cart.rows.put(OTHER, 'co_placeholder-other', {'id': 'co_placeholder-other', 'state': 'placed',

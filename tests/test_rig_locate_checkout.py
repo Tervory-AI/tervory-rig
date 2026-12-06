@@ -55,6 +55,8 @@ async def shop(enabled_flag=True, tenant=TENANT):
     await store.upsert_product(tenant, product)
     await store.save_rule(tenant, {"freight": "5", "duty_percent": "0", "margin_percent": "20"})
     await store.put_retailer(tenant, "shop", "shop@example.com", None, "Shop", locate_enabled=enabled_flag)
+    # Ordering from other stores runs on the group's own sites only (founder, 6 Dec 2026).
+    await store.save_commerce_config(tenant, {"mode": "quote", "group_site": True})
     supply = SupplyStore(store)
     await supply.source(tenant, dict(id="other-store", approved=True, priority=1, max_offer_age_seconds=3600,
                                      provider="tiger", site="https://other.example"))

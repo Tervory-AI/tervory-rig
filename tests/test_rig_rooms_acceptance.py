@@ -168,7 +168,8 @@ async def test_chats_two_store_rooms_keep_search_cart_quote_and_destroy_isolated
                     await store.put_key(tenant, hash_key('rk_pub_' + sku.replace('-', '_')), 'publishable', ['https://fixture.store'])
                     await store.put_key(tenant, hash_key('rk_adm_' + sku.replace('-', '_')), 'admin', [])
                     await store.save_commerce_config(tenant, {'mode': 'cart', 'region': 'US', 'platform': 'woocommerce',
-                        'site': 'https://fixture.store', 'vault_name': 'fixture', 'delivery': {'ship_days': 2}, 'products': {sku: {'product_id': 1}}})
+                        'site': 'https://fixture.store', 'vault_name': 'fixture', 'delivery': {'ship_days': 2}, 'products': {sku: {'product_id': 1}},
+                        'group_site': True})
                 sender = RecordingHandoff()
                 service = QuoteService(store, None, sender, PgQuotes(pool))
                 provider = Woo()

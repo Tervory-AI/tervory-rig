@@ -220,6 +220,7 @@ def test_locate_confirm_accept_responses_have_no_supplier_identity_or_cost(monke
         retailer = await store.retailer(SAMPLE)
         await store.put_retailer(SAMPLE, retailer["slug"], retailer["email"], retailer["webhook"], retailer["name"],
                                  locate_enabled=True, blind_ship=True)
+        await store.save_commerce_config(SAMPLE, {"mode": "quote", "group_site": True})
         await SupplyStore(store).source(SAMPLE, dict(id="other-store", approved=True, priority=1,
             max_offer_age_seconds=3600, provider="tiger", site="https://other.example", neutral_slip_required=True))
         from datetime import datetime, timezone
