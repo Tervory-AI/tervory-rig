@@ -132,7 +132,7 @@ async def run(url, selected='all'):
                 assert result['tenants'] >= 1
                 await room.discover_quote_tenants(ctx)
                 rows = await pool.fetch("SELECT kind,count(*) FROM agent_rig.schedules WHERE tenant_id=$1 GROUP BY kind", UUID(TENANT))
-                assert {row['kind']: row['count'] for row in rows} == {'pull_feeds': 1, 'retry_quotes': 1}
+                assert {row['kind']: row['count'] for row in rows} == {'pull_feeds': 1, 'retry_quotes': 1, 'refresh_rates': 1}
             elif job == 'cart_sweep':
                 platform = SimpleNamespace(read=AsyncMock(return_value={'paid': False}), cancel=AsyncMock())
                 cart = Cart(service, AsyncMock(return_value=platform))
