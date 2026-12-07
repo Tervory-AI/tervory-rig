@@ -1,6 +1,7 @@
 """Custom Nation prices: supplier feed cost and region, live reference rate, then the landed formula."""
 
 import asyncio
+import importlib
 import sys
 from contextlib import asynccontextmanager
 from datetime import datetime, timedelta, timezone
@@ -11,8 +12,10 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "agents" / "rig"))
 
-from rigbox import live_rates  # noqa: E402
-from rigbox.pricing import CUSTOM_NATION, indicative_price, price_rule, resolved_rule  # noqa: E402
+live_rates = importlib.import_module("rigbox.live_rates")
+pricing = importlib.import_module("rigbox.pricing")
+CUSTOM_NATION, indicative_price = pricing.CUSTOM_NATION, pricing.indicative_price
+price_rule, resolved_rule = pricing.price_rule, pricing.resolved_rule
 
 TODAY = datetime.now(timezone.utc).date().isoformat()
 ECB = f"""<?xml version="1.0" encoding="UTF-8"?>
