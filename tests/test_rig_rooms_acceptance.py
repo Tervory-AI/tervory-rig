@@ -7,20 +7,18 @@ from pathlib import Path
 import httpx
 import pytest
 
-from test_rig_rooms import A, B, ROOT, FIXTURE_ROOT, KEY, RigComposeBackend, create_app, RigError
+from test_rig_rooms import A, B, ROOT, RigError
 
 
 @pytest.mark.asyncio
 async def test_chats_two_store_rooms_keep_search_cart_quote_and_destroy_isolated(monkeypatch, tmp_path, checkpoint='destroy'):
-    """Actual Command turn + Confirm, signed lifecycle and two real PostgreSQL rooms."""
+    """Actual Command turn + Confirm, the rooms door and two real PostgreSQL rooms."""
     import asyncpg
     from contextlib import AsyncExitStack
-    from types import SimpleNamespace
     from uuid import UUID, uuid4
     from fastapi import FastAPI
     import access
     import command
-    import ghost_routes
     monkeypatch.setenv("DATABASE_URL", "postgresql://fixture.invalid/unused")
     monkeypatch.setenv("LITELLM_MASTER_KEY", "fixture-unused")
     monkeypatch.setenv("TANK_API_KEY", "fixture-tank")
@@ -42,22 +40,25 @@ async def test_chats_two_store_rooms_keep_search_cart_quote_and_destroy_isolated
 
     admin = _admin_url()
     databases = []
-    projects = tmp_path / "room-projects"
-    projects.mkdir()
-    monkeypatch.setenv(FIXTURE_ROOT, str(projects))
-    backend = RigComposeBackend(projects)
-    from agents.ghost.enforce_lifecycle import FixtureComposeBackend
-    create = FixtureComposeBackend.create
-    creates = []
-    def record_create(instance, plan):
-        creates.append(plan["tenant_id"])
-        return create(instance, plan)
-    monkeypatch.setattr(FixtureComposeBackend, "create", record_create)
+    import rooms_door
+    # The room server's updater: it applies queued orders and reports back (ops/servers/updater.py).
+    live, creates = set(), []
+
+    async def apply_orders(pool):
+        async with pool.acquire() as conn:
+            for order in await rooms_door.claim(conn):
+                assert order["product"] == "rig" and order["room"] == "rig-room-" + order["tenant_id"]
+                if order["action"] == "create":
+                    creates.append(order["tenant_id"])
+                    live.add(order["tenant_id"])
+                else:
+                    live.discard(order["tenant_id"])
+                await rooms_door.report(conn, order["id"], "done")
     routes, data_planes, stores, provider_calls, bucket = {}, {}, {}, {}, {}
     actor = command.Actor(UUID(A), 'fixture-founder', True, frozenset({'rig'}), True)
     from trigger_signin_fakes import set_founders
     set_founders(monkeypatch, actor.user_id)
-    monkeypatch.setenv('RIG_LIFECYCLE_KEY', KEY)
+    monkeypatch.setenv('ROOMS_DOOR', 'servers')
     monkeypatch.setattr(rooms, 'SNAPSHOT_CHUNK_BYTES', 2048)
     monkeypatch.setenv('RIG_RETAILER_KEY', 'fixture-control')
     monkeypatch.delenv('RIG_ROOM_TENANT', raising=False)
@@ -65,12 +66,10 @@ async def test_chats_two_store_rooms_keep_search_cart_quote_and_destroy_isolated
 
     class Dispatch(httpx.AsyncBaseTransport):
         async def handle_async_request(self, request):
-            if request.url.host == 'enforce-lifecycle':
-                return await httpx.ASGITransport(app=lifecycle).handle_async_request(request)
             if request.url.host.startswith('rig-room-'):
                 tenant = request.url.host.removeprefix('rig-room-')
                 assert tenant in routes
-                if not backend.list(tenant):
+                if tenant not in live:
                     raise httpx.ConnectError('Fixture room has been destroyed', request=request)
                 with monkeypatch.context() as local:
                     local.setenv('RIG_ROOM_TENANT', tenant)
@@ -89,7 +88,6 @@ async def test_chats_two_store_rooms_keep_search_cart_quote_and_destroy_isolated
         return original_client(*args, **kwargs)
 
     monkeypatch.setattr(httpx, 'AsyncClient', client_factory)
-    lifecycle = create_app()
     monkeypatch.setenv('R2_ACCOUNT_ID', 'a' * 32)
     monkeypatch.setenv('R2_ACCESS_KEY_ID_RIG', 'fixture-r2-access')
     monkeypatch.setenv('R2_SECRET_ACCESS_KEY_RIG', 'fixture-r2-secret')
@@ -117,7 +115,6 @@ async def test_chats_two_store_rooms_keep_search_cart_quote_and_destroy_isolated
             monkeypatch.setattr(main, 'box_region', lambda: 'us-east')
             monkeypatch.setattr(main, 'TANK_API_KEY', 'fixture-tank')
             shared_http = await stack.enter_async_context(client_factory())
-            monkeypatch.setattr(ghost_routes, 'runtime', lambda: SimpleNamespace(_http=shared_http))
             tank_client = await stack.enter_async_context(client_factory(transport=httpx.ASGITransport(app=tank), base_url='http://tank'))
 
             async def chat(text):
@@ -131,23 +128,24 @@ async def test_chats_two_store_rooms_keep_search_cart_quote_and_destroy_isolated
                 assert len(state['cards']) == 1, (state, turn.text)
                 card = next(iter(state['cards'].values()))
                 assert card['status'] == 'pending' and card['tool'] == text
-                before = len(creates)
                 confirmed = await tank_client.post('/v1/command/cards/' + card['card_id'], json={'action': 'confirm'})
                 assert confirmed.status_code == 200, confirmed.text
                 result = confirmed.json()
                 assert result['status'] == 'confirmed', result
                 replay = await tank_client.post('/v1/command/cards/' + card['card_id'], json={'action': 'confirm'})
                 assert replay.status_code == 200 and replay.json()['status'] == 'confirmed'
+                before = len(creates)
+                await apply_orders(control)
                 assert len(creates) - before == int(text == 'rig.store.onboard')
                 return result['result']
 
             for tenant in (A, B):
                 actor = command.Actor(UUID(tenant), 'fixture-founder', True, frozenset({'rig'}), True)
                 result = await chat('rig.store.onboard')
-                assert result['status'] == 'created' and result['cost_usd'] == 0
-            assert len(backend.list(A) + backend.list(B)) == 2
+                assert result['status'] == 'creating' and result['cost_usd'] == 0
+            assert live == {A, B}
             listed = await chat('rig.rooms.list')
-            assert [row['name'] for row in listed['applications']] == ['rig-room-' + B]
+            assert [(row['tenant_id'], row['state']) for row in listed['rooms']] == [(B, 'created')]
             from rig_rooms import catalogue_tenants
             assert set(await catalogue_tenants(control, [A, B])) == {A, B}
             async with control.acquire() as conn:
@@ -233,11 +231,11 @@ async def test_chats_two_store_rooms_keep_search_cart_quote_and_destroy_isolated
             with monkeypatch.context() as local:
                 local.setattr(rooms, 'archive', unavailable)
                 failed = await chat_failure(tank_client, control, actor)
-                assert failed and len(backend.list(A) + backend.list(B)) == 2
+                assert failed and live == {A, B}
             assert rooms.archive is original_archive
             result = await chat('rig.store.destroy')
-            assert result['status'] == 'destroyed'
-            assert [app['name'] for app in backend.list(A) + backend.list(B)] == ['rig-room-' + B]
+            assert result['status'] == 'destroying'
+            assert live == {B}
             assert await catalogue_tenants(control, [A, B]) == [B]
             gone = await public_client.get(base(A) + '/search?q=ROOM-A', headers=headers('ROOM-A'))
             assert gone.status_code == 503

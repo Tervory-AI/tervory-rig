@@ -13,21 +13,21 @@ actual corridor address range; shared Rig continues to trust its own proxy range
 is exposed through that corridor. Room webhooks must use that same api-base plus
 `/v1/rig/commerce/webhooks/{store-uuid}`; their raw bodies/signatures survive.
 
-## Offline lifecycle
+## Rooms door
 
-Rig uses Tank’s single-worker signed lifecycle API and its filesystem-backed
-`FixtureComposeBackend`. In an offline test, set `AUTUMBRA_FIXTURE_COMPOSE_ROOT`
-to an existing disposable directory. Each project contains the Rig Compose
-template and its tenant-specific volume and network bindings. Live provisioning
-is unavailable. A request without a configured fixture root returns HTTP 503.
-Tank and lifecycle use a separate `RIG_LIFECYCLE_KEY` for these requests.
+On Tervory's servers Tank writes a create or destroy order for the store's room to
+its rooms door (`tank/rooms_door.py`, `ROOMS_DOOR=servers`). The room server's
+updater applies the order within a minute or two with the room compose of the
+signed release, makes the room's database password on the server, and reports
+back; the store's record in `tank.rig_rooms` then moves to created or destroyed.
+With the rooms door off, store rooms are off. The offline proof applies the orders
+in the test itself.
 
 1. In the test store's `/chats`, enter `rig.store.onboard`, review the existing
    Confirm card and confirm. The actor's authenticated tenant is the store;
    supplying a different tenant argument is rejected. A non-admin cannot onboard.
-2. The receipt identifies the undeployed room and lists the names of its
-   outstanding settings under `founder_fills`. The fixture records the bindings
-   locally and leaves containers stopped.
+2. The answer says the room is being created; `rig.rooms.list` shows its state
+   once the room server reports back.
 3. Do not edit the five supplied identity/volume/network bindings. A retained
    database cannot be rebound to another UUID. Tenant-bearing tables receive a
    fixed-store CHECK constraint; private controls, authenticated keys and storage
@@ -44,12 +44,11 @@ Tank and lifecycle use a separate `RIG_LIFECYCLE_KEY` for these requests.
    limited to one bucket object. An incomplete part upload never publishes a
    new manifest or permits deletion. If archival fails, the room remains frozen
    for recovery.
-6. Destroy verifies the project's provenance and removes its fixture directory.
-   The bucket snapshot, volumes and other tenants' projects remain. The registry
-   keeps a tombstone for the destroyed store.
+6. Destroy then orders the room stopped. The bucket snapshot, volumes and other
+   tenants' rooms remain. The registry keeps a tombstone for the destroyed store.
 
-An ambiguous mutation returns an unknown outcome. Inspect the fixture directory
-and receipt before reconciliation. Keep private store snapshots in private buckets.
+A failed order leaves the room's state unknown. Check the room on the server
+before repeating. Keep private store snapshots in private buckets.
 
 Rig never takes payment, holds a card or refunds. Supplier identities stay
 private. Custom Nation remains quote → the store's own invoice → EFT; US stores

@@ -1,4 +1,3 @@
-agents/ghost/rig_lifecycle.py
 agents/rig/
 db/migrations/tenant_rls/agent_rig.sql
 docs/acceptance/rig.md
