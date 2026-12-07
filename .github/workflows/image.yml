@@ -7,6 +7,7 @@
 #   room:  ghcr.io/tervory-ai/rig (agent-rig), from Dockerfile; the lock PR also replaces Tank's
 #          agents/rig mirror with this commit's tree.
 #   forge: ghcr.io/tervory-ai/rig-forge (rig-forge and rig-forge-egress), from Dockerfile.forge.
+#   brain: ghcr.io/tervory-ai/rig-brain (rig-brain), from Dockerfile.brain.
 # The browser and its gateway are Base's shared images, which Tank still builds.
 # Tank's files enter the room image only from the build context named tank (COPY --from=tank).
 # uses: names Tank's main at the time of writing; its first line is # ONE-TANK-CONTRACT-1.
@@ -43,6 +44,18 @@ jobs:
     with:
       product: rig-forge
       dockerfile: Dockerfile.forge
+      tank_ref: ${{ github.event.client_payload.tank_ref || '' }}
+    secrets:
+      TANK_READ_TOKEN: ${{ secrets.TANK_READ_TOKEN }}
+      TANK_LOCK_PR_TOKEN: ${{ secrets.TANK_LOCK_PR_TOKEN }}
+  brain:
+    uses: Tervory-AI/tervory-tank/.github/workflows/product-image.yml@e3c4abb388f40e6f1eea058d42534ac44de9f609
+    permissions:
+      contents: read
+      packages: write
+    with:
+      product: rig-brain
+      dockerfile: Dockerfile.brain
       tank_ref: ${{ github.event.client_payload.tank_ref || '' }}
     secrets:
       TANK_READ_TOKEN: ${{ secrets.TANK_READ_TOKEN }}

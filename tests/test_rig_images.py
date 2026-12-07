@@ -26,6 +26,10 @@ def test_image_dockerfiles_are_the_room_dockerfiles_at_root_paths():
     forge = (ROOT / "Dockerfile.forge").read_text()
     assert "COPY agents/rig/forge /app/forge/" in forge and "AS test" not in forge
     assert forge.rstrip().endswith('"--no-proxy-headers"]')
+    brain = (ROOT / "Dockerfile.brain").read_text()
+    assert "COPY --from=tank agents/_brain /app/brain" in brain
+    assert "COPY --from=tank agents/_chassis/chassis /app/chassis" in brain
+    assert "COPY agents/rig/rig_brain /app/rig_brain" in brain and "vendor/" not in brain
 
 
 def test_every_rig_release_image_is_built_by_tanks_pinned_product_workflow():
@@ -46,7 +50,8 @@ def test_every_rig_release_image_is_built_by_tanks_pinned_product_workflow():
         }
         built[job["with"]["product"]] = job["with"]
     # agent-rig runs ghcr.io/tervory-ai/rig (Tank keeps agents/rig as its mirror); rig-forge and
-    # rig-forge-egress run ghcr.io/tervory-ai/rig-forge.
+    # rig-forge-egress run ghcr.io/tervory-ai/rig-forge; rig-brain runs ghcr.io/tervory-ai/rig-brain.
     assert built == {"rig": {"product": "rig", "dockerfile": "Dockerfile", "mirror": "agents/rig", "tank_ref": TANK_REF},
-                     "rig-forge": {"product": "rig-forge", "dockerfile": "Dockerfile.forge", "tank_ref": TANK_REF}}
+                     "rig-forge": {"product": "rig-forge", "dockerfile": "Dockerfile.forge", "tank_ref": TANK_REF},
+                     "rig-brain": {"product": "rig-brain", "dockerfile": "Dockerfile.brain", "tank_ref": TANK_REF}}
     assert len({job["uses"] for job in workflow["jobs"].values()}) == 1

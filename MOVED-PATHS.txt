@@ -163,6 +163,7 @@ tests/test_rig_label_families.py
 tests/test_rig_images.py
 Dockerfile
 Dockerfile.forge
+Dockerfile.brain
 .dockerignore
 .github/workflows/image.yml
 scripts/product_dockerfiles.py

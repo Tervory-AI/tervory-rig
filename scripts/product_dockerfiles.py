@@ -3,7 +3,8 @@
 
 product-image.yml builds with this repository's root as the build context, so the root Dockerfile
 (ghcr.io/tervory-ai/rig) and Dockerfile.forge (ghcr.io/tervory-ai/rig-forge) are agents/rig/Dockerfile
-and the runtime stage of agents/rig/forge/Dockerfile with their COPY sources at root paths. The
+the runtime stage of agents/rig/forge/Dockerfile, and Dockerfile.brain
+(ghcr.io/tervory-ai/rig-brain) is agents/rig/Dockerfile.brain, with their COPY sources at root paths. The
 chassis comes from Tank through the build context named tank (COPY --from=tank, one Tank path per
 line); this repo holds no copy of it. tests/test_rig_images.py checks both files
 are exactly what this derives; run with --write after changing a room Dockerfile.
@@ -27,6 +28,18 @@ def room() -> str:
     return HEADER.format(source="agents/rig/Dockerfile") + "".join(lines)
 
 
+def brain() -> str:
+    """ghcr.io/tervory-ai/rig-brain: agents/rig/Dockerfile.brain, already at root paths; the brain
+    package and the chassis come from Tank's build context."""
+    text = (ROOT / "agents/rig/Dockerfile.brain").read_text()
+    lines = []
+    for line in text.splitlines(keepends=True):
+        if line.startswith(("COPY agents/_brain ", "COPY agents/_chassis/")):
+            line = line.replace("COPY ", "COPY --from=tank ", 1)
+        lines.append(line)
+    return HEADER.format(source="agents/rig/Dockerfile.brain") + "".join(lines)
+
+
 def forge() -> str:
     text = (ROOT / "agents/rig/forge/Dockerfile").read_text()
     runtime, marker, _ = text.partition("\nFROM runtime AS test")
@@ -41,7 +54,7 @@ def forge() -> str:
     return syntax + newline + HEADER.format(source="agents/rig/forge/Dockerfile (runtime stage)") + rest
 
 
-FILES = {"Dockerfile": room, "Dockerfile.forge": forge}
+FILES = {"Dockerfile": room, "Dockerfile.forge": forge, "Dockerfile.brain": brain}
 
 
 def main(argv: list[str]) -> int:
