@@ -23,3 +23,19 @@ One row per "this part fits that". Fill **either** `fits_sku` (one product) **or
 - **Now:** send Claude the two sheets (attach them in chat or drop them in Drive). Claude checks them and adds them to Rig by pull request; you merge; Rig loads them on its next start. Rejected rows come back with the row number and the reason.
 - **Later, per brand:** a feed URL (Shopify, WooCommerce or a Google Merchant feed) pulled every night, so prices and stock stay current without anyone re-sending sheets.
 - **From R5 (3D):** one `.glb` (or the CAD/STEP file) per part, named by `sku`, plus permission to render it.
+
+## Supplier feeds and prices (Custom Nation and any store that sells supplier stock)
+Rig never asks anyone to type a dollar cost. Each supplier is connected once, in the store's Rig settings, with the supplier's own read-only API key. Tank keeps the key sealed and pulls the feed every night at 03:00 UTC.
+
+What is filled in per supplier (Gate 4):
+| Setting | Example | Why |
+| --- | --- | --- |
+| Feed address | `https://api.supplier.com/catalogue.json` | Same site as the supplier, HTTPS, no query string. |
+| Sign-in | API key (bearer), user and password (basic), or a Shopify access token | The supplier's read-only key. Never pasted in chat or a file. |
+| Format | CSV, TSV, JSON, XML or Excel | Shopify and WooCommerce are JSON; Google Merchant is XML. |
+| Currency | `USD`, `CAD` or `EUR` | The currency of the supplier's cost price. |
+| Country | `US`, `CA`, `DE`… | Picks the price rule: US and Canada, or EU (no import duty). |
+| Price basis | `cost` | The feed's price is the supplier's cost to us; Rig applies the formula. |
+| Column mapping | sku, name, price, stock… | Confirmed once in the settings screen before the first pull. |
+
+The exchange rate is not a setting. Every six hours Rig reads the European Central Bank's euro reference rates (published each working day, no key needed), works out each supplier currency to Rand, saves it with the date, and reprices the whole catalogue with the store's formula. If the source has not published for more than a week, Rig keeps the last rates and prices. The founder can still fix a rate by hand for a store; that store then stays on the fixed rate until it is switched back to live.
