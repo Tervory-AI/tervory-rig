@@ -122,6 +122,7 @@ tests/test_rig_r3d_page.py
 tests/test_rig_gate6.py
 tests/test_rig_gate6_tank.py
 tests/test_rig_group_sites.py
+tests/test_rig_live_rates.py
 tests/fixtures/rig_savings
 tests/rig_gate6_browser.mjs
 tests/test_rig_vendor_clients.py
