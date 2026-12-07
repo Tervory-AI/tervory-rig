@@ -4,7 +4,7 @@ import asyncio
 import importlib
 import sys
 from contextlib import asynccontextmanager
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from pathlib import Path
 
@@ -17,7 +17,7 @@ pricing = importlib.import_module("rigbox.pricing")
 CUSTOM_NATION, indicative_price = pricing.CUSTOM_NATION, pricing.indicative_price
 price_rule, resolved_rule = pricing.price_rule, pricing.resolved_rule
 
-TODAY = datetime.now(timezone.utc).date().isoformat()
+TODAY = datetime.now(UTC).date().isoformat()
 ECB = f"""<?xml version="1.0" encoding="UTF-8"?>
 <gesmes:Envelope xmlns:gesmes="http://www.gesmes.org/xml/2002-08-01" xmlns="http://www.ecb.int/vocabulary/2002-08-01/eurofxref">
 <gesmes:subject>Reference rates</gesmes:subject>
@@ -35,12 +35,12 @@ def test_parse_and_cross_rates():
     assert live_rates.cross(rates, "USD", "ZAR") == Decimal("18.000000")
     assert live_rates.cross(rates, "EUR", "ZAR") == Decimal("19.440000")
     assert live_rates.cross(rates, "CAD", "ZAR") == Decimal("13.224490")
-    with pytest.raises(Exception):
+    with pytest.raises(ValueError):
         live_rates.parse(b"<Cube/>")
 
 
 def test_stale_source_never_reprices():
-    old = (datetime.now(timezone.utc) - timedelta(days=8)).date().isoformat()
+    old = (datetime.now(UTC) - timedelta(days=8)).date().isoformat()
     assert live_rates.stale(old) and not live_rates.stale(TODAY)
 
 
@@ -112,6 +112,6 @@ def test_a_fixed_rate_is_left_alone_and_unknown_currencies_are_reported():
     assert asyncio.run(live_rates.apply(Retailer(store), "t", day, rates))["reason"] == "fixed rate"
     assert store.prices == {}
     store = Store(custom_nation_rule(), FEED + [{"sku": "X", "cost": "1", "currency": "XYZ", "country": "US", "provider": "csv", "site": "x.example"}])
-    store.rates["XYZ"] = Decimal("2")
+    store.rates["XYZ"] = Decimal(2)
     result = asyncio.run(live_rates.apply(Retailer(store), "t", day, rates))
-    assert result["missing"] == ["XYZ"] and store.rates["XYZ"] == Decimal("2")
+    assert result["missing"] == ["XYZ"] and store.rates["XYZ"] == Decimal(2)

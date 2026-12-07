@@ -7,8 +7,8 @@ a day, unless the founder fixes a rate by hand for that store (fx_source "fixed"
 """
 from __future__ import annotations
 
-from datetime import date, datetime, timezone
-from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
+from datetime import UTC, date, datetime
+from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 from typing import Any
 
 from defusedxml import ElementTree as ET
@@ -48,7 +48,7 @@ def cross(rates: dict[str, Decimal], source: str, target: str) -> Decimal:
 
 
 def stale(day: str, now: datetime | None = None) -> bool:
-    today = (now or datetime.now(timezone.utc)).date()
+    today = (now or datetime.now(UTC)).date()
     return (today - date.fromisoformat(day)).days > STALE_DAYS
 
 
