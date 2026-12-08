@@ -48,7 +48,7 @@ try {
     await page.locator('.results-line a').waitFor();
     assert.match(await page.locator('.results-line').innerText(), /—.*Import your catalogue/s);
     if(width===375) await page.getByRole('button',{name:'Menu',exact:true}).click();
-    await page.getByRole('button',{name:'Overview',exact:true}).click();
+    await page.locator('nav[aria-label="Rig"]').getByRole('button',{name:'Overview',exact:true}).click();
     assert.deepEqual(await page.locator('.count b').allTextContents(),['0','0']);
     assert.equal(await page.getByRole('link',{name:'Import your catalogue file or connect an official feed.'}).count(),1);
     for(const tab of ['Catalogues','Fits to review','Skins','Progress']) {
