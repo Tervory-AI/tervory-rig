@@ -533,3 +533,110 @@ async def test_kiosk_quote_requires_current_displayed_notice_and_records_receipt
     await engine.catalogue.store.put_retailer(str(TENANT), 'fixture-store', None, None,
         quote_notice={'text': 'Changed fixture notice', 'url': 'https://example.test/privacy'})
     assert (await client.post('/v1/rig/3d/quote', headers=headers, json=body)).status_code == 409
+
+
+@pytest.mark.asyncio
+async def test_store_finishes_reach_the_shopper_view_and_only_admins_change_them(rig):
+    engine, pool, client, admin = rig
+    await approve_all(engine)
+    finishes = {"product_id": "centre", "finishes": [
+        {"id": "od-green", "name": "OD Green", "color": "#4b5320", "metalness": 0.1, "roughness": 0.6, "materials": []},
+        {"id": "black", "name": "Graphite Black", "color": "#1c1c1c", "metalness": 0.2, "roughness": 0.5, "materials": ["slide"]}]}
+    assert (await client.put("/v1/rig/admin/3d/finishes", headers={"X-Rig-Key": PUBLIC_KEY}, json=finishes)).status_code == 403
+    saved = await client.put("/v1/rig/admin/3d/finishes", headers={"X-Rig-Key": admin}, json=finishes)
+    assert saved.status_code == 200 and saved.json()["finishes"] == 2
+    shown = (await client.post("/v1/rig/3d/assembly", headers={"X-Rig-Key": PUBLIC_KEY}, json={"product_id": "centre"})).json()
+    assert [f["id"] for f in shown["finishes"]] == ["od-green", "black"]
+    read = await client.get("/v1/rig/admin/3d/finishes/centre", headers={"X-Rig-Key": admin})
+    assert read.status_code == 200 and read.json()["finishes"][1]["materials"] == ["slide"]
+    for bad in ({**finishes["finishes"][0], "color": "green"}, {**finishes["finishes"][0], "metalness": 2},
+                {**finishes["finishes"][0], "name": "OD\tGreen"}):
+        body = {"product_id": "centre", "finishes": [bad]}
+        assert (await client.put("/v1/rig/admin/3d/finishes", headers={"X-Rig-Key": admin}, json=body)).status_code == 422
+    duplicate = {"product_id": "centre", "finishes": [finishes["finishes"][0]] * 2}
+    assert (await client.put("/v1/rig/admin/3d/finishes", headers={"X-Rig-Key": admin}, json=duplicate)).status_code == 422
+    # Clearing finishes removes the choice; the shop keeps its original look.
+    await client.put("/v1/rig/admin/3d/finishes", headers={"X-Rig-Key": admin}, json={"product_id": "centre", "finishes": []})
+    shown = (await client.post("/v1/rig/3d/assembly", headers={"X-Rig-Key": PUBLIC_KEY}, json={"product_id": "centre"})).json()
+    assert shown["finishes"] == []
+
+
+@pytest.mark.asyncio
+async def test_studio_media_are_kept_with_the_model_and_admin_only(rig, monkeypatch):
+    from rigbox.three_d.contracts import STUDIO_FILES
+    engine, pool, client, admin = rig
+    media = {name: (b"\x89PNG\r\n\x1a\n" if name.endswith(".png") else b"\xff\xd8\xff" if name.endswith(".jpg") else b"\0\0\0\x18ftypmp42") + name.encode()
+             for name in STUDIO_FILES}
+    original = type(engine.forge).poll
+    async def poll_with_studio(self, value):
+        result = await original(self, value)
+        result.report.studio = [*STUDIO_FILES[:2], "turntable.mp4"]
+        return result
+    async def studio(value, name):
+        if name == "front.jpg":
+            raise RigError("storage", "missing", 503)  # A lost file is dropped, never fatal.
+        return media[name]
+    monkeypatch.setattr(type(engine.forge), "poll", poll_with_studio)
+    monkeypatch.setattr(engine.forge, "studio", studio, raising=False)
+    request = job()
+    await engine.submit(str(TENANT), request)
+    assert (await engine.poll(str(TENANT), request.id))["status"] == "draft"
+    row = await engine.store.job(TENANT, request.id)
+    assert row["report"]["studio"] == ["front.png", "turntable.mp4"]
+    got = await client.get(f"/v1/rig/admin/3d/studio/{request.id}/front.png", headers={"X-Rig-Key": admin})
+    assert got.status_code == 200 and got.content == media["front.png"] and got.headers["content-type"] == "image/png"
+    assert got.headers["cache-control"] == "private, no-store"
+    video = await client.get(f"/v1/rig/admin/3d/studio/{request.id}/turntable.mp4", headers={"X-Rig-Key": admin})
+    assert video.status_code == 200 and video.headers["content-type"] == "video/mp4"
+    assert (await client.get(f"/v1/rig/admin/3d/studio/{request.id}/front.jpg", headers={"X-Rig-Key": admin})).status_code == 404
+    assert (await client.get(f"/v1/rig/admin/3d/studio/{request.id}/report.json", headers={"X-Rig-Key": admin})).status_code == 404
+    assert (await client.get(f"/v1/rig/admin/3d/studio/{request.id}/front.png", headers={"X-Rig-Key": PUBLIC_KEY})).status_code == 403
+
+
+def test_reports_without_studio_media_still_validate():
+    from rigbox.three_d.contracts import Report
+    base = json.loads((ROOT / "tests/fixtures/rig_three_d/models/centre.json").read_text())
+    value = Report(**base, sha256="0" * 64, size_bytes=10, receipt_ids=[uuid4()])
+    assert value.studio == []
+    with pytest.raises(ValueError):
+        Report(**base, sha256="0" * 64, size_bytes=10, receipt_ids=[uuid4()], studio=["../secret.png"])
+
+
+@pytest.mark.asyncio
+async def test_capture_photo_upload_needs_room_key_admin_and_real_images(rig, monkeypatch):
+    engine, pool, client, _ = rig
+    saved = {}
+    async def upload(tenant, name, data):
+        from rigbox.three_d.assets import ForgeFiles
+        probe = object.__new__(ForgeFiles)
+        probe.region = "us-east"
+        async def put(t, category, n, d):
+            saved[(t, category, n)] = d
+        probe.put = put
+        return await ForgeFiles.upload_photo(probe, tenant, name, data)
+    class Assets:
+        pass
+    engine.assets = Assets()
+    async def wrapped(tenant, name, data):
+        from chassis.storage import StorageError
+        try:
+            return await upload(tenant, name, data)
+        except StorageError as exc:
+            raise RigError("uploads", str(exc), 422) from None
+    engine.assets.upload = wrapped
+    room = secrets.token_urlsafe(32)
+    monkeypatch.setenv("TANK_KEY", room)
+    headers = {"X-Tank-Key": room}
+    query = f"?tenant_id={TENANT}&actor=reviewer-fixture"
+    photo = b"\xff\xd8\xff\xe0" + b"0" * 2048
+    base = "/v1/rig/internal/3d/workspace/upload/"
+    url = base + "ring1-01.jpg" + query
+    assert (await client.post(url, headers={"X-Tank-Key": "wrong"}, content=photo)).status_code == 401
+    assert (await client.post(base + "ring1-01.jpg?tenant_id=" + str(TENANT), headers=headers, content=photo)).status_code == 403
+    assert (await client.post(url, headers=headers, content=b"<svg/>")).status_code == 422
+    assert (await client.post(base + "ring1-01.png" + query, headers=headers, content=photo)).status_code == 422
+    assert (await client.post(base + "..jpg" + query, headers=headers, content=photo)).status_code in {404, 422}
+    ok = await client.post(url, headers=headers, content=photo)
+    assert ok.status_code == 200 and saved[(str(TENANT), "uploads", "ring1-01.jpg")] == photo
+    other = base + f"ring1-01.jpg?tenant_id={WITHOUT_3D}&actor=reviewer-fixture"
+    assert (await client.post(other, headers=headers, content=photo)).status_code == 403

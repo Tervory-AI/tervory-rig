@@ -46,6 +46,7 @@
   "tests/test_rig_forge_relay.py",
   "tests/test_rig_forge_review.py",
   "tests/test_rig_forge_seal.py",
+  "tests/test_rig_forge_studio.py",
   "tests/test_rig_forge_tank.py",
   "tests/test_rig_forge_tar_members.py",
   "tests/test_rig_forge_workflow_concurrency.py",

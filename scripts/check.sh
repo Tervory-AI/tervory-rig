@@ -6,6 +6,8 @@ export TANK_SOURCE_REPO="$TANK_SOURCE_DIR"
 python3 "$(dirname "$0")/check_one_tank.py"
 cd "$(dirname "$0")/.."
 export PYTHONDONTWRITEBYTECODE=1
+# Studio renders take minutes at full size; their own test turns them on at 256 px.
+export RIG_FORGE_STUDIO=off
 python scripts/product_dockerfiles.py
 source scripts/prepare_check.sh
 command -v gitleaks >/dev/null || { echo 'Install Gitleaks 8.30.1 before running checks.'; exit 1; }
