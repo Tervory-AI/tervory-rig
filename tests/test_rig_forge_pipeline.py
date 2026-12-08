@@ -20,6 +20,7 @@ pytestmark = pytest.mark.skipif(not shutil.which("blender"), reason="Runs in req
 async def test_neutral_samples_pass_all_real_tools(tmp_path, name, monkeypatch):
     # Small studio renders keep CI quick; production renders 2048 px packshots.
     import agents.rig.forge.pipeline as pipeline
+    monkeypatch.setitem(pipeline.STUDIO_SETTINGS, "enabled", True)
     monkeypatch.setitem(pipeline.STUDIO_SETTINGS, "size", 256)
     monkeypatch.setitem(pipeline.STUDIO_SETTINGS, "frames", 24)
     monkeypatch.setitem(pipeline.STUDIO_SETTINGS, "samples", 4)

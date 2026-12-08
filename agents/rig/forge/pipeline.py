@@ -109,12 +109,16 @@ async def run(source: Path, work: Path, *, unit_mm: float, dimensions_mm: tuple[
 # ready-made product images. They never block a model that passed its checks.
 STUDIO_FILES = tuple(name + suffix for name in ("front", "three-quarter", "side", "top")
                      for suffix in (".png", ".jpg")) + ("turntable.mp4",)
-STUDIO_SETTINGS = {"size": 2048, "frames": 36, "samples": 12, "timeout": 1500}
+# RIG_FORGE_STUDIO=off skips studio media (the product check sets it; production renders them).
+STUDIO_SETTINGS = {"enabled": os.environ.get("RIG_FORGE_STUDIO", "on") != "off",
+                   "size": 2048, "frames": 36, "samples": 12, "timeout": 1500}
 
 
 async def studio_media(model: Path, work: Path, receipt: Receipt) -> list[str]:
     folder = work / "studio"
     settings = STUDIO_SETTINGS
+    if not settings["enabled"]:
+        return []
     try:
         await command(["blender", "-b", "--disable-autoexec", "-t", "2", "-P", str(HERE / "studio.py"), "--",
                        str(model), str(folder), str(settings["size"]), str(settings["frames"]),

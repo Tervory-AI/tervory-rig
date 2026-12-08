@@ -7,6 +7,7 @@ from agents.rig.forge.storage import CONTENT_TYPES, Storage
 
 @pytest.mark.asyncio
 async def test_studio_failure_never_blocks_a_checked_model(tmp_path, monkeypatch):
+    monkeypatch.setitem(pipeline.STUDIO_SETTINGS, "enabled", True)
     async def broken(*args, **kwargs):
         raise pipeline.StageFailed("Tool exited unsuccessfully.")
     monkeypatch.setattr(pipeline, "command", broken)
