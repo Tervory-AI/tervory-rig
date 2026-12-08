@@ -69,7 +69,7 @@ try {
       if(['Overview','Catalogues','Fits to review','Skins','Progress','Plugins','Files','Source links','MCP connections'].includes(view)) {
         if(width===375)await page.getByRole('button',{name:'Menu',exact:true}).click();
         const plugin=['Plugins','Files','Source links','MCP connections'].includes(view);
-        await page.getByRole('button',{name:plugin?'Plugins':view,exact:true}).click();
+        await page.locator('nav[aria-label="Rig"]').getByRole('button',{name:plugin?'Plugins':view,exact:true}).click();
         if(plugin&&view!=='Plugins')await page.getByRole('tab',{name:view,exact:true}).click();
       }
       const problems=await page.evaluate(()=>{
@@ -105,7 +105,7 @@ try {
     await search('Old');await search('New');await page.getByRole('heading',{name:'New',exact:true}).waitFor();
     await page.waitForTimeout(300);assert.equal(await page.getByRole('heading',{name:'Old',exact:true}).count(),0);
     if(width===375) await page.getByRole('button',{name:'Menu',exact:true}).click();
-    const opener=page.getByRole('button',{name:'Plugins',exact:true});await opener.click();
+    const opener=page.locator('nav[aria-label="Rig"]').getByRole('button',{name:'Plugins',exact:true});await opener.click();
     const dialog=page.getByRole('dialog');await dialog.waitFor();
     assert(await dialog.evaluate(n=>n.contains(document.activeElement)));
     await page.keyboard.press('Shift+Tab');assert(await dialog.evaluate(n=>n.contains(document.activeElement)));
