@@ -564,13 +564,15 @@ index d3096cb..f453092 100644
 +  return await mountViewer(host, client, assembly, build, kioskId, context);
 +  } catch { ui.state("error"); return () => {}; }
 diff --git a/widget/src/three/runtime-source.mjs b/widget/src/three/runtime-source.mjs
-index 45f5e3b..b5c51d9 100644
+index 45f5e3b..72558dc 100644
 --- a/widget/src/three/runtime-source.mjs
 +++ b/widget/src/three/runtime-source.mjs
 @@ -5,0 +6 @@ import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
 +import { USDZExporter } from "three/addons/exporters/USDZExporter.js";
-@@ -8 +9,3 @@ export async function createStage(canvas, models, payloads, reducedMotion) {
+@@ -7,2 +8,4 @@ import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
+-export async function createStage(canvas, models, payloads, reducedMotion) {
 -  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: false });
++export async function createStage(canvas, models, payloads, reducedMotion, assemble = []) {
 +  // alpha: true so phone AR can show the camera behind the model; the page
 +  // view still clears to an opaque card colour.
 +  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
@@ -578,7 +580,47 @@ index 45f5e3b..b5c51d9 100644
 -  renderer.setClearColor(globalThis.getComputedStyle(canvas).getPropertyValue("--rig-card").trim() || "#f4f6fb");
 +  const card = globalThis.getComputedStyle(canvas).getPropertyValue("--rig-card").trim() || "#f4f6fb";
 +  renderer.setClearColor(card, 1);
-@@ -74,0 +79,80 @@ export async function createStage(canvas, models, payloads, reducedMotion) {
+@@ -38,0 +43,4 @@ export async function createStage(canvas, models, payloads, reducedMotion) {
++      // A part that mounts on another part (mount.on names that part's role) is placed
++      // in its parent's space, so it follows the parent when the view explodes.
++      const parent = model.mount?.on ? objects.find((item) => item.role === model.mount.on) : null;
++      if (model.mount?.on && !parent) throw new Error("A part's parent is missing from the assembly");
+@@ -46 +54,2 @@ export async function createStage(canvas, models, payloads, reducedMotion) {
+-      scene.add(object); objects.push({ object, origin, direction, role: model.role });
++      (parent ? parent.object : scene).add(object);
++      objects.push({ object, origin, direction, role: model.role, nested: Boolean(parent) });
+@@ -58,0 +68,24 @@ export async function createStage(canvas, models, payloads, reducedMotion) {
++  // The build comes together in front of the shopper: each new part starts out along
++  // its mounting direction and slides onto its anchor, one after another.
++  const STEP = 380, TRAVEL = 0.16;
++  const arriving = reducedMotion ? [] : objects.filter((item) => item.role !== "centre" && assemble.includes(item.role));
++  arriving.forEach((item, index) => {
++    item.arrive = { start: index * STEP * 0.6, done: false };
++    item.object.position.copy(item.origin).addScaledVector(item.direction, TRAVEL);
++    item.object.visible = false;
++  });
++  let opened = 0, offset = 0;
++  const settle = (now) => {
++    if (!arriving.length) return false;
++    if (!opened) opened = now;
++    let moving = false;
++    for (const item of arriving) {
++      if (item.arrive.done) continue;
++      const t = Math.min(Math.max((now - opened - item.arrive.start) / STEP, 0), 1);
++      if (t > 0) item.object.visible = true;
++      const eased = 1 - Math.pow(1 - t, 3);
++      item.object.position.copy(item.origin).addScaledVector(item.direction, TRAVEL * (1 - eased) + offset);
++      if (t >= 1) item.arrive.done = true; else moving = true;
++    }
++    return moving;
++  };
+@@ -67,0 +101 @@ export async function createStage(canvas, models, payloads, reducedMotion) {
++    const building = settle(now);
+@@ -70,0 +105,3 @@ export async function createStage(canvas, models, payloads, reducedMotion) {
++    } else if (building || arriving.some((item) => item.arrive.done && !item.arrive.shown)) {
++      for (const item of arriving) if (item.arrive.done) item.arrive.shown = true;
++      render();
+@@ -74,0 +112,80 @@ export async function createStage(canvas, models, payloads, reducedMotion) {
 +  // Store-defined finishes (for example a coating colour) change only the
 +  // centre product's materials. Originals are kept so "Original" restores them.
 +  const originals = new Map();
@@ -619,7 +661,7 @@ index 45f5e3b..b5c51d9 100644
 +    if (overlay) Object.assign(options, { optionalFeatures: ["dom-overlay"], domOverlay: { root: overlay } });
 +    session = await xr.requestSession("immersive-ar", options);
 +    const product = new THREE.Group();
-+    for (const item of objects) product.attach(item.object);
++    for (const item of objects) if (!item.nested) product.attach(item.object);
 +    product.visible = false; scene.add(product);
 +    const reticle = new THREE.Mesh(new THREE.RingGeometry(0.06, 0.075, 32).rotateX(-Math.PI / 2),
 +      new THREE.MeshBasicMaterial({ color: 0xffffff }));
@@ -642,7 +684,7 @@ index 45f5e3b..b5c51d9 100644
 +    });
 +    session.addEventListener("end", () => {
 +      source.cancel(); renderer.setAnimationLoop(null); renderer.xr.enabled = false; session = null;
-+      for (const item of objects) scene.attach(item.object);
++      for (const item of objects) if (!item.nested) scene.attach(item.object);
 +      scene.remove(product, reticle); reticle.geometry.dispose(); reticle.material.dispose();
 +      renderer.setClearColor(card, saved.clear); camera.position.copy(saved.position); camera.quaternion.copy(saved.quaternion);
 +      controls.update(); resize(); onEnd?.();
@@ -659,25 +701,38 @@ index 45f5e3b..b5c51d9 100644
 +      return new globalThis.Blob([bytes], { type: "model/vnd.usdz+zip" });
 +    } finally { render(); }
 +  };
-@@ -75,0 +160 @@ export async function createStage(canvas, models, payloads, reducedMotion) {
+@@ -76 +193,7 @@ export async function createStage(canvas, models, payloads, reducedMotion) {
+-    explode(value) { for (const item of objects) item.object.position.copy(item.origin).addScaledVector(item.direction, value ? 0.12 : 0); render(); },
 +    finish, usdz, arPlace, arEnd() { session?.end(); },
-@@ -83 +168 @@ export async function createStage(canvas, models, payloads, reducedMotion) {
++    explode(value) {
++      offset = value ? 0.12 : 0;
++      for (const item of objects) { item.object.position.copy(item.origin).addScaledVector(item.direction, offset); item.object.visible = true; if (item.arrive) item.arrive.done = true; }
++      render();
++    },
++    building() { return arriving.some((item) => !item.arrive.done); },
+@@ -83 +206 @@ export async function createStage(canvas, models, payloads, reducedMotion) {
 -      destroyed = true; globalThis.cancelAnimationFrame(frame); observer.disconnect(); controls.dispose();
 +      destroyed = true; session?.end(); globalThis.cancelAnimationFrame(frame); observer.disconnect(); controls.dispose();
 diff --git a/widget/src/three/runtime.d.ts b/widget/src/three/runtime.d.ts
-index 96e205f..06e520c 100644
+index 96e205f..2d532d5 100644
 --- a/widget/src/three/runtime.d.ts
 +++ b/widget/src/three/runtime.d.ts
 @@ -1 +1 @@
 -import type { Model } from "./types";
 +import type { Finish, Model } from "./types";
-@@ -5,0 +6,4 @@ export interface Stage {
+@@ -5,0 +6,6 @@ export interface Stage {
 +  finish(spec: Finish | null): void;
 +  usdz(): Promise<Blob>;
 +  arPlace(overlay: HTMLElement | null, onEnd?: () => void): Promise<void>;
 +  arEnd(): void;
++  /** True while parts are still sliding into place. */
++  building(): boolean;
+@@ -7 +13,2 @@ export interface Stage {
+-export function createStage(canvas: HTMLCanvasElement, models: Model[], payloads: ArrayBuffer[], reducedMotion: boolean): Promise<Stage>;
++/** assemble: roles whose parts slide into place on open (every part first, only the swapped one after). */
++export function createStage(canvas: HTMLCanvasElement, models: Model[], payloads: ArrayBuffer[], reducedMotion: boolean, assemble?: string[]): Promise<Stage>;
 diff --git a/widget/src/three/runtime.js b/widget/src/three/runtime.js
-index 95a91d4..05db1da 100644
+index 95a91d4..39ad43f 100644
 --- a/widget/src/three/runtime.js
 +++ b/widget/src/three/runtime.js
 @@ -15 +15 @@ var e = {
@@ -2707,13 +2762,13 @@ index 95a91d4..05db1da 100644
 @@ -12131 +12175 @@ var Il = { type: "change" }, Ll = { type: "start" }, Rl = { type: "end" }, zl =
 -		function L(e) {
 +		function R(e) {
-@@ -12133,4 +12177 @@ var Il = { type: "change" }, Ll = { type: "start" }, Rl = { type: "end" }, zl =
+@@ -12133 +12177 @@ var Il = { type: "change" }, Ll = { type: "start" }, Rl = { type: "end" }, zl =
 -			y.set(0, a), b.set(0, (y.y / v.y) ** +i.zoomSpeed), N(b.y), v.copy(y), P((e.pageX + t.x) * .5, (e.pageY + t.y) * .5);
--		}
++			y.set(0, a), b.set(0, (y.y / v.y) ** +i.zoomSpeed), N(b.y), v.copy(y), F((e.pageX + t.x) * .5, (e.pageY + t.y) * .5);
+@@ -12135,5 +12179,2 @@ var Il = { type: "change" }, Ll = { type: "start" }, Rl = { type: "end" }, zl =
 -		function he(e) {
 -			i.enableZoom && L(e), i.enablePan && me(e);
-+			y.set(0, a), b.set(0, (y.y / v.y) ** +i.zoomSpeed), N(b.y), v.copy(y), F((e.pageX + t.x) * .5, (e.pageY + t.y) * .5);
-@@ -12138,2 +12179,2 @@ var Il = { type: "change" }, Ll = { type: "start" }, Rl = { type: "end" }, zl =
+-		}
 -		function R(e) {
 -			i.enableZoom && L(e), i.enableRotate && pe(e);
 +		function me(e) {
@@ -2724,16 +2779,16 @@ index 95a91d4..05db1da 100644
 @@ -12145 +12186 @@ var Il = { type: "change" }, Ll = { type: "start" }, Rl = { type: "end" }, zl =
 -			i.enabled !== !1 && (e.pointerType === "touch" ? ye(e) : H(e));
 +			i.enabled !== !1 && (w.length === 0 && (i.domElement.setPointerCapture(e.pointerId), i.domElement.addEventListener("pointermove", V), i.domElement.addEventListener("pointerup", he)), xe(e), e.pointerType === "touch" ? ve(e) : H(e));
-@@ -12147,2 +12188,5 @@ var Il = { type: "change" }, Ll = { type: "start" }, Rl = { type: "end" }, zl =
+@@ -12147,2 +12188,2 @@ var Il = { type: "change" }, Ll = { type: "start" }, Rl = { type: "end" }, zl =
 -		function ge(e) {
 -			Se(e), w.length === 0 && (i.domElement.releasePointerCapture(e.pointerId), i.domElement.removeEventListener("pointermove", B), i.domElement.removeEventListener("pointerup", ge)), i.dispatchEvent(Rl), o = a.NONE;
 +		function V(e) {
 +			i.enabled !== !1 && (e.pointerType === "touch" ? ye(e) : U(e));
-+		}
+@@ -12150 +12191,4 @@ var Il = { type: "change" }, Ll = { type: "start" }, Rl = { type: "end" }, zl =
+-		function V(t) {
 +		function he(e) {
 +			Se(e), w.length === 0 && (i.domElement.releasePointerCapture(e.pointerId), i.domElement.removeEventListener("pointermove", V), i.domElement.removeEventListener("pointerup", he)), i.dispatchEvent(Vl), o = a.NONE;
-@@ -12150 +12194 @@ var Il = { type: "change" }, Ll = { type: "start" }, Rl = { type: "end" }, zl =
--		function V(t) {
++		}
 +		function H(t) {
 @@ -12167 +12211 @@ var Il = { type: "change" }, Ll = { type: "start" }, Rl = { type: "end" }, zl =
 -					re(t), o = a.DOLLY;
@@ -2960,7 +3015,7 @@ index 95a91d4..05db1da 100644
 -var uu = (function() {
 +//#region widget/src/three/node_modules/three/examples/jsm/libs/meshopt_decoder.module.js
 +var pu = (function() {
-@@ -13100 +13144,707 @@ var uu = (function() {
+@@ -13100 +13144,400 @@ var uu = (function() {
 -})();
 +})(), mu = function(e) {
 +	return URL.createObjectURL(new Blob([e], { type: "text/javascript" }));
@@ -3362,7 +3417,10 @@ index 95a91d4..05db1da 100644
 +	}
 +	return od(b, i, r.length, S, x), b;
 +}
-+//#endregion
+@@ -13102,3 +13545,310 @@ var uu = (function() {
+-//#region runtime-source.mjs
+-async function du(e, t, n, r) {
+-	let i = new No({
 +//#region widget/src/three/node_modules/three/examples/jsm/utils/TextureUtils.js
 +var cd, ld, ud, dd;
 +function fd(e, t = Infinity, n = null) {
@@ -3669,11 +3727,10 @@ index 95a91d4..05db1da 100644
 +	
 +	`;
 +}
-@@ -13102,2 +13852,2 @@ var uu = (function() {
--//#region runtime-source.mjs
--async function du(e, t, n, r) {
++//#endregion
 +//#region widget/src/three/runtime-source.mjs
-+async function Id(e, t, n, r) {
++async function Id(e, t, n, r, i = []) {
++	let a = new No({
 @@ -13107 +13857 @@ async function du(e, t, n, r) {
 -		alpha: !1
 +		alpha: !0
@@ -3689,92 +3746,125 @@ index 95a91d4..05db1da 100644
 -	c.enableDamping = !1, c.minDistance = .2, c.maxDistance = 2;
 -	let l = new $s();
 -	l.setURLModifier((e) => {
-+	i.setPixelRatio(Math.min(globalThis.devicePixelRatio || 1, 2));
-+	let a = globalThis.getComputedStyle(e).getPropertyValue("--rig-card").trim() || "#f4f6fb";
-+	i.setClearColor(a, 1);
-+	let o = new Fo();
-+	o.add(new uc(16777215, 5464439, 3));
-+	let s = new Cc(16777215, 4);
-+	s.position.set(1, 2, 3), o.add(s);
-+	let c = new yr(35, 1, .001, 20);
-+	c.position.set(.42, .28, .55);
-+	let l = new Gl(c, e);
-+	l.enableDamping = !1, l.minDistance = .2, l.maxDistance = 2;
-+	let u = new tc();
-+	u.setURLModifier((e) => {
++	a.setPixelRatio(Math.min(globalThis.devicePixelRatio || 1, 2));
++	let o = globalThis.getComputedStyle(e).getPropertyValue("--rig-card").trim() || "#f4f6fb";
++	a.setClearColor(o, 1);
++	let s = new Fo();
++	s.add(new uc(16777215, 5464439, 3));
++	let c = new Cc(16777215, 4);
++	c.position.set(1, 2, 3), s.add(c);
++	let l = new yr(35, 1, .001, 20);
++	l.position.set(.42, .28, .55);
++	let u = new Gl(l, e);
++	u.enableDamping = !1, u.minDistance = .2, u.maxDistance = 2;
++	let d = new tc();
++	d.setURLModifier((e) => {
 @@ -13123,5 +13875,5 @@ async function du(e, t, n, r) {
 -	let u = new zc(l);
 -	u.setMeshoptDecoder(uu);
 -	let d = new iu().setTranscoderPath(new globalThis.URL("basis/", import.meta.url).href).detectSupport(i);
 -	u.setKTX2Loader(d);
 -	let f = [], p = (e) => new Y().compose(new J(...e.position_mm).multiplyScalar(.001), new st(...e.quaternion), new J(1, 1, 1));
-+	let d = new Hc(u);
-+	d.setMeshoptDecoder(pu);
-+	let f = new su().setTranscoderPath(new globalThis.URL("basis/", import.meta.url).href).detectSupport(i);
-+	d.setKTX2Loader(f);
-+	let p = [], m = (e) => new Y().compose(new J(...e.position_mm).multiplyScalar(.001), new st(...e.quaternion), new J(1, 1, 1));
-@@ -13130,2 +13882,2 @@ async function du(e, t, n, r) {
++	let f = new Hc(d);
++	f.setMeshoptDecoder(pu);
++	let p = new su().setTranscoderPath(new globalThis.URL("basis/", import.meta.url).href).detectSupport(a);
++	f.setKTX2Loader(p);
++	let m = [], h = (e) => new Y().compose(new J(...e.position_mm).multiplyScalar(.001), new st(...e.quaternion), new J(1, 1, 1));
+@@ -13130,2 +13882,3 @@ async function du(e, t, n, r) {
 -			let r = t[e], i = (await u.parseAsync(n[e], "")).scene, o = new J(), s = new J();
 -			r.mount && (p(r.mount.parent_anchor).multiply(p(r.mount.part_anchor).invert()).decompose(i.position, i.quaternion, i.scale), o = i.position.clone(), s = new J(...r.mount.parent_anchor.position_mm).normalize(), s.lengthSq() === 0 && s.set(0, 1, 0)), a.add(i), f.push({
-+			let r = t[e], i = (await d.parseAsync(n[e], "")).scene, a = new J(), s = new J();
-+			r.mount && (m(r.mount.parent_anchor).multiply(m(r.mount.part_anchor).invert()).decompose(i.position, i.quaternion, i.scale), a = i.position.clone(), s = new J(...r.mount.parent_anchor.position_mm).normalize(), s.lengthSq() === 0 && s.set(0, 1, 0)), o.add(i), p.push({
-@@ -13133 +13885 @@ async function du(e, t, n, r) {
++			let r = t[e], i = (await f.parseAsync(n[e], "")).scene, a = new J(), o = new J(), c = r.mount?.on ? m.find((e) => e.role === r.mount.on) : null;
++			if (r.mount?.on && !c) throw Error("A part's parent is missing from the assembly");
++			r.mount && (h(r.mount.parent_anchor).multiply(h(r.mount.part_anchor).invert()).decompose(i.position, i.quaternion, i.scale), a = i.position.clone(), o = new J(...r.mount.parent_anchor.position_mm).normalize(), o.lengthSq() === 0 && o.set(0, 1, 0)), (c ? c.object : s).add(i), m.push({
+@@ -13133,3 +13886,4 @@ async function du(e, t, n, r) {
 -				origin: o,
+-				direction: s,
+-				role: r.role
 +				origin: a,
-@@ -13138,2 +13890,2 @@ async function du(e, t, n, r) {
++				direction: o,
++				role: r.role,
++				nested: !!c
+@@ -13138,2 +13892,2 @@ async function du(e, t, n, r) {
 -				let t = new Lc(.025);
 -				t.position.fromArray(e.position_mm).multiplyScalar(.001), t.quaternion.fromArray(e.quaternion), t.material.depthTest = !1, t.renderOrder = 10, a.add(t);
 +				let t = new Bc(.025);
-+				t.position.fromArray(e.position_mm).multiplyScalar(.001), t.quaternion.fromArray(e.quaternion), t.material.depthTest = !1, t.renderOrder = 10, o.add(t);
-@@ -13143 +13895 @@ async function du(e, t, n, r) {
++				t.position.fromArray(e.position_mm).multiplyScalar(.001), t.quaternion.fromArray(e.quaternion), t.material.depthTest = !1, t.renderOrder = 10, s.add(t);
+@@ -13143,3 +13897,22 @@ async function du(e, t, n, r) {
 -		throw c.dispose(), d.dispose(), i.dispose(), e;
-+		throw l.dispose(), f.dispose(), i.dispose(), e;
-@@ -13145 +13897 @@ async function du(e, t, n, r) {
+-	}
 -	let m = () => i.render(a, s), h = () => {
-+	let h = () => i.render(o, c), g = () => {
-@@ -13147,5 +13899,5 @@ async function du(e, t, n, r) {
++		throw u.dispose(), p.dispose(), a.dispose(), e;
++	}
++	let g = () => a.render(s, l), _ = .16, v = r ? [] : m.filter((e) => e.role !== "centre" && i.includes(e.role));
++	v.forEach((e, t) => {
++		e.arrive = {
++			start: t * 380 * .6,
++			done: !1
++		}, e.object.position.copy(e.origin).addScaledVector(e.direction, _), e.object.visible = !1;
++	});
++	let y = 0, b = 0, x = (e) => {
++		if (!v.length) return !1;
++		y ||= e;
++		let t = !1;
++		for (let n of v) {
++			if (n.arrive.done) continue;
++			let r = Math.min(Math.max((e - y - n.arrive.start) / 380, 0), 1);
++			r > 0 && (n.object.visible = !0);
++			let i = 1 - (1 - r) ** 3;
++			n.object.position.copy(n.origin).addScaledVector(n.direction, _ * (1 - i) + b), r >= 1 ? n.arrive.done = !0 : t = !0;
++		}
++		return t;
++	}, S = () => {
+@@ -13147,5 +13920,12 @@ async function du(e, t, n, r) {
 -		t && n && (i.setSize(t, n, !1), s.aspect = t / n, s.updateProjectionMatrix(), m());
 -	}, g = new globalThis.ResizeObserver(h);
 -	g.observe(e), c.addEventListener("change", m), h();
 -	let _ = !1, v = !1, y = 0, b = 0, x = (e) => {
 -		v || (_ && !r && (s.position.applyAxisAngle(new J(0, 1, 0), Math.min((e - y) / 1e3, .05) * .18), c.update(), m()), y = e, b = globalThis.requestAnimationFrame(x));
-+		t && n && (i.setSize(t, n, !1), c.aspect = t / n, c.updateProjectionMatrix(), h());
-+	}, _ = new globalThis.ResizeObserver(g);
-+	_.observe(e), l.addEventListener("change", h), g();
-+	let v = !1, y = !1, b = 0, x = 0, S = (e) => {
-+		y || (v && !r && (c.position.applyAxisAngle(new J(0, 1, 0), Math.min((e - b) / 1e3, .05) * .18), l.update(), h()), b = e, x = globalThis.requestAnimationFrame(S));
-@@ -13153 +13905,66 @@ async function du(e, t, n, r) {
++		t && n && (a.setSize(t, n, !1), l.aspect = t / n, l.updateProjectionMatrix(), g());
++	}, C = new globalThis.ResizeObserver(S);
++	C.observe(e), u.addEventListener("change", g), S();
++	let w = !1, T = !1, E = 0, D = 0, O = (e) => {
++		if (T) return;
++		let t = x(e);
++		if (w && !r) l.position.applyAxisAngle(new J(0, 1, 0), Math.min((e - E) / 1e3, .05) * .18), u.update(), g();
++		else if (t || v.some((e) => e.arrive.done && !e.arrive.shown)) {
++			for (let e of v) e.arrive.done && (e.arrive.shown = !0);
++			g();
++		}
++		E = e, D = globalThis.requestAnimationFrame(O);
+@@ -13153 +13933,66 @@ async function du(e, t, n, r) {
 -	return b = globalThis.requestAnimationFrame(x), {
-+	x = globalThis.requestAnimationFrame(S);
-+	let C = /* @__PURE__ */ new Map(), w = () => {
++	D = globalThis.requestAnimationFrame(O);
++	let k = /* @__PURE__ */ new Map(), A = () => {
 +		let e = [];
-+		for (let t of p) t.role === "centre" && t.object.traverse((t) => {
++		for (let t of m) t.role === "centre" && t.object.traverse((t) => {
 +			for (let n of Array.isArray(t.material) ? t.material : [t.material]) n?.isMeshStandardMaterial && !e.includes(n) && e.push(n);
 +		});
 +		return e;
-+	}, T = (e) => {
-+		for (let t of w()) {
-+			C.has(t) || C.set(t, {
++	}, j = (e) => {
++		for (let t of A()) {
++			k.has(t) || k.set(t, {
 +				color: t.color.clone(),
 +				metalness: t.metalness,
 +				roughness: t.roughness,
 +				map: t.map
 +			});
-+			let n = C.get(t);
++			let n = k.get(t);
 +			e && (!e.materials?.length || e.materials.includes(t.name)) ? (t.color.set(e.color), t.metalness = e.metalness, t.roughness = e.roughness, t.map = null) : (t.color.copy(n.color), t.metalness = n.metalness, t.roughness = n.roughness, t.map = n.map), t.needsUpdate = !0;
 +		}
-+		h();
-+	}, E = null;
++		g();
++	}, M = null;
 +	return {
-+		finish: T,
++		finish: j,
 +		usdz: async () => {
-+			for (let e of p) e.object.position.copy(e.origin);
-+			o.updateMatrixWorld(!0);
++			for (let e of m) e.object.position.copy(e.origin);
++			s.updateMatrixWorld(!0);
 +			try {
-+				let e = await new pd().parse(o, { quickLookCompatible: !0 });
++				let e = await new pd().parse(s, { quickLookCompatible: !0 });
 +				return new globalThis.Blob([e], { type: "model/vnd.usdz+zip" });
 +			} finally {
-+				h();
++				g();
 +			}
 +		},
 +		arPlace: async (e, t) => {
@@ -3784,79 +3874,87 @@ index 95a91d4..05db1da 100644
 +			e && Object.assign(r, {
 +				optionalFeatures: ["dom-overlay"],
 +				domOverlay: { root: e }
-+			}), E = await n.requestSession("immersive-ar", r);
-+			let s = new Do();
-+			for (let e of p) s.attach(e.object);
-+			s.visible = !1, o.add(s);
-+			let u = new or(new js(.06, .075, 32).rotateX(-Math.PI / 2), new On({ color: 16777215 }));
-+			u.matrixAutoUpdate = !1, u.visible = !1, o.add(u);
++			}), M = await n.requestSession("immersive-ar", r);
++			let i = new Do();
++			for (let e of m) e.nested || i.attach(e.object);
++			i.visible = !1, s.add(i);
++			let c = new or(new js(.06, .075, 32).rotateX(-Math.PI / 2), new On({ color: 16777215 }));
++			c.matrixAutoUpdate = !1, c.visible = !1, s.add(c);
 +			let d = {
-+				clear: i.getClearAlpha(),
-+				position: c.position.clone(),
-+				quaternion: c.quaternion.clone()
++				clear: a.getClearAlpha(),
++				position: l.position.clone(),
++				quaternion: l.quaternion.clone()
 +			};
-+			i.setClearColor(a, 0), i.xr.enabled = !0, i.xr.setReferenceSpaceType("local-floor"), await i.xr.setSession(E);
-+			let f = await E.requestReferenceSpace("viewer"), m = await E.requestHitTestSource({ space: f });
-+			E.addEventListener("select", () => {
-+				u.visible && (s.position.setFromMatrixPosition(u.matrix), s.visible = !0);
-+			}), i.setAnimationLoop((e, t) => {
-+				let n = i.xr.getReferenceSpace(), r = t && n ? t.getHitTestResults(m) : [];
-+				u.visible = r.length > 0 && !s.visible, r.length && u.matrix.fromArray(r[0].getPose(n).transform.matrix), i.render(o, c);
-+			}), E.addEventListener("end", () => {
-+				m.cancel(), i.setAnimationLoop(null), i.xr.enabled = !1, E = null;
-+				for (let e of p) o.attach(e.object);
-+				o.remove(s, u), u.geometry.dispose(), u.material.dispose(), i.setClearColor(a, d.clear), c.position.copy(d.position), c.quaternion.copy(d.quaternion), l.update(), g(), t?.();
++			a.setClearColor(o, 0), a.xr.enabled = !0, a.xr.setReferenceSpaceType("local-floor"), await a.xr.setSession(M);
++			let f = await M.requestReferenceSpace("viewer"), p = await M.requestHitTestSource({ space: f });
++			M.addEventListener("select", () => {
++				c.visible && (i.position.setFromMatrixPosition(c.matrix), i.visible = !0);
++			}), a.setAnimationLoop((e, t) => {
++				let n = a.xr.getReferenceSpace(), r = t && n ? t.getHitTestResults(p) : [];
++				c.visible = r.length > 0 && !i.visible, r.length && c.matrix.fromArray(r[0].getPose(n).transform.matrix), a.render(s, l);
++			}), M.addEventListener("end", () => {
++				p.cancel(), a.setAnimationLoop(null), a.xr.enabled = !1, M = null;
++				for (let e of m) e.nested || s.attach(e.object);
++				s.remove(i, c), c.geometry.dispose(), c.material.dispose(), a.setClearColor(o, d.clear), l.position.copy(d.position), l.quaternion.copy(d.quaternion), u.update(), S(), t?.();
 +			}, { once: !0 });
 +		},
 +		arEnd() {
-+			E?.end();
++			M?.end();
 +		},
-@@ -13155,2 +13972,2 @@ async function du(e, t, n, r) {
+@@ -13155,2 +14000,6 @@ async function du(e, t, n, r) {
 -			for (let t of f) t.object.position.copy(t.origin).addScaledVector(t.direction, e ? .12 : 0);
 -			m();
-+			for (let t of p) t.object.position.copy(t.origin).addScaledVector(t.direction, e ? .12 : 0);
-+			h();
-@@ -13159 +13976 @@ async function du(e, t, n, r) {
++			b = e ? .12 : 0;
++			for (let e of m) e.object.position.copy(e.origin).addScaledVector(e.direction, b), e.object.visible = !0, e.arrive && (e.arrive.done = !0);
++			g();
++		},
++		building() {
++			return v.some((e) => !e.arrive.done);
+@@ -13159 +14008 @@ async function du(e, t, n, r) {
 -			s.position.applyAxisAngle(new J(0, 1, 0), e), c.update(), m();
-+			c.position.applyAxisAngle(new J(0, 1, 0), e), l.update(), h();
-@@ -13162,2 +13979,2 @@ async function du(e, t, n, r) {
++			l.position.applyAxisAngle(new J(0, 1, 0), e), u.update(), g();
+@@ -13162,2 +14011,2 @@ async function du(e, t, n, r) {
 -			let t = Ie.clamp(s.position.length() * e, .2, 2);
 -			s.position.setLength(t), c.update(), m();
-+			let t = Ie.clamp(c.position.length() * e, .2, 2);
-+			c.position.setLength(t), l.update(), h();
-@@ -13166 +13983 @@ async function du(e, t, n, r) {
++			let t = Ie.clamp(l.position.length() * e, .2, 2);
++			l.position.setLength(t), u.update(), g();
+@@ -13166 +14015 @@ async function du(e, t, n, r) {
 -			_ = e;
-+			v = e;
-@@ -13172 +13989 @@ async function du(e, t, n, r) {
++			w = e;
+@@ -13172 +14021 @@ async function du(e, t, n, r) {
 -			return f.map((e) => ({
-+			return p.map((e) => ({
-@@ -13178 +13995 @@ async function du(e, t, n, r) {
++			return m.map((e) => ({
+@@ -13178 +14027 @@ async function du(e, t, n, r) {
 -			v = !0, globalThis.cancelAnimationFrame(b), g.disconnect(), c.dispose(), a.traverse((e) => {
-+			y = !0, E?.end(), globalThis.cancelAnimationFrame(x), _.disconnect(), l.dispose(), o.traverse((e) => {
-@@ -13184 +14001 @@ async function du(e, t, n, r) {
++			T = !0, M?.end(), globalThis.cancelAnimationFrame(D), C.disconnect(), u.dispose(), s.traverse((e) => {
+@@ -13184 +14033 @@ async function du(e, t, n, r) {
 -			}), d.dispose(), i.dispose(), e && i.forceContextLoss();
-+			}), f.dispose(), i.dispose(), e && i.forceContextLoss();
-@@ -13189 +14006 @@ async function du(e, t, n, r) {
++			}), p.dispose(), a.dispose(), e && a.forceContextLoss();
+@@ -13189 +14038 @@ async function du(e, t, n, r) {
 -export { du as createStage };
 +export { Id as createStage };
 diff --git a/widget/src/three/runtime.sha256 b/widget/src/three/runtime.sha256
-index 97885b7..6a00ce9 100644
+index 97885b7..9e90b4d 100644
 --- a/widget/src/three/runtime.sha256
 +++ b/widget/src/three/runtime.sha256
 @@ -1 +1 @@
 -170bdccac9899f8dc00717449c771b0042154049db5909b0d7e8ac1e703f11ff  runtime.js
-+0379b67d4d42334e83d445aee9cebc668fcbc15d542088769c2093a6e19c27f5  runtime.js
++8f8903aab3156468463143061da84da96fff14506158c7e4e0f5ff49bd3e0eb2  runtime.js
 diff --git a/widget/src/three/types.ts b/widget/src/three/types.ts
-index a3436c2..301dccb 100644
+index a3436c2..47b33cd 100644
 --- a/widget/src/three/types.ts
 +++ b/widget/src/three/types.ts
-@@ -10,0 +11 @@ export type Assembly = {
+@@ -4 +4,2 @@ export type Model = {
+-  mount: { parent: string; child: string; parent_anchor: Anchor; part_anchor: Anchor } | null;
++  /** on: the role of the part this one mounts on; absent when it mounts on the centre product. */
++  mount: { parent: string; child: string; parent_anchor: Anchor; part_anchor: Anchor; on?: string } | null;
+@@ -10,0 +12 @@ export type Assembly = {
 +  finishes?: Finish[];
-@@ -11,0 +13,2 @@ export type Assembly = {
+@@ -11,0 +14,2 @@ export type Assembly = {
 +/** A store-defined surface finish for the centre product, e.g. a coating colour. */
 +export type Finish = { id: string; name: string; color: string; metalness: number; roughness: number; materials: string[] };
 diff --git a/widget/src/three/viewer.ts b/widget/src/three/viewer.ts
-index 9625631..24a73ff 100644
+index 9625631..f7a21a7 100644
 --- a/widget/src/three/viewer.ts
 +++ b/widget/src/three/viewer.ts
 @@ -6,4 +6 @@ import { ModelCache } from "./cache";
@@ -4036,10 +4134,17 @@ index 9625631..24a73ff 100644
 @@ -87 +156 @@ export async function mountViewer(host: HTMLElement, client: ThreeClient, initia
 -    status.textContent = "Loading product view…";
 +    ui.state("loading"); setStatus("Loading product view…");
-@@ -101 +170 @@ export async function mountViewer(host: HTMLElement, client: ThreeClient, initia
+@@ -97,0 +167,3 @@ export async function mountViewer(host: HTMLElement, client: ThreeClient, initia
++    // First view: every part slides on in turn. A swap: only the parts that changed.
++    const before = new Map(assembly === next ? [] : (stage ? assembly.models : []).map((m) => [m.role, m.sha256]));
++    const assemble = next.models.filter((m) => before.get(m.role) !== m.sha256).map((m) => m.role);
+@@ -99 +171 @@ export async function mountViewer(host: HTMLElement, client: ThreeClient, initia
+-    const created = await createStage(canvas, next.models, payloads, media.matches);
++    const created = await createStage(canvas, next.models, payloads, media.matches, assemble);
+@@ -101 +173 @@ export async function mountViewer(host: HTMLElement, client: ThreeClient, initia
 -    stage = created; assembly = next; request = structuredClone(selection); stage.explode(exploded);
 +    stage = created; ui.state("ready"); assembly = next; request = structuredClone(selection); stage.explode(exploded);
-@@ -106 +175,9 @@ export async function mountViewer(host: HTMLElement, client: ThreeClient, initia
+@@ -106 +178,9 @@ export async function mountViewer(host: HTMLElement, client: ThreeClient, initia
 -    swaps.replaceChildren();
 +    showFinishes(next.finishes);
 +    swaps.replaceChildren(); ui.parts.replaceChildren();
@@ -4050,61 +4155,61 @@ index 9625631..24a73ff 100644
 +    if (Object.keys(next.options).length) button("Swap", () => {
 +      swaps.querySelectorAll("label").forEach(label => { label.hidden = !label.hidden; });
 +    }, swaps);
-@@ -108 +185 @@ export async function mountViewer(host: HTMLElement, client: ThreeClient, initia
+@@ -108 +188 @@ export async function mountViewer(host: HTMLElement, client: ThreeClient, initia
 -      const label = node("label", "Swap " + role); const select = node("select");
 +      const label = node("label", "Swap " + role); label.hidden = true; const select = node("select");
-@@ -120 +197 @@ export async function mountViewer(host: HTMLElement, client: ThreeClient, initia
+@@ -120 +200 @@ export async function mountViewer(host: HTMLElement, client: ThreeClient, initia
 -        } catch { status.textContent = "That part could not be loaded. Reconnect and try again."; }
 +        } catch { if (!stopped && version <= generation) { stage?.dispose(); stage = null; ui.state("error", assembly.photo); setStatus("That part could not be loaded. Reconnect and try again."); } }
-@@ -125,2 +202,2 @@ export async function mountViewer(host: HTMLElement, client: ThreeClient, initia
+@@ -125,2 +205,2 @@ export async function mountViewer(host: HTMLElement, client: ThreeClient, initia
 -    try { await cache.put({ assembly: next, request: selection, bytes: payloads }); status.textContent = ""; }
 -    catch { status.textContent = "Offline storage is unavailable. Keep this terminal connected."; }
 +    try { await cache.put({ assembly: next, request: selection, bytes: payloads }); setStatus(""); }
 +    catch { setStatus("Offline storage is unavailable. Keep this terminal connected."); }
-@@ -131 +208,2 @@ export async function mountViewer(host: HTMLElement, client: ThreeClient, initia
+@@ -131 +211,2 @@ export async function mountViewer(host: HTMLElement, client: ThreeClient, initia
 -    form.reset(); stage?.attract(true); status.textContent = "Touch the product to explore a setup.";
 +    ++generation; form.reset(); ui.summary.hidden = false; ui.contact.hidden = true;
 +    ui.subtitle.textContent = "Touch the product to explore a setup."; stage?.attract(true); setStatus("");
-@@ -134 +212 @@ export async function mountViewer(host: HTMLElement, client: ThreeClient, initia
+@@ -134 +215 @@ export async function mountViewer(host: HTMLElement, client: ThreeClient, initia
 -    touched = true;
 +    touched = true; ui.subtitle.textContent = "Explore this setup";
-@@ -149,2 +227,2 @@ export async function mountViewer(host: HTMLElement, client: ThreeClient, initia
+@@ -149,2 +230,2 @@ export async function mountViewer(host: HTMLElement, client: ThreeClient, initia
 -    button("Full screen", () => { root.requestFullscreen().catch(() => { status.textContent = "Full screen is unavailable in this browser."; }); });
 -    button("Start again", () => { void reset(); });
 +    button("Full screen", () => { root.requestFullscreen().catch(() => { setStatus("Full screen is unavailable in this browser."); }); }, ui.summary);
 +    button("Start again", () => { void reset(); }, ui.summary);
-@@ -153 +231,3 @@ export async function mountViewer(host: HTMLElement, client: ThreeClient, initia
+@@ -153 +234,3 @@ export async function mountViewer(host: HTMLElement, client: ThreeClient, initia
 -    ++generation; stage?.attract(false); form.reset(); request = structuredClone(initialRequest);
 +    ++generation; stage?.attract(false); form.reset(); method("phone");
 +    ui.summary.hidden = false; ui.contact.hidden = true; privacy.replaceChildren(); noticeVersion = undefined; noticeReady = false;
 +    request = structuredClone(initialRequest);
-@@ -160 +240 @@ export async function mountViewer(host: HTMLElement, client: ThreeClient, initia
+@@ -160 +243 @@ export async function mountViewer(host: HTMLElement, client: ThreeClient, initia
 -    } catch { stage?.dispose(); stage = null; status.textContent = "Connect this terminal to start again."; }
 +    } catch { stage?.dispose(); stage = null; ui.state("photos", assembly.photo); setStatus("Connect this terminal to start again."); }
-@@ -168 +248,3 @@ export async function mountViewer(host: HTMLElement, client: ThreeClient, initia
+@@ -168 +251,3 @@ export async function mountViewer(host: HTMLElement, client: ThreeClient, initia
 -      if (!capabilities.rig_3d) { await cache.clear(); dispose(); host.textContent = "Photos are available for this product."; return; }
 +      if (!connected) setStatus("");
 +      connected = true; send.disabled = !noticeReady;
 +      if (!capabilities.rig_3d) { await cache.clear(); dispose(); ui.state("photos", assembly.photo); return; }
-@@ -177 +259 @@ export async function mountViewer(host: HTMLElement, client: ThreeClient, initia
+@@ -177 +262 @@ export async function mountViewer(host: HTMLElement, client: ThreeClient, initia
 -        if (!next.available) { await cache.clear(); dispose(); host.textContent = "This setup is now shown in photos."; return; }
 +        if (!next.available) { await cache.clear(); dispose(); ui.state("photos", assembly.photo); return; }
-@@ -180,0 +263 @@ export async function mountViewer(host: HTMLElement, client: ThreeClient, initia
+@@ -180,0 +266 @@ export async function mountViewer(host: HTMLElement, client: ThreeClient, initia
 +      connected = false; send.disabled = true;
-@@ -182,3 +265,3 @@ export async function mountViewer(host: HTMLElement, client: ThreeClient, initia
+@@ -182,3 +268,3 @@ export async function mountViewer(host: HTMLElement, client: ThreeClient, initia
 -        ++generation; stage?.dispose(); stage = null; form.reset();
 -        status.textContent = "Reconnect to check that this setup is still available.";
 -      } else status.textContent = "Connection lost. This approved view is available briefly; quotes need a connection.";
 +        ++generation; stage?.dispose(); stage = null; form.reset(); ui.state("photos", assembly.photo); ui.contact.hidden = true; ui.summary.hidden = false;
 +        setStatus("Reconnect to check that this setup is still available.");
 +      } else { if (stage) ui.state("ready"); setStatus("Connection lost. This approved view is available briefly; quotes need a connection."); }
-@@ -186,0 +270,5 @@ export async function mountViewer(host: HTMLElement, client: ThreeClient, initia
+@@ -186,0 +273,5 @@ export async function mountViewer(host: HTMLElement, client: ThreeClient, initia
 +  window.addEventListener("offline", () => {
 +    connected = false; send.disabled = true;
 +    setStatus("Connection lost. This approved view is available briefly; quotes need a connection.");
 +  }, options);
 +  window.addEventListener("online", () => { void poll(); }, options);
-@@ -193 +281 @@ export async function mountViewer(host: HTMLElement, client: ThreeClient, initia
+@@ -193 +284 @@ export async function mountViewer(host: HTMLElement, client: ThreeClient, initia
 -  catch { dispose(); host.textContent = "The 3D view could not load. Please use the product photos."; }
 +  catch { dispose(); ui.state("error", initial.photo); }
 diff --git a/widget/src/three/widget-entry.ts b/widget/src/three/widget-entry.ts

@@ -13850,88 +13850,116 @@ function Fd(e) {
 }
 //#endregion
 //#region widget/src/three/runtime-source.mjs
-async function Id(e, t, n, r) {
-	let i = new No({
+async function Id(e, t, n, r, i = []) {
+	let a = new No({
 		canvas: e,
 		antialias: !0,
 		alpha: !0
 	});
-	i.setPixelRatio(Math.min(globalThis.devicePixelRatio || 1, 2));
-	let a = globalThis.getComputedStyle(e).getPropertyValue("--rig-card").trim() || "#f4f6fb";
-	i.setClearColor(a, 1);
-	let o = new Fo();
-	o.add(new uc(16777215, 5464439, 3));
-	let s = new Cc(16777215, 4);
-	s.position.set(1, 2, 3), o.add(s);
-	let c = new yr(35, 1, .001, 20);
-	c.position.set(.42, .28, .55);
-	let l = new Gl(c, e);
-	l.enableDamping = !1, l.minDistance = .2, l.maxDistance = 2;
-	let u = new tc();
-	u.setURLModifier((e) => {
+	a.setPixelRatio(Math.min(globalThis.devicePixelRatio || 1, 2));
+	let o = globalThis.getComputedStyle(e).getPropertyValue("--rig-card").trim() || "#f4f6fb";
+	a.setClearColor(o, 1);
+	let s = new Fo();
+	s.add(new uc(16777215, 5464439, 3));
+	let c = new Cc(16777215, 4);
+	c.position.set(1, 2, 3), s.add(c);
+	let l = new yr(35, 1, .001, 20);
+	l.position.set(.42, .28, .55);
+	let u = new Gl(l, e);
+	u.enableDamping = !1, u.minDistance = .2, u.maxDistance = 2;
+	let d = new tc();
+	d.setURLModifier((e) => {
 		if (e.startsWith("blob:")) return e;
 		throw Error("External model resources are not allowed");
 	});
-	let d = new Hc(u);
-	d.setMeshoptDecoder(pu);
-	let f = new su().setTranscoderPath(new globalThis.URL("basis/", import.meta.url).href).detectSupport(i);
-	d.setKTX2Loader(f);
-	let p = [], m = (e) => new Y().compose(new J(...e.position_mm).multiplyScalar(.001), new st(...e.quaternion), new J(1, 1, 1));
+	let f = new Hc(d);
+	f.setMeshoptDecoder(pu);
+	let p = new su().setTranscoderPath(new globalThis.URL("basis/", import.meta.url).href).detectSupport(a);
+	f.setKTX2Loader(p);
+	let m = [], h = (e) => new Y().compose(new J(...e.position_mm).multiplyScalar(.001), new st(...e.quaternion), new J(1, 1, 1));
 	try {
 		for (let e = 0; e < t.length; e++) {
-			let r = t[e], i = (await d.parseAsync(n[e], "")).scene, a = new J(), s = new J();
-			r.mount && (m(r.mount.parent_anchor).multiply(m(r.mount.part_anchor).invert()).decompose(i.position, i.quaternion, i.scale), a = i.position.clone(), s = new J(...r.mount.parent_anchor.position_mm).normalize(), s.lengthSq() === 0 && s.set(0, 1, 0)), o.add(i), p.push({
+			let r = t[e], i = (await f.parseAsync(n[e], "")).scene, a = new J(), o = new J(), c = r.mount?.on ? m.find((e) => e.role === r.mount.on) : null;
+			if (r.mount?.on && !c) throw Error("A part's parent is missing from the assembly");
+			r.mount && (h(r.mount.parent_anchor).multiply(h(r.mount.part_anchor).invert()).decompose(i.position, i.quaternion, i.scale), a = i.position.clone(), o = new J(...r.mount.parent_anchor.position_mm).normalize(), o.lengthSq() === 0 && o.set(0, 1, 0)), (c ? c.object : s).add(i), m.push({
 				object: i,
 				origin: a,
-				direction: s,
-				role: r.role
+				direction: o,
+				role: r.role,
+				nested: !!c
 			});
 			for (let e of Object.values(r.review_anchors || {})) {
 				let t = new Bc(.025);
-				t.position.fromArray(e.position_mm).multiplyScalar(.001), t.quaternion.fromArray(e.quaternion), t.material.depthTest = !1, t.renderOrder = 10, o.add(t);
+				t.position.fromArray(e.position_mm).multiplyScalar(.001), t.quaternion.fromArray(e.quaternion), t.material.depthTest = !1, t.renderOrder = 10, s.add(t);
 			}
 		}
 	} catch (e) {
-		throw l.dispose(), f.dispose(), i.dispose(), e;
+		throw u.dispose(), p.dispose(), a.dispose(), e;
 	}
-	let h = () => i.render(o, c), g = () => {
+	let g = () => a.render(s, l), _ = .16, v = r ? [] : m.filter((e) => e.role !== "centre" && i.includes(e.role));
+	v.forEach((e, t) => {
+		e.arrive = {
+			start: t * 380 * .6,
+			done: !1
+		}, e.object.position.copy(e.origin).addScaledVector(e.direction, _), e.object.visible = !1;
+	});
+	let y = 0, b = 0, x = (e) => {
+		if (!v.length) return !1;
+		y ||= e;
+		let t = !1;
+		for (let n of v) {
+			if (n.arrive.done) continue;
+			let r = Math.min(Math.max((e - y - n.arrive.start) / 380, 0), 1);
+			r > 0 && (n.object.visible = !0);
+			let i = 1 - (1 - r) ** 3;
+			n.object.position.copy(n.origin).addScaledVector(n.direction, _ * (1 - i) + b), r >= 1 ? n.arrive.done = !0 : t = !0;
+		}
+		return t;
+	}, S = () => {
 		let { width: t, height: n } = e.getBoundingClientRect();
-		t && n && (i.setSize(t, n, !1), c.aspect = t / n, c.updateProjectionMatrix(), h());
-	}, _ = new globalThis.ResizeObserver(g);
-	_.observe(e), l.addEventListener("change", h), g();
-	let v = !1, y = !1, b = 0, x = 0, S = (e) => {
-		y || (v && !r && (c.position.applyAxisAngle(new J(0, 1, 0), Math.min((e - b) / 1e3, .05) * .18), l.update(), h()), b = e, x = globalThis.requestAnimationFrame(S));
+		t && n && (a.setSize(t, n, !1), l.aspect = t / n, l.updateProjectionMatrix(), g());
+	}, C = new globalThis.ResizeObserver(S);
+	C.observe(e), u.addEventListener("change", g), S();
+	let w = !1, T = !1, E = 0, D = 0, O = (e) => {
+		if (T) return;
+		let t = x(e);
+		if (w && !r) l.position.applyAxisAngle(new J(0, 1, 0), Math.min((e - E) / 1e3, .05) * .18), u.update(), g();
+		else if (t || v.some((e) => e.arrive.done && !e.arrive.shown)) {
+			for (let e of v) e.arrive.done && (e.arrive.shown = !0);
+			g();
+		}
+		E = e, D = globalThis.requestAnimationFrame(O);
 	};
-	x = globalThis.requestAnimationFrame(S);
-	let C = /* @__PURE__ */ new Map(), w = () => {
+	D = globalThis.requestAnimationFrame(O);
+	let k = /* @__PURE__ */ new Map(), A = () => {
 		let e = [];
-		for (let t of p) t.role === "centre" && t.object.traverse((t) => {
+		for (let t of m) t.role === "centre" && t.object.traverse((t) => {
 			for (let n of Array.isArray(t.material) ? t.material : [t.material]) n?.isMeshStandardMaterial && !e.includes(n) && e.push(n);
 		});
 		return e;
-	}, T = (e) => {
-		for (let t of w()) {
-			C.has(t) || C.set(t, {
+	}, j = (e) => {
+		for (let t of A()) {
+			k.has(t) || k.set(t, {
 				color: t.color.clone(),
 				metalness: t.metalness,
 				roughness: t.roughness,
 				map: t.map
 			});
-			let n = C.get(t);
+			let n = k.get(t);
 			e && (!e.materials?.length || e.materials.includes(t.name)) ? (t.color.set(e.color), t.metalness = e.metalness, t.roughness = e.roughness, t.map = null) : (t.color.copy(n.color), t.metalness = n.metalness, t.roughness = n.roughness, t.map = n.map), t.needsUpdate = !0;
 		}
-		h();
-	}, E = null;
+		g();
+	}, M = null;
 	return {
-		finish: T,
+		finish: j,
 		usdz: async () => {
-			for (let e of p) e.object.position.copy(e.origin);
-			o.updateMatrixWorld(!0);
+			for (let e of m) e.object.position.copy(e.origin);
+			s.updateMatrixWorld(!0);
 			try {
-				let e = await new pd().parse(o, { quickLookCompatible: !0 });
+				let e = await new pd().parse(s, { quickLookCompatible: !0 });
 				return new globalThis.Blob([e], { type: "model/vnd.usdz+zip" });
 			} finally {
-				h();
+				g();
 			}
 		},
 		arPlace: async (e, t) => {
@@ -13941,64 +13969,68 @@ async function Id(e, t, n, r) {
 			e && Object.assign(r, {
 				optionalFeatures: ["dom-overlay"],
 				domOverlay: { root: e }
-			}), E = await n.requestSession("immersive-ar", r);
-			let s = new Do();
-			for (let e of p) s.attach(e.object);
-			s.visible = !1, o.add(s);
-			let u = new or(new js(.06, .075, 32).rotateX(-Math.PI / 2), new On({ color: 16777215 }));
-			u.matrixAutoUpdate = !1, u.visible = !1, o.add(u);
+			}), M = await n.requestSession("immersive-ar", r);
+			let i = new Do();
+			for (let e of m) e.nested || i.attach(e.object);
+			i.visible = !1, s.add(i);
+			let c = new or(new js(.06, .075, 32).rotateX(-Math.PI / 2), new On({ color: 16777215 }));
+			c.matrixAutoUpdate = !1, c.visible = !1, s.add(c);
 			let d = {
-				clear: i.getClearAlpha(),
-				position: c.position.clone(),
-				quaternion: c.quaternion.clone()
+				clear: a.getClearAlpha(),
+				position: l.position.clone(),
+				quaternion: l.quaternion.clone()
 			};
-			i.setClearColor(a, 0), i.xr.enabled = !0, i.xr.setReferenceSpaceType("local-floor"), await i.xr.setSession(E);
-			let f = await E.requestReferenceSpace("viewer"), m = await E.requestHitTestSource({ space: f });
-			E.addEventListener("select", () => {
-				u.visible && (s.position.setFromMatrixPosition(u.matrix), s.visible = !0);
-			}), i.setAnimationLoop((e, t) => {
-				let n = i.xr.getReferenceSpace(), r = t && n ? t.getHitTestResults(m) : [];
-				u.visible = r.length > 0 && !s.visible, r.length && u.matrix.fromArray(r[0].getPose(n).transform.matrix), i.render(o, c);
-			}), E.addEventListener("end", () => {
-				m.cancel(), i.setAnimationLoop(null), i.xr.enabled = !1, E = null;
-				for (let e of p) o.attach(e.object);
-				o.remove(s, u), u.geometry.dispose(), u.material.dispose(), i.setClearColor(a, d.clear), c.position.copy(d.position), c.quaternion.copy(d.quaternion), l.update(), g(), t?.();
+			a.setClearColor(o, 0), a.xr.enabled = !0, a.xr.setReferenceSpaceType("local-floor"), await a.xr.setSession(M);
+			let f = await M.requestReferenceSpace("viewer"), p = await M.requestHitTestSource({ space: f });
+			M.addEventListener("select", () => {
+				c.visible && (i.position.setFromMatrixPosition(c.matrix), i.visible = !0);
+			}), a.setAnimationLoop((e, t) => {
+				let n = a.xr.getReferenceSpace(), r = t && n ? t.getHitTestResults(p) : [];
+				c.visible = r.length > 0 && !i.visible, r.length && c.matrix.fromArray(r[0].getPose(n).transform.matrix), a.render(s, l);
+			}), M.addEventListener("end", () => {
+				p.cancel(), a.setAnimationLoop(null), a.xr.enabled = !1, M = null;
+				for (let e of m) e.nested || s.attach(e.object);
+				s.remove(i, c), c.geometry.dispose(), c.material.dispose(), a.setClearColor(o, d.clear), l.position.copy(d.position), l.quaternion.copy(d.quaternion), u.update(), S(), t?.();
 			}, { once: !0 });
 		},
 		arEnd() {
-			E?.end();
+			M?.end();
 		},
 		explode(e) {
-			for (let t of p) t.object.position.copy(t.origin).addScaledVector(t.direction, e ? .12 : 0);
-			h();
+			b = e ? .12 : 0;
+			for (let e of m) e.object.position.copy(e.origin).addScaledVector(e.direction, b), e.object.visible = !0, e.arrive && (e.arrive.done = !0);
+			g();
+		},
+		building() {
+			return v.some((e) => !e.arrive.done);
 		},
 		rotate(e) {
-			c.position.applyAxisAngle(new J(0, 1, 0), e), l.update(), h();
+			l.position.applyAxisAngle(new J(0, 1, 0), e), u.update(), g();
 		},
 		zoom(e) {
-			let t = Ie.clamp(c.position.length() * e, .2, 2);
-			c.position.setLength(t), l.update(), h();
+			let t = Ie.clamp(l.position.length() * e, .2, 2);
+			l.position.setLength(t), u.update(), g();
 		},
 		attract(e) {
-			v = e;
+			w = e;
 		},
 		reduced(e) {
 			r = e;
 		},
 		positions() {
-			return p.map((e) => ({
+			return m.map((e) => ({
 				role: e.role,
 				position: e.object.position.toArray()
 			}));
 		},
 		dispose(e = !0) {
-			y = !0, E?.end(), globalThis.cancelAnimationFrame(x), _.disconnect(), l.dispose(), o.traverse((e) => {
+			T = !0, M?.end(), globalThis.cancelAnimationFrame(D), C.disconnect(), u.dispose(), s.traverse((e) => {
 				e.geometry?.dispose();
 				for (let t of Array.isArray(e.material) ? e.material : [e.material]) if (t) {
 					for (let e of Object.values(t)) e?.isTexture && e.dispose();
 					t.dispose();
 				}
-			}), f.dispose(), i.dispose(), e && i.forceContextLoss();
+			}), p.dispose(), a.dispose(), e && a.forceContextLoss();
 		}
 	};
 }
