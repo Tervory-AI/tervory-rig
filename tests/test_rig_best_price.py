@@ -106,3 +106,75 @@ def test_setup_shows_the_lowest_priced_part_that_fits():
     assert chosen["scope"] == "SCOPE-B" and chosen["light"] == "LIGHT-A"
     assert built["setups"][0]["total"]["amount"] == 20000 + 7000 + 1200
     assert built["totals"] == [28200]
+
+
+def test_setup_builds_the_chain_onto_parts_not_only_the_centre():
+    def product(sku, category, price, **extra):
+        return {"sku": sku, "name": sku, "brand": "B", "category": category, "price": price, "currency": "ZAR",
+                "active": True, **extra}
+    products = [product("BASE", "base", 20000), product("RAIL", "rail", 1500),
+                product("RINGS-30", "rings", 900, attributes={"tube_mm": 30}),
+                product("RINGS-34", "rings", 700, attributes={"tube_mm": 34}),
+                product("SIGHT-30", "sight", 9000), product("SIGHT-30-B", "sight", 8000),
+                product("CAP", "cap", 100)]
+    fits = [{"part_sku": "RAIL", "fits_sku": "BASE"},
+            {"part_sku": "RINGS-30", "fits_sku": "RAIL"}, {"part_sku": "RINGS-34", "fits_sku": "RAIL"},
+            # A sight fits rings only when the rings' tube size matches.
+            {"part_sku": "SIGHT-30", "fits_sku": "RINGS-30", "rule": {"tube_mm": 30}},
+            {"part_sku": "SIGHT-30-B", "fits_sku": "RINGS-30", "rule": {"tube_mm": 30}},
+            {"part_sku": "SIGHT-30-B", "fits_sku": "RINGS-34", "rule": {"tube_mm": 30}},
+            {"part_sku": "CAP", "fits_sku": "SIGHT-30-B", "source": "suggested", "approved": False}]
+    bundle = {"products": products, "fits": fits}
+    built = best_value(setups({**bundle, "product_id": "BASE"}), bundle, "BASE")
+    parts = {p["role"]: (p["product"]["id"], p.get("mounts_on")) for p in built["setups"][0]["parts"]}
+    assert parts["rail"] == ("RAIL", None)
+    assert parts["rings"] == ("RINGS-34", "RAIL")  # cheapest rings
+    # RINGS-34 carries no 30 mm sight, so the chain stops there rather than guess.
+    assert "sight" not in parts and "cap" not in parts
+    assert built["setups"][0]["total"]["amount"] == 20000 + 1500 + 700
+    # With only 30 mm rings, the best-priced matching sight mounts on them; the
+    # unapproved cap never joins.
+    bundle["products"] = [p for p in products if p["sku"] != "RINGS-34"]
+    built = best_value(setups({**bundle, "product_id": "BASE"}), bundle, "BASE")
+    parts = {p["role"]: (p["product"]["id"], p.get("mounts_on")) for p in built["setups"][0]["parts"]}
+    assert parts["rings"] == ("RINGS-30", "RAIL") and parts["sight"] == ("SIGHT-30-B", "RINGS-30")
+    assert "cap" not in parts
+
+
+def test_template_tier_only_gains_the_chained_roles_it_names():
+    from rigbox.best_value import chain_options, keep_chain
+    from rigbox.logic import reprice
+    products = [{"sku": s, "name": s, "brand": "B", "category": c, "price": p, "currency": "ZAR", "active": True}
+                for s, c, p in [("BASE", "base", 100), ("RAIL", "rail", 10), ("RINGS", "rings", 5), ("RINGS-2", "rings", 6)]]
+    fits = [{"part_sku": "RAIL", "fits_sku": "BASE"}, {"part_sku": "RINGS", "fits_sku": "RAIL"},
+            {"part_sku": "RINGS-2", "fits_sku": "RAIL"}]
+    templates = {"base": {"tiers": [{"tier": "basic", "label": "Basic", "roles": [{"role": "rail", "category": "rail"}]},
+                                    {"tier": "full", "label": "Full", "roles": [{"role": "rail", "category": "rail"},
+                                                                                {"role": "rings", "category": "rings"}]}]}}
+    bundle = {"products": products, "fits": fits, "templates": templates}
+    built = best_value(setups({**bundle, "product_id": "BASE"}), bundle, "BASE")
+    by_tier = {s["tier"]: [p["product"]["id"] for p in s["parts"]] for s in built["setups"]}
+    assert by_tier == {"basic": ["BASE", "RAIL"], "full": ["BASE", "RAIL", "RINGS"]}
+    full = built["setups"][1]
+    assert [o["id"] for o in chain_options(full, "rings", products, fits)] == ["RINGS-2"]
+    assert chain_options(full, "rail", products, fits) is None
+    priced = keep_chain(reprice(full, products), full)
+    assert priced["parts"][2]["mounts_on"] == "RAIL"
+
+
+def test_quote_shows_the_base_then_its_accessories_with_subtotals():
+    from rigbox.best_value import quote_sections
+    products = [{"sku": s, "name": s, "brand": "B", "category": c, "price": p, "currency": "ZAR", "active": True}
+                for s, c, p in [("BASE", "base", 20000), ("RAIL", "rail", 1500.5), ("RINGS", "rings", 700)]]
+    fits = [{"part_sku": "RAIL", "fits_sku": "BASE"}, {"part_sku": "RINGS", "fits_sku": "RAIL"}]
+    bundle = {"products": products, "fits": fits}
+    setup = best_value(setups({**bundle, "product_id": "BASE"}), bundle, "BASE")["setups"][0]
+    sections = quote_sections(setup)
+    assert sections["base"]["product"]["id"] == "BASE"
+    assert sections["base"]["subtotal"] == {"amount": 20000, "currency": "ZAR", "indicative": True}
+    lines = [(line["product"]["id"], line["mounts_on"]) for line in sections["accessories"]["lines"]]
+    assert lines == [("RAIL", "BASE"), ("RINGS", "RAIL")]
+    assert sections["accessories"]["subtotal"]["amount"] == 2200.5
+    # The two sections add up to the setup's own total.
+    assert sections["total"]["amount"] == setup["total"]["amount"] == 22200.5
+    assert quote_sections({"parts": []}) == {}

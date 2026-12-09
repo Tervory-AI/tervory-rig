@@ -29,3 +29,7 @@ only after the founder merges and deploys. No SQL was run on a live database.
 Gate 2 checkpoint: `ba52fa80b3b1e1cfe451c5490e644438b651db76`.
 L1 does not edit cart files, `fulfilment.py` or `quotes/service.py`.
 Final verification, exact SQL and per-file lines are recorded in PR #628.
+
+9 Dec 2026 (build chain PR): stored setup quote payloads gained an additive `sections`
+block (base product, then accessories with `mounts_on` and subtotals). The golden was
+regenerated with the same plugin; every other byte is unchanged (the diff is additions only).
