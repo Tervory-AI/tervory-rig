@@ -174,7 +174,8 @@ class Engine:
         centre = next((p for p in products if (p.get("sku") or p.get("id")) == request.product_id), None)
         if not centre:
             fail("No such product.", 404)
-        setups = build_setups(bundle)["setups"]
+        from rigbox.best_value import best_value
+        setups = best_value(build_setups(bundle), bundle, request.product_id)["setups"]
         setup = next((s for s in setups if s["tier"] == request.tier), None)
         if setup is None:
             fail("Choose a setup returned by this shop.")
