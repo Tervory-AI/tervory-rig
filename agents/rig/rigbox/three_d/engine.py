@@ -286,7 +286,7 @@ class Engine:
     async def _public(self, tenant, row, role, mount):
         model = self.public_model(row, role, mount)
         if await self._publish(tenant, row):
-            # Served from Cloudflare's edge and the browser cache: the base rifle is
+            # Served from Cloudflare's edge and the browser cache: the base product is
             # downloaded once, and a swap only fetches the part that changed.
             model["url"] = f"{self.model_base}/{model['sha256']}.glb"
         return model
