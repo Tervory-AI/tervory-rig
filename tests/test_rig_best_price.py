@@ -1,11 +1,9 @@
 """Best price (founder, 9 Dec 2026): every supplier's cost is kept, the cheapest landed
 price sets the shop price, and setups show the lowest-priced part that fits."""
 
-import os
 import sys
 from decimal import Decimal
 from pathlib import Path
-from urllib.parse import urlsplit, urlunsplit
 from uuid import uuid4
 
 import pytest
@@ -14,11 +12,11 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "agents" / "rig"))
 sys.path.insert(0, str(ROOT / "agents" / "_chassis"))
 
-from rigbox.best_value import best_value  # noqa: E402
-from rigbox.logic import setups  # noqa: E402
-from rigbox.retailer import Retailer, same_product  # noqa: E402
-from rigbox.service import Service  # noqa: E402
-from rigbox.store import MemoryStore, PgStore  # noqa: E402
+from rigbox.best_value import best_value
+from rigbox.logic import setups
+from rigbox.retailer import Retailer, same_product
+from rigbox.service import Service
+from rigbox.store import MemoryStore, PgStore
 
 TENANT = "11111111-1111-4111-8111-111111111111"
 LABELS = {"name": "Sample rifle", "brand": "Sample", "category": "rifle", "image_url": "https://img.example/r.jpg",
@@ -68,17 +66,12 @@ async def test_cheapest_supplier_sets_the_price_in_memory():
 
 @pytest.mark.asyncio
 async def test_cheapest_supplier_sets_the_price_in_postgres():
-    asyncpg = pytest.importorskip("asyncpg")
-    url = os.environ.get("RIG_TEST_DATABASE_URL") or os.environ.get("POOL_SCHEMA_DATABASE_URL")
-    if not url:
-        if os.environ.get("CI") or os.environ.get("GITHUB_ACTIONS"):
-            pytest.fail("Best price needs the CI Postgres service")
-        pytest.skip("Set RIG_TEST_DATABASE_URL for the real database check")
-    name = "rigbest_" + uuid4().hex
-    admin = await asyncpg.connect(url)
-    await admin.execute(f'CREATE DATABASE "{name}"')
-    parts = urlsplit(url)
-    pool = await asyncpg.create_pool(urlunsplit((parts.scheme, parts.netloc, "/" + name, "", "")), min_size=1, max_size=2)
+    import asyncpg
+    from test_rig_postgres import _admin_url, _create_database, _database_url, _drop_database
+    admin = _admin_url()
+    name = "rig_best_" + uuid4().hex[:12]
+    await _create_database(admin, name)
+    pool = await asyncpg.create_pool(_database_url(admin, name), min_size=1, max_size=2)
     try:
         store = PgStore(pool)
         await store.apply_schema()
@@ -86,8 +79,7 @@ async def test_cheapest_supplier_sets_the_price_in_postgres():
         await check_cheapest_supplier_wins(await prepared(store))
     finally:
         await pool.close()
-        await admin.execute(f'DROP DATABASE "{name}" WITH (FORCE)')
-        await admin.close()
+        await _drop_database(admin, name)
 
 
 def test_barcode_match_skips_rows_the_file_names_in_fits_or_families():
