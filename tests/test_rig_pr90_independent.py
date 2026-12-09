@@ -207,12 +207,14 @@ OUTSIDE = [
 
 # One approved part per category, read off the fit sheet (family or that sku).
 # Alphabetical sku wins when a category has more than one approved part.
+# Best value (founder, 9 Dec 2026): each role shows the lowest-priced part that fits, so the
+# light is SL-TLR1 (R2799, not SF-X300U at R4999) and the trigger REDD-TRIGGER (R1899, not ATLAS-FLAT at R2199).
 EXPECTED_BUNDLE = {
-    "STI-P-9": ["STI-P-9", "DAW-FO-FRONT", "CHEELY-E2", "SAF-ALS-FULL", "SF-X300U", "MAG-17", "HOL-507C-X2", "ATLAS-FLAT"],
-    "STI-C2-9": ["STI-C2-9", "DAW-FO-FRONT", "CHEELY-C2", "TENICOR-VELO", "SF-X300U", "MAG-16", "HOL-507C-X2", "ATLAS-FLAT"],
-    "STI-XC-9": ["STI-XC-9", "DAW-FO-FRONT", "CHEELY-E2", "SAF-ALS-FULL", "SF-X300U", "MAG-17", "HOL-507C-X2", "ATLAS-FLAT"],
+    "STI-P-9": ["STI-P-9", "DAW-FO-FRONT", "CHEELY-E2", "SAF-ALS-FULL", "SL-TLR1", "MAG-17", "HOL-507C-X2", "REDD-TRIGGER"],
+    "STI-C2-9": ["STI-C2-9", "DAW-FO-FRONT", "CHEELY-C2", "TENICOR-VELO", "SL-TLR1", "MAG-16", "HOL-507C-X2", "REDD-TRIGGER"],
+    "STI-XC-9": ["STI-XC-9", "DAW-FO-FRONT", "CHEELY-E2", "SAF-ALS-FULL", "SL-TLR1", "MAG-17", "HOL-507C-X2", "REDD-TRIGGER"],
 }
-EXPECTED_TOTAL = {"STI-P-9": 85892, "STI-C2-9": 79292, "STI-XC-9": 110892}
+EXPECTED_TOTAL = {"STI-P-9": 83392, "STI-C2-9": 76792, "STI-XC-9": 108392}
 C2_FITS = {
     "TRIJ-RMR-T2", "HOL-507C-X2", "DAW-FO-FRONT", "TEN8-REAR", "CHEELY-C2",
     "ATLAS-FLAT", "REDD-TRIGGER", "TENICOR-VELO", "MAG-16", "SF-X300U", "SL-TLR1",
@@ -1151,11 +1153,18 @@ def test_browser_search_accessories_compare_admin(monkeypatch) -> None:
             if "Why it fits" not in groups:
                 notes.append("why line missing")
             bundle = page.locator("#bundle-total").inner_text().replace("\xa0", " ").replace("\u202f", " ")
-            if "79 292" not in bundle or "ZAR" not in bundle:
+            # Best price: the cheapest fitting light (Streamlight) and trigger are picked.
+            if "76 792" not in bundle or "ZAR" not in bundle:
                 notes.append(f"bundle total {bundle!r}")
             shots.append(_shot(page, "pr90-04-accessories.png"))
             page.click("#compare")
-            page.wait_for_selector("text=Market average")
+            page.wait_for_function(
+                """() => {
+                  const box = document.querySelector('#compare-lines');
+                  const text = box ? box.textContent : '';
+                  return text.includes('Market average') && text.includes('not available') && !text.includes('Loading');
+                }"""
+            )
             compare = page.locator("#compare-lines").inner_text().replace("\xa0", " ").replace("\u202f", " ")
             if "Custom Nation" in compare:
                 notes.append("compare shows Custom Nation")
@@ -1165,33 +1174,37 @@ def test_browser_search_accessories_compare_admin(monkeypatch) -> None:
                 notes.append(f"C2 market line missing in {compare[:400]!r}")
             if "Tervory price: 58 999 ZAR" not in compare:
                 notes.append("C2 own price missing")
+            if "Market average: not available" not in compare:
+                notes.append(f"Streamlight has no market rows, got {compare[:500]!r}")
+            if "Tervory price: 2 799 ZAR" not in compare:
+                notes.append("Streamlight own price missing")
             shots.append(_shot(page, "pr90-05-compare.png"))
-            lights = page.locator("#bundle-parts li", has_text="SureFire")
+            lights = page.locator("#bundle-parts li", has_text="Streamlight")
             lights.get_by_role("button", name="Swap part").click()
-            page.locator(".options").get_by_role("button", name="Streamlight TLR-1 HL").click()
+            page.locator(".options").get_by_role("button", name="SureFire X300U").click()
             page.wait_for_function(
                 """() => {
                   const total = document.querySelector('#bundle-total');
                   const text = total ? total.textContent.replace(/\\s/g, ' ') : '';
-                  return text.includes('77 092') || text.includes('77092');
+                  return text.includes('78 992') || text.includes('78992');
                 }"""
             )
             swapped = page.locator("#bundle-total").inner_text().replace("\xa0", " ").replace("\u202f", " ")
-            if "77 092" not in swapped and "77092" not in swapped.replace(" ", ""):
+            if "78 992" not in swapped and "78992" not in swapped.replace(" ", ""):
                 notes.append(f"swapped bundle total {swapped!r}")
             page.click("#compare")
             page.wait_for_function(
                 """() => {
                   const box = document.querySelector('#compare-lines');
-                  const text = box ? box.textContent : '';
-                  return text.includes('not available') && !text.includes('Loading');
+                  const text = box ? box.textContent.replace(/\\s/g, ' ') : '';
+                  return (text.includes('4 999') || text.includes('4999')) && !text.includes('Loading');
                 }"""
             )
             compare_swapped = page.locator("#compare-lines").inner_text().replace("\xa0", " ").replace("\u202f", " ")
-            if "Market average: not available" not in compare_swapped:
-                notes.append(f"Streamlight has no market rows, got {compare_swapped[:500]!r}")
-            if "Tervory price: 2 799 ZAR" not in compare_swapped:
-                notes.append("Streamlight own price missing")
+            if "Market average: 5 000 ZAR" not in compare_swapped:
+                notes.append(f"SureFire market line missing in {compare_swapped[:500]!r}")
+            if "Tervory price: 4 999 ZAR" not in compare_swapped:
+                notes.append("SureFire own price missing")
             shots.append(_shot(page, "pr90-05b-no-market.png"))
             page.goto(LOCAL_ORIGIN + "/admin", wait_until="domcontentloaded")
             if "review-admin" in page.content() or "RIG_ADMIN_KEY" in page.content():
