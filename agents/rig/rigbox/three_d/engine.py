@@ -198,7 +198,8 @@ class Engine:
             if hashlib.sha256(data).hexdigest() != digest:
                 return False
             await publish(digest, data)
-        except Exception:  # noqa: BLE001 - storage outage; the key-gated route still serves it
+        except (RigError, OSError, RuntimeError, ValueError):
+            # Storage outage: the key-gated route still serves this model.
             log.warning("rig 3d: model %s was not published to the cloud cache", digest[:12])
             return False
         self.published.add(digest)
