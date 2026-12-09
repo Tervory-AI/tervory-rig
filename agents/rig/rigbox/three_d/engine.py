@@ -13,7 +13,7 @@ from datetime import datetime, timezone
 from urllib.parse import urlsplit
 from uuid import UUID
 
-from rigbox.logic import fitting_parts, reprice, rule_matches
+from rigbox.logic import _tiers, fitting_parts, public_product, reprice, rule_matches
 from rigbox.service import RigError
 from .contracts import Assembly, Finishes, Job, Report, Review, STUDIO_TYPES
 from .forge import photo_sources
@@ -225,22 +225,41 @@ class Engine:
         centre = next((p for p in products if (p.get("sku") or p.get("id")) == request.product_id), None)
         if not centre:
             fail("No such product.", 404)
-        from rigbox.best_value import best_value
-        setups = best_value(build_setups(bundle), bundle, request.product_id)["setups"]
-        setup = next((s for s in setups if s["tier"] == request.tier), None)
+        from rigbox.best_value import add_chain, best_value, chain_options, keep_chain
+        bundle_setups = best_value(build_setups(bundle), bundle, request.product_id)["setups"]
+        setup = next((s for s in bundle_setups if s["tier"] == request.tier), None)
         if setup is None:
             fail("Choose a setup returned by this shop.")
         setup = copy.deepcopy(setup)
-        permitted = {p["sku"]: p for p, _ in fitting_parts(centre, products, bundle["fits"])}
+        fits = bundle["fits"]
+        permitted = {p["sku"]: p for p, _ in fitting_parts(centre, products, fits)}
         roles = {p["role"]: p for p in setup["parts"][1:]}
         if not set(request.choices) <= roles.keys():
             fail("That setup has no such part.")
+        # Parts on the centre product first; then the chain is rebuilt on what was
+        # chosen, so a sight never stays on rings that are no longer in the build.
         for role, sku in request.choices.items():
+            if roles[role].get("mounts_on"):
+                continue
             part = permitted.get(sku)
             if not part or part["category"] != roles[role]["product"]["category"]:
                 fail("That part has no approved fit.")
-            roles[role]["product"] = {"id": sku}
-        setup = reprice(setup, products)
+            roles[role]["product"] = {**public_product(part)}
+        setup["parts"] = [p for p in setup["parts"] if not p.get("mounts_on")]
+        tier_roles = {str(t.get("tier") or "complete"): t.get("roles") for t in _tiers(centre, bundle.get("templates"))}
+        add_chain(setup, centre, products, fits, tier_roles.get(str(setup.get("tier") or "complete")))
+        chained = {p["role"]: p for p in setup["parts"] if p.get("mounts_on")}
+        for role, sku in request.choices.items():
+            if not roles[role].get("mounts_on"):
+                continue
+            if role not in chained:
+                fail("That part has no approved fit.")
+            choices = {o["id"]: o for o in chain_options(setup, role, products, fits) or []}
+            if sku != chained[role]["product"]["id"] and sku not in choices:
+                fail("That part has no approved fit.")
+            if sku in choices:
+                chained[role]["product"] = choices[sku]
+        setup = keep_chain(reprice(setup, products), setup)
         model = await self.store.approved(tenant, request.product_id)
         base = {"sample": self.sample, "setup": setup, "total": setup["total"],
                 "product_id": request.product_id, "photo": photo_url(centre.get("image_url") or ""),
@@ -249,21 +268,30 @@ class Engine:
             return {**base, "available": False, "models": [], "finishes": []}
         models = [await self._public(tenant, model, "centre", None)]
         base["finishes"] = await self.store.finishes(tenant, request.product_id)
+        by_sku = {(p.get("sku") or p.get("id")): p for p in products}
+        placed = {request.product_id: ("centre", centre, model)}
         for part in setup["parts"][1:]:
             sku, role = part["product"]["id"], part["role"]
+            parent_role, parent, parent_model = placed.get(part.get("mounts_on") or request.product_id, (None, None, None))
             asset = await self.store.approved(tenant, sku)
-            mount = await self._mount(tenant, sku, centre, model, asset)
+            mount = await self._mount(tenant, sku, parent, parent_model, asset) if parent else None
             # A missing/unreviewed part model uses photos for the whole setup;
             # never silently display a misleading incomplete assembly.
             if not mount:
                 return {**base, "available": False, "models": []}
+            if parent_role != "centre":
+                mount["on"] = parent_role
             models.append(await self._public(tenant, asset, role, mount))
+            placed[sku] = (role, by_sku.get(sku, {"sku": sku}), asset)
+            if part.get("mounts_on"):
+                candidates = {o["id"]: o for o in chain_options(setup, role, products, fits) or []}
+            else:
+                candidates = {other: {"id": other, "name": row["name"]} for other, row in permitted.items()
+                              if row["category"] == part["product"]["category"]}
             options = []
-            for other, row in permitted.items():
-                if row["category"] != part["product"]["category"]:
-                    continue
+            for other, row in candidates.items():
                 other_asset = await self.store.approved(tenant, other)
-                if await self._mount(tenant, other, centre, model, other_asset):
+                if await self._mount(tenant, other, parent, parent_model, other_asset):
                     options.append({"id": other, "name": row["name"]})
             base["options"][role] = options
         return {**base, "available": True, "models": models}

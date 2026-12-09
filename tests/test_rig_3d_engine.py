@@ -684,3 +684,25 @@ def test_model_base_accepts_only_plain_https():
                 "https://app.tervory.com/x?y=1", "https://app.tervory.com/a b"):
         with pytest.raises(ValueError):
             model_base({"RIG_3D_MODEL_BASE": bad})
+
+
+@pytest.mark.asyncio
+async def test_chained_part_mounts_on_its_parent_part_in_3d(rig):
+    engine, pool, client, _ = rig
+    # The end module now fits onto the side module, not onto the centre.
+    await pool.execute("UPDATE agent_rig.fits SET fits_sku='part-a' WHERE tenant_id=$1 AND part_sku='part-b'", TENANT)
+    await pool.execute("UPDATE agent_rig.fits SET approved=false WHERE tenant_id=$1 AND part_sku='part-tall'", TENANT)
+    for product in ("centre", "part-a", "part-b"):
+        request = job(product)
+        await engine.submit(str(TENANT), request)
+        await engine.poll(str(TENANT), request.id)
+        await engine.approve(str(TENANT), request.id, Review(scale=True, appearance=True, attachment_points=True), "test-reviewer")
+    await engine.mount_points(str(TENANT), "part-a", "centre", "left", "attach")
+    await engine.mount_points(str(TENANT), "part-b", "part-a", "attach", "attach")
+    shown = (await client.post("/v1/rig/3d/assembly", headers={"X-Rig-Key": PUBLIC_KEY},
+                               json={"product_id": "centre"})).json()
+    assert shown["available"] and [m["role"] for m in shown["models"]] == ["centre", "module", "end"]
+    end = shown["models"][2]
+    assert end["mount"]["on"] == "module" and end["mount"]["parent"] == "attach"
+    assert "on" not in shown["models"][1]["mount"]
+    assert shown["total"]["amount"] == 150
