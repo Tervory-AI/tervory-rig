@@ -168,7 +168,8 @@ async def test_draft_hidden_until_all_human_checks_and_idempotent_submission(rig
     assert result.status_code == 200 and result.content[:4] == b"glTF"
     assert int(result.headers["content-length"]) == len(result.content)
     assert result.headers["content-type"] == "model/gltf-binary"
-    assert "no-store" in result.headers["cache-control"]
+    # Approved bytes never change, so the browser keeps them (no second download).
+    assert result.headers["cache-control"] == "private, max-age=31536000, immutable"
 
 
 @pytest.mark.parametrize("field,value,reason", [
@@ -640,3 +641,46 @@ async def test_capture_photo_upload_needs_room_key_admin_and_real_images(rig, mo
     assert ok.status_code == 200 and saved[(str(TENANT), "uploads", "ring1-01.jpg")] == photo
     other = base + f"ring1-01.jpg?tenant_id={WITHOUT_3D}&actor=reviewer-fixture"
     assert (await client.post(other, headers=headers, content=photo)).status_code == 403
+
+
+@pytest.mark.asyncio
+async def test_approved_models_are_published_to_the_cloud_cache_by_digest(rig):
+    engine, _, client, _ = rig
+    engine.model_base = "https://app.tervory.test/rig-models"
+    await approve_all(engine)
+    shown = (await client.post("/v1/rig/3d/assembly", headers={"X-Rig-Key": PUBLIC_KEY},
+                               json={"product_id": "centre"})).json()
+    assert shown["available"] and len(shown["models"]) == 3
+    for model in shown["models"]:
+        assert model["url"] == f"https://app.tervory.test/rig-models/{model['sha256']}.glb"
+        published = engine.assets.root / "published/rig-3d/models" / f"{model['sha256']}.glb"
+        assert hashlib.sha256(published.read_bytes()).hexdigest() == model["sha256"]
+    # A swap keeps the base rifle's address, so only the changed part is fetched.
+    swapped = (await client.post("/v1/rig/3d/assembly", headers={"X-Rig-Key": PUBLIC_KEY},
+                                 json={"product_id": "centre", "choices": {"module": "part-tall"}})).json()
+    assert swapped["models"][0]["url"] == shown["models"][0]["url"]
+    assert {m["url"] for m in swapped["models"]} != {m["url"] for m in shown["models"]}
+
+
+@pytest.mark.asyncio
+async def test_failed_cloud_copy_keeps_rigs_own_route(rig, monkeypatch):
+    engine, _, client, _ = rig
+    engine.model_base = "https://app.tervory.test/rig-models"
+    async def broken(*_):
+        raise OSError("storage outage")
+    monkeypatch.setattr(engine.assets, "publish", broken)
+    await approve_all(engine)
+    shown = (await client.post("/v1/rig/3d/assembly", headers={"X-Rig-Key": PUBLIC_KEY},
+                               json={"product_id": "centre"})).json()
+    assert shown["available"]
+    assert all(m["url"] == f"/v1/rig/3d/assets/{m['id']}" for m in shown["models"])
+
+
+def test_model_base_accepts_only_plain_https():
+    from rigbox.three_d.engine import model_base
+    assert model_base({}) == ""
+    assert model_base({"RIG_3D_MODEL_BASE": "https://app.tervory.com/rig-models/"}) == "https://app.tervory.com/rig-models"
+    for bad in ("http://app.tervory.com/rig-models", "https://user:pw@app.tervory.com/x",
+                "https://app.tervory.com/x?y=1", "https://app.tervory.com/a b"):
+        with pytest.raises(ValueError):
+            model_base({"RIG_3D_MODEL_BASE": bad})

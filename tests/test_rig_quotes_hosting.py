@@ -150,3 +150,10 @@ def test_configured_widget_key_selects_its_own_store_theme(monkeypatch, theme):
 </head><body><tervory-rig api-base="" rig-key="{key}" theme="custom-nation" fonts="/widget/fonts/custom-nation.css"></tervory-rig>
 <script src="/widget/assets/{hosting.manifest()["file"]}"></script></body></html>'''
         assert response.text == expected
+
+
+def test_page_csp_adds_only_the_cloud_model_origin():
+    from rigbox.quotes.hosting import page_csp
+    assert page_csp({}) == TEST_PAGE_CSP
+    assert page_csp({"RIG_3D_MODEL_BASE": "https://app.tervory.com/rig-models"}) == TEST_PAGE_CSP + " https://app.tervory.com"
+    assert page_csp({"RIG_3D_MODEL_BASE": "http://insecure.example/x"}) == TEST_PAGE_CSP
