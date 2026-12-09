@@ -80,7 +80,10 @@ async def asset(request: Request, job_id: UUID):
     response = _ok(request, {})
     return Response(data, media_type="model/gltf-binary", headers={
         **{k: v for k, v in response.headers.items() if k not in {"content-length", "content-type"}},
-        "Cache-Control": "private, no-store", "Vary": "Origin, X-Rig-Key", "X-Content-Type-Options": "nosniff",
+        # An approved job's bytes never change (immutable job outputs), so the browser may
+        # keep them; revocation is enforced by /3d/assembly, which stops listing the model.
+        "Cache-Control": "private, max-age=31536000, immutable", "Vary": "Origin, X-Rig-Key",
+        "X-Content-Type-Options": "nosniff",
     })
 
 

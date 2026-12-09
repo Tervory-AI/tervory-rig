@@ -163,9 +163,25 @@ def media_name(job_id, name):
     return f"rig-3d/{UUID(str(job_id))}-studio-{name}"
 
 
+PLATFORM_TENANT = "00000000-0000-0000-0000-000000000001"
+
+
+def published_name(sha256):
+    """Approved models are content-addressed: one object per exact set of bytes."""
+    if not isinstance(sha256, str) or len(sha256) != 64 or any(c not in "0123456789abcdef" for c in sha256):
+        raise ValueError("Unknown model digest")
+    return f"rig-3d/models/{sha256}.glb"
+
+
 class R2Assets:
     def __init__(self, storage: Storage):
         self.storage = storage
+
+    async def publish(self, sha256, data):
+        """Copy an approved model to the shared, content-addressed prefix that the
+        Workspace edge serves from Cloudflare's cache (app.tervory.com/rig-models/).
+        Same digest, same bytes: a repeat write changes nothing."""
+        return await self.storage.put(PLATFORM_TENANT, "work", published_name(sha256), data)
 
     async def put(self, tenant, job_id, data):
         return await self.storage.put(str(tenant), "work", asset_name(job_id), data)
@@ -212,3 +228,9 @@ class LocalAssets:
 
     async def get_media(self, tenant, job_id, name):
         return self.media_path(tenant, job_id, name).read_bytes()
+
+    async def publish(self, sha256, data):
+        path = self.root / "published" / published_name(sha256)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(data)
+        return str(path)

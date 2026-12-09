@@ -4,6 +4,9 @@ from __future__ import annotations
 import copy
 import hashlib
 import json
+import logging
+import os
+import re
 import struct
 import time
 from datetime import datetime, timezone
@@ -16,6 +19,22 @@ from .contracts import Assembly, Finishes, Job, Report, Review, STUDIO_TYPES
 from .forge import photo_sources
 
 
+log = logging.getLogger(__name__)
+
+
+def model_base(environ=None):
+    """Where shoppers' browsers fetch approved models: the Workspace edge on Cloudflare
+    (for example https://app.tervory.com/rig-models). Empty keeps Rig's own route."""
+    value = (os.environ if environ is None else environ).get("RIG_3D_MODEL_BASE", "").strip().rstrip("/")
+    if not value:
+        return ""
+    parts = urlsplit(value)
+    if (parts.scheme != "https" or not parts.hostname or parts.username or parts.password or parts.query
+            or parts.fragment or not re.fullmatch(r"(/[A-Za-z0-9._-]+)*", parts.path)):
+        raise ValueError("RIG_3D_MODEL_BASE must be an https address with no query.")
+    return value
+
+
 def fail(message, status=422):
     raise RigError("three_d", message, status)
 
@@ -24,6 +43,14 @@ class Engine:
     def __init__(self, store, catalogue, forge, assets, *, sample=False):
         self.store, self.catalogue, self.forge, self.assets = store, catalogue, forge, assets
         self.sample = sample
+        try:
+            self.model_base = model_base()
+        except ValueError:
+            log.warning("rig 3d: RIG_3D_MODEL_BASE is not a valid https address; using Rig's own route")
+            self.model_base = ""
+        # Digests already copied to the cloud prefix by this process. Objects are
+        # content-addressed and immutable, so a remembered digest never goes stale.
+        self.published: set[str] = set()
         from rigbox.savings import measured
         for name in ('submit', 'approve', 'mount_points', 'assembly'):
             setattr(self, name, measured(catalogue, 'rig.3d.' + name, getattr(self, name)))
@@ -152,7 +179,30 @@ class Engine:
             fail(reason, 409)
         if not await self.store.approve(tenant, job_id, review.model_dump(), reviewer):
             fail("This model has already been reviewed.", 409)
+        await self._publish(tenant, {"id": job_id, "report": row["report"]})
         return {"approved": True, "id": str(job_id)}
+
+    async def _publish(self, tenant, row):
+        """Copy one approved model to the cloud cache prefix. Never blocks a view:
+        a failed copy leaves that model on Rig's own route and is retried next time."""
+        if not self.model_base:
+            return False
+        digest = row["report"]["sha256"]
+        if digest in self.published:
+            return True
+        publish = getattr(self.assets, "publish", None)
+        if publish is None:
+            return False
+        try:
+            data = await self.assets.get(tenant, row["id"])
+            if hashlib.sha256(data).hexdigest() != digest:
+                return False
+            await publish(digest, data)
+        except Exception:  # noqa: BLE001 - storage outage; the key-gated route still serves it
+            log.warning("rig 3d: model %s was not published to the cloud cache", digest[:12])
+            return False
+        self.published.add(digest)
+        return True
 
     async def mount_points(self, tenant, part, centre, centre_anchor, part_anchor):
         await self.require(tenant)
@@ -195,7 +245,7 @@ class Engine:
                 "valid_until": int(time.time()) + 300, "options": {}}
         if not model:
             return {**base, "available": False, "models": [], "finishes": []}
-        models = [self.public_model(model, "centre", None)]
+        models = [await self._public(tenant, model, "centre", None)]
         base["finishes"] = await self.store.finishes(tenant, request.product_id)
         for part in setup["parts"][1:]:
             sku, role = part["product"]["id"], part["role"]
@@ -205,7 +255,7 @@ class Engine:
             # never silently display a misleading incomplete assembly.
             if not mount:
                 return {**base, "available": False, "models": []}
-            models.append(self.public_model(asset, role, mount))
+            models.append(await self._public(tenant, asset, role, mount))
             options = []
             for other, row in permitted.items():
                 if row["category"] != part["product"]["category"]:
@@ -231,6 +281,14 @@ class Engine:
                         "parent_anchor": model["report"]["anchors"][parent],
                         "part_anchor": asset["report"]["anchors"][child]}
         return None
+
+    async def _public(self, tenant, row, role, mount):
+        model = self.public_model(row, role, mount)
+        if await self._publish(tenant, row):
+            # Served from Cloudflare's edge and the browser cache: the base rifle is
+            # downloaded once, and a swap only fetches the part that changed.
+            model["url"] = f"{self.model_base}/{model['sha256']}.glb"
+        return model
 
     @staticmethod
     def public_model(row, role, mount):

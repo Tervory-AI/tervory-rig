@@ -102,6 +102,13 @@ class LazyR2:
         except StorageError:
             raise RigError("storage", "The studio file could not be read.", 503) from None
 
+    async def publish(self, sha256, data):
+        from chassis.storage import StorageError
+        try:
+            return await self.backend().publish(sha256, data)
+        except StorageError:
+            raise RigError("storage", "The approved model could not be published.", 503) from None
+
     async def upload(self, tenant, name, data):
         from chassis.storage import StorageError
         try:

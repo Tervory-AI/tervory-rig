@@ -368,6 +368,57 @@ index d581d59..0f1a9a7 100644
 @@ -13 +13 @@ test("base ES and UMD widget bundles contain no 3D runtime and stay below 150 KB
 -    assert.doesNotMatch(bytes.toString(), /WebGLRenderer|GLTFLoader|MeshoptDecoder|rig_3d/);
 +    assert.doesNotMatch(bytes.toString(), /WebGLRenderer|GLTFLoader|MeshoptDecoder/);
+diff --git a/widget/src/three/client.ts b/widget/src/three/client.ts
+index 77e652d..2b13967 100644
+--- a/widget/src/three/client.ts
++++ b/widget/src/three/client.ts
+@@ -2,0 +3,3 @@ import type { Assembly, BuildRequest, Capabilities, Model } from "./types";
++/** Approved models published to the cloud cache: https://<host>/<path>/<sha256>.glb. */
++const CLOUD_MODEL = /^https:\/\/[a-z0-9.-]+(?:\/[A-Za-z0-9._-]+)*\/([0-9a-f]{64})\.glb$/;
++
+@@ -3,0 +7,2 @@ export class ThreeClient {
++  /** Bytes already checked in this page, by digest: a swap downloads only the new part. */
++  private readonly checked = new Map<string, Promise<ArrayBuffer>>();
+@@ -19,4 +24,26 @@ export class ThreeClient {
+-  async bytes(model: Model): Promise<ArrayBuffer> {
+-    // Never send the publishable key to a model-supplied origin.
+-    if (model.url !== `/v1/rig/3d/assets/${model.id}` || !/^[0-9a-f-]{36}$/.test(model.id)) {
+-      throw new Error("The model address is invalid.");
++  bytes(model: Model): Promise<ArrayBuffer> {
++    const known = this.checked.get(model.sha256);
++    if (known) return known;
++    const loading = this.fetchChecked(model);
++    this.checked.set(model.sha256, loading);
++    loading.catch(() => this.checked.delete(model.sha256));
++    return loading;
++  }
++
++  private async fetchChecked(model: Model): Promise<ArrayBuffer> {
++    if (!/^[0-9a-f]{64}$/.test(model.sha256) || model.size_bytes > 5_000_000) throw new Error("The model could not be loaded.");
++    const cloud = CLOUD_MODEL.exec(model.url);
++    let response: Response;
++    if (cloud) {
++      // Content-addressed and served from Cloudflare's edge: never send the
++      // publishable key there, and let the browser cache keep it for good.
++      if (cloud[1] !== model.sha256) throw new Error("The model address is invalid.");
++      response = await fetch(model.url, { credentials: "omit", cache: "force-cache", mode: "cors", referrerPolicy: "no-referrer" });
++    } else {
++      // Never send the publishable key to a model-supplied origin.
++      if (model.url !== `/v1/rig/3d/assets/${model.id}` || !/^[0-9a-f-]{36}$/.test(model.id)) {
++        throw new Error("The model address is invalid.");
++      }
++      response = await fetch(this.base + model.url, {
++        credentials: "omit", cache: "default", headers: { "X-Rig-Key": this.publishableKey },
++      });
+@@ -24,4 +51 @@ export class ThreeClient {
+-    const response = await fetch(this.base + model.url, {
+-      credentials: "omit", cache: "no-store", headers: { "X-Rig-Key": this.publishableKey },
+-    });
+-    if (!response.ok || model.size_bytes > 5_000_000) throw new Error("The model could not be loaded.");
++    if (!response.ok) throw new Error("The model could not be loaded.");
+@@ -30,0 +55,2 @@ export class ThreeClient {
++    // The cache and the edge are never trusted: every byte is checked against the
++    // digest the server approved for this assembly.
 diff --git a/widget/src/three/frame.ts b/widget/src/three/frame.ts
 new file mode 100644
 index 0000000..26cf008
