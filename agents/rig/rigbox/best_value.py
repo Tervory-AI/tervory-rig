@@ -132,3 +132,27 @@ def keep_chain(priced: dict[str, Any], original: dict[str, Any]) -> dict[str, An
         if parent and parent in ids:
             part["mounts_on"] = parent
     return priced
+
+
+def quote_sections(setup: dict[str, Any]) -> dict[str, Any]:
+    """The quote's two sections: the base product, then its accessories (founder, 9 Dec 2026:
+    "the number plus accessories"). Each accessory says which part it mounts on. The two
+    subtotals add up to the setup's total; nothing is priced again here."""
+    parts = list(setup.get("parts") or [])
+    if not parts:
+        return {}
+    currency = str((setup.get("total") or {}).get("currency") or parts[0]["product"]["price"]["currency"])
+    base, rest = parts[0], parts[1:]
+    accessories = []
+    for part in rest:
+        line = {"role": part.get("role", ""), "product": part["product"]}
+        line["mounts_on"] = str(part.get("mounts_on") or base["product"]["id"])
+        accessories.append(line)
+
+    def subtotal(lines: list[dict[str, Any]]) -> dict[str, Any]:
+        amount = sum((_amount(line["product"]) for line in lines), Decimal(0))
+        return {"amount": money(amount), "currency": currency, "indicative": True}
+
+    return {"base": {"role": base.get("role", ""), "product": base["product"], "subtotal": subtotal([base])},
+            "accessories": {"lines": accessories, "subtotal": subtotal(accessories)},
+            "total": subtotal(parts)}

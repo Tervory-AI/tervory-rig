@@ -160,3 +160,21 @@ def test_template_tier_only_gains_the_chained_roles_it_names():
     assert chain_options(full, "rail", products, fits) is None
     priced = keep_chain(reprice(full, products), full)
     assert priced["parts"][2]["mounts_on"] == "RAIL"
+
+
+def test_quote_shows_the_base_then_its_accessories_with_subtotals():
+    from rigbox.best_value import quote_sections
+    products = [{"sku": s, "name": s, "brand": "B", "category": c, "price": p, "currency": "ZAR", "active": True}
+                for s, c, p in [("BASE", "base", 20000), ("RAIL", "rail", 1500.5), ("RINGS", "rings", 700)]]
+    fits = [{"part_sku": "RAIL", "fits_sku": "BASE"}, {"part_sku": "RINGS", "fits_sku": "RAIL"}]
+    bundle = {"products": products, "fits": fits}
+    setup = best_value(setups({**bundle, "product_id": "BASE"}), bundle, "BASE")["setups"][0]
+    sections = quote_sections(setup)
+    assert sections["base"]["product"]["id"] == "BASE"
+    assert sections["base"]["subtotal"] == {"amount": 20000, "currency": "ZAR", "indicative": True}
+    lines = [(line["product"]["id"], line["mounts_on"]) for line in sections["accessories"]["lines"]]
+    assert lines == [("RAIL", "BASE"), ("RINGS", "RAIL")]
+    assert sections["accessories"]["subtotal"]["amount"] == 2200.5
+    # The two sections add up to the setup's own total.
+    assert sections["total"]["amount"] == setup["total"]["amount"] == 22200.5
+    assert quote_sections({"parts": []}) == {}

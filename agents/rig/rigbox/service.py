@@ -638,7 +638,7 @@ class Service:
             except KeyError:
                 raise RigError("invalid", "That setup is not in this catalogue.", 422) from None
             _restore_choices(priced, body["setup"])
-            from rigbox.best_value import keep_chain
+            from rigbox.best_value import keep_chain, quote_sections
             keep_chain(priced, body["setup"])
             shop = await self._shop(tenant_id)
             if shop.get("search"):
@@ -653,7 +653,7 @@ class Service:
                 )
                 if problem:
                     raise RigError("invalid", problem, 422)
-            payload: dict[str, Any] = {"kind": "setup", "setup": priced}
+            payload: dict[str, Any] = {"kind": "setup", "setup": priced, "sections": quote_sections(priced)}
         elif body.get("product_id"):
             product = await self.product(tenant_id, str(body["product_id"]))
             shop = await self._shop(tenant_id)
