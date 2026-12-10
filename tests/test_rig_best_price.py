@@ -178,3 +178,128 @@ def test_quote_shows_the_base_then_its_accessories_with_subtotals():
     # The two sections add up to the setup's own total.
     assert sections["total"]["amount"] == setup["total"]["amount"] == 22200.5
     assert quote_sections({"parts": []}) == {}
+
+
+@pytest.mark.asyncio
+async def test_observation_feed_snapshot_is_scoped_atomic_and_reversible(monkeypatch):
+    import csv
+    import io
+
+    import asyncpg
+    import httpx
+    from fastapi import FastAPI
+    from rigbox.retailer_api import router
+    from test_rig_postgres import _admin_url, _create_database, _database_url, _drop_database
+
+    admin = _admin_url()
+    name = "rig_observations_" + uuid4().hex[:12]
+    await _create_database(admin, name)
+    pool = await asyncpg.create_pool(_database_url(admin, name), min_size=1, max_size=2)
+    owner, other = uuid4(), uuid4()
+    scope = {"sku": "OBS-SCOPE-65", "name": "65 mm birdwatching spotting scope", "brand": "Field Notes Demo",
+             "category": "Spotting scopes", "upc": "00012345678905", "quantity": 1, "price": "249",
+             "image_url": "https://assets.example/scope.jpg"}
+    tripod = {**scope, "sku": "OBS-TRIPOD", "name": "Field observation tripod", "category": "Tripods",
+              "upc": "00098765432105", "price": "79"}
+    site = "https://observation.example"
+    try:
+        store = PgStore(pool)
+        await store.apply_schema()
+        await store.apply_schema()
+        for tenant in (owner, other):
+            for row in (scope, tripod):
+                await store.upsert_product(str(tenant), {**row, "gtin": row["upc"], "currency": "ZAR",
+                                                          "active": True, "price": Decimal("999")})
+                kind = "birdwatching_spotting_scope" if row == scope else "observation_tripod"
+                await pool.execute("""INSERT INTO agent_rig.observation_items
+                    (tenant_id,sku,gtin,kind,name,brand,category) VALUES($1,$2,$3,$4,$5,$6,$7)""",
+                    tenant, row["sku"], row["upc"], kind, row["name"], row["brand"], row["category"])
+            for feed in ("primary", "secondary"):
+                await pool.execute("""INSERT INTO agent_rig.observation_feeds
+                    (tenant_id,provider,site,feed_id) VALUES($1,'catalogue',$2,$3)""", tenant, site, feed)
+                for sku in (scope["sku"], tripod["sku"]):
+                    await pool.execute("""INSERT INTO agent_rig.observation_feed_items
+                        (tenant_id,provider,site,feed_id,sku) VALUES($1,'catalogue',$2,$3,$4)""", tenant, site, feed, sku)
+        app = FastAPI()
+        app.include_router(router)
+        app.state.rig = Service(store)
+        monkeypatch.setenv("RIG_RETAILER_KEY", "local-test-only")
+        async with httpx.AsyncClient(transport=httpx.ASGITransport(app), base_url="https://room.example",
+                                     headers={"x-rig-retailer-key": "local-test-only"}) as client:
+            async def refresh(tenant, feed, batch, **extra):
+                body = io.StringIO()
+                writer = csv.DictWriter(body, fieldnames=scope.keys())
+                writer.writeheader()
+                writer.writerows(batch)
+                result = await client.post("/internal/retailer/import", json={"tenant_id": str(tenant), "data": {
+                    "provider": "catalogue", "site": site, "feed_id": feed, "currency": "ZAR", "price_basis": "selling",
+                    "format": "csv", "contents": body.getvalue(), "refresh": True,
+                    "columns": {("gtin" if k == "upc" else k): k for k in scope}, **extra}})
+                assert result.status_code == 200
+                return result.json()["ok"]
+
+            async def state(tenant):
+                rows = await pool.fetch("""SELECT feed_id,sku,cost,withdrawn FROM agent_rig.supplier_cost_offers
+                    JOIN agent_rig.observation_feed_items USING (tenant_id,provider,site,feed_id,sku)
+                    WHERE tenant_id=$1 ORDER BY feed_id,sku""", tenant)
+                return {(row["feed_id"], row["sku"]): (row["cost"], row["withdrawn"]) for row in rows}
+
+            async def price(sku):
+                return await pool.fetchval("SELECT price FROM agent_rig.products WHERE tenant_id=$1 AND sku=$2", owner, sku)
+
+            assert await refresh(other, "primary", [scope, tripod])
+            sibling = await state(other)
+            # An offer saved before enrollment still competes at the next refresh.
+            await store.save_supplier_offer(str(owner), {"sku": tripod["sku"], "provider": "catalogue", "site": site,
+                "feed_id": "secondary", "cost": "85", "currency": "ZAR", "price_basis": "selling"})
+            assert await refresh(owner, "secondary", [scope])
+            assert await refresh(owner, "primary", [scope, tripod])
+            assert await refresh(owner, "primary", [scope], full_feed=True)
+            assert await price(tripod["sku"]) == 79  # Client flags cannot promote a partial feed.
+            await pool.execute("""UPDATE agent_rig.observation_feeds SET full_feed=true
+                WHERE tenant_id=$1 AND feed_id='primary'""", owner)
+            assert await refresh(owner, "primary", [scope])
+            offers = await state(owner)
+            assert offers["primary", tripod["sku"]] == (79, True)
+            assert offers["secondary", tripod["sku"]] == (85, False)
+            assert await price(tripod["sku"]) == 85
+            current = {r["sku"]: r for r in await store.costs(str(owner))}
+            assert current[tripod["sku"]]["feed_id"] == "secondary"
+            assert current[tripod["sku"]]["cost"] == 85
+            assert not await refresh(owner, "unregistered", [tripod])
+            for batch, extra in (
+                ([scope, tripod], {"refresh": False}), ([scope], {"parse_error": True}),
+                ([scope, {**tripod, "sku": "OTHER"}], {}), ([scope, {**tripod, "upc": scope["upc"]}], {}),
+                ([scope, {**tripod, "price": "invalid"}], {}),
+            ):
+                assert not await refresh(owner, "primary", batch, **extra)
+                assert await state(owner) == offers
+                assert await price(tripod["sku"]) == 85
+            assert await refresh(owner, "primary", [scope, {**tripod, "price": "69"}])
+            assert await price(tripod["sku"]) == 69
+            assert (await state(owner))["primary", tripod["sku"]] == (69, False)
+            await pool.execute("""UPDATE agent_rig.observation_feeds SET full_feed=true
+                WHERE tenant_id=$1 AND feed_id='secondary'""", owner)
+            assert await refresh(owner, "secondary", [scope])
+            assert await refresh(owner, "primary", [scope])
+            assert not await pool.fetchval("SELECT active FROM agent_rig.products WHERE tenant_id=$1 AND sku=$2", owner, tripod["sku"])
+            assert tripod["sku"] not in {r["sku"] for r in await store.costs(str(owner))}
+            assert (await state(owner))["primary", tripod["sku"]] == (69, True)
+            assert await refresh(owner, "primary", [scope, {**tripod, "price": "69"}])
+            assert await price(tripod["sku"]) == 69
+            before_empty = await state(owner)
+            for broken in ("", "\r\n", "sku,name\r\n", 'sku,name,"bad'):
+                assert not await refresh(owner, "primary", [], contents=broken)
+                assert await state(owner) == before_empty
+            assert not await refresh(owner, "unregistered", [])
+            assert await refresh(owner, "primary", [])
+            assert all(value[1] for key, value in (await state(owner)).items() if key[0] == "primary")
+            assert await refresh(owner, "primary", [scope, {**tripod, "price": "69"}])
+            await pool.execute("UPDATE agent_rig.products SET name='Reused product code' WHERE tenant_id=$1 AND sku=$2",
+                               owner, tripod["sku"])
+            assert not await refresh(owner, "primary", [scope])
+            assert (await state(owner))["primary", tripod["sku"]] == (69, False)
+            assert await state(other) == sibling
+    finally:
+        await pool.close()
+        await _drop_database(admin, name)

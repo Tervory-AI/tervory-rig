@@ -202,7 +202,11 @@ class Retailer:
     async def reprice(self, store: Any, tenant: str) -> None:
         settings = await store.rule(tenant)
         target = (settings or {}).get("shop_currency", "ZAR")
+        from rigbox.observation_feed import reprice_observations
+        observations = await reprice_observations(self, store, tenant, settings)
         for row in await store.costs(tenant):
+            if row["sku"] in observations:
+                continue
             winner, amount = await self.best_offer(store, tenant, row["sku"], settings, current=row)
             if winner is not row:
                 await store.save_cost(tenant, winner)
@@ -297,7 +301,7 @@ class Retailer:
                 await store.set_template(tenant, category, roles)
         return {"saved": True}
 
-    async def import_file(self, tenant: str, data: dict[str, Any], *, suggest_fits: bool = True) -> dict[str, Any]:
+    async def import_file(self, tenant: str, data: dict[str, Any], *, suggest_fits: bool = True, connected_refresh: bool = False) -> dict[str, Any]:
         receipt = {"id": str(uuid4()), "provider": data["provider"], "site": data["site"], "feed_id": data.get("feed_id", ""), "added": 0, "updated": 0, "rejected": 0}
         problems = []
         try:
@@ -306,19 +310,35 @@ class Retailer:
             if not re.fullmatch("[A-Z]{2}", country) or basis not in {"cost", "selling"}:
                 raise ValueError("Declare the feed country and price type.")
             currency(data.get("currency", "USD"))
-            mapped, metadata = map_import(data)
+            # Only an explicit, parsed empty snapshot can withdraw the final
+            # offer. Blank responses and ordinary partial uploads stay invalid.
+            from rigbox.observation_feed import is_empty_snapshot
+            if connected_refresh and is_empty_snapshot(data):
+                mapped, metadata = {"rows": [], "rejected": []}, {}
+            else:
+                mapped, metadata = map_import(data)
             problems = mapped["rejected"]
             if problems:
                 raise ValueError("The file contains invalid products.")
             defaults = templates(metadata.get("setup_templates", {}))
             async with self.store.atomic(tenant) as store:
                 settings = await store.rule(tenant)
+                from rigbox.observation_feed import refresh_observations, reject_unbound_items
+                updated = await refresh_observations(
+                    self, store, tenant, data, mapped["rows"], settings, connected_refresh)
+                if updated is not None:
+                    receipt["updated"] = updated
+                    await store.save_feed_receipt(tenant, receipt)
+                    return {"ok": True, "receipt": receipt}
+                if not mapped["rows"]:
+                    raise ValueError("The file has no products.")
                 target = (settings or {}).get("shop_currency", "ZAR")
                 existing = {row["sku"]: row for row in await store.products(tenant)}
                 suppressed = await store.deleted_skus(tenant) if data.get("refresh") is True else set()
                 removed_families = {row.get("family") for row in mapped["rows"] if row["sku"] in suppressed and row.get("family")}
                 mapped["rows"] = [row for row in mapped["rows"] if row["sku"] not in suppressed]
                 offer_only = same_product(mapped["rows"], existing, metadata)
+                await reject_unbound_items(store, tenant, mapped["rows"])
                 combined = {**existing, **{row["sku"]: row for row in mapped["rows"] if row["sku"] not in offer_only}}
                 families = metadata.get("families", {})
                 if not isinstance(families, dict) or len(families) > 5000:
