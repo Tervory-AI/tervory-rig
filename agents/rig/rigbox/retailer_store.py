@@ -167,6 +167,7 @@ class RetailerPgStore:
                 c.cost::text AS cost,c.currency AS cost_currency
                 FROM agent_rig.products p LEFT JOIN agent_rig.supplier_costs c
                     ON c.tenant_id=p.tenant_id AND c.sku=p.sku
+                    AND NOT (c.feed_metadata @> '{"observation_unavailable":true}'::jsonb)
                 WHERE p.tenant_id=$1 AND p.sku=$2 AND NOT EXISTS (
                     SELECT 1 FROM agent_rig.deleted_products d WHERE d.tenant_id=p.tenant_id AND d.sku=p.sku)
                 """, UUID(str(tenant_id)), sku)
@@ -227,7 +228,8 @@ class RetailerPgStore:
 
     async def costs(self, tenant_id: str) -> list[dict[str, Any]]:
         async with self.pool.acquire() as conn:
-            rows = await conn.fetch("SELECT sku,cost,currency,provider,site,feed_metadata FROM agent_rig.supplier_costs WHERE tenant_id=$1", UUID(str(tenant_id)))
+            rows = await conn.fetch("""SELECT sku,cost,currency,provider,site,feed_metadata FROM agent_rig.supplier_costs
+                WHERE tenant_id=$1 AND NOT (feed_metadata @> '{"observation_unavailable":true}'::jsonb)""", UUID(str(tenant_id)))
         result = []
         for row in rows:
             values = dict(row)
