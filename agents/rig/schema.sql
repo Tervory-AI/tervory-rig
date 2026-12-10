@@ -439,6 +439,9 @@ CREATE TABLE IF NOT EXISTS agent_rig.rig_3d_kiosks (
     revision bigint NOT NULL DEFAULT 0 CHECK (revision >= 0),
     PRIMARY KEY (tenant_id,id)
 );
+ALTER TABLE agent_rig.rig_3d_jobs ADD COLUMN IF NOT EXISTS info_points jsonb NOT NULL DEFAULT '[]'::jsonb
+    CHECK (jsonb_typeof(info_points) = 'array');
+
 -- Store-defined finishes (for example coating colours) for a product's 3D view.
 CREATE TABLE IF NOT EXISTS agent_rig.rig_3d_finishes (
     tenant_id uuid NOT NULL,

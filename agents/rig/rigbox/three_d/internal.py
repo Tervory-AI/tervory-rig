@@ -12,7 +12,7 @@ from chassis.tenant_db import activate_tenant
 
 from rigbox.service import RigError
 from .api import engine, Mount
-from .contracts import Finishes, Job, NAME, Review, STUDIO_FILES, Strict
+from .contracts import Finishes, Job, ModelPoints, NAME, Review, STUDIO_FILES, Strict
 
 router = APIRouter(prefix="/v1/rig/internal/3d/workspace")
 
@@ -119,6 +119,11 @@ async def workspace(operation: str, body: Call, request: Request):
                 raise RigError("invalid", "No studio file is available.", 404)
             data, media = await value.studio(tenant, item.id, item.name)
             return Response(data, media_type=media, headers={"Cache-Control": "private, no-store"})
+        if operation == "set-info-points":
+            changes = ModelPoints.model_validate(body.payload)
+            if not await value.store.save_info_points(tenant, changes):
+                raise RigError("conflict", "Reload the approved model before saving its points.", 409)
+            return {"saved": True}
         if operation == "finishes":
             return await value.finishes(tenant, Product.model_validate(body.payload).product_id)
         if operation == "set-finishes":

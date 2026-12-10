@@ -22,6 +22,32 @@ class Strict(BaseModel):
     model_config = ConfigDict(extra="forbid", allow_inf_nan=False)
 
 
+class InfoPoint(Strict):
+    position_mm: tuple[float, float, float]
+    title: str = Field(min_length=1, max_length=80)
+    text: str = Field(min_length=1, max_length=500)
+
+    @field_validator("position_mm")
+    @classmethod
+    def bounded(cls, value):
+        if any(abs(n) > 100_000 for n in value):
+            raise ValueError("Point is outside the supported dimensions")
+        return value
+
+    @field_validator("title", "text")
+    @classmethod
+    def nonempty(cls, value):
+        if not value.strip():
+            raise ValueError("Enter a title and description")
+        return value.strip()
+
+
+class ModelPoints(Strict):
+    id: UUID
+    previous_info_points: list[InfoPoint] = Field(max_length=32)
+    info_points: list[InfoPoint] = Field(max_length=32)
+
+
 class Anchor(Strict):
     position_mm: tuple[float, float, float]
     quaternion: tuple[float, float, float, float]

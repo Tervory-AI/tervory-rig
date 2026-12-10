@@ -93,6 +93,7 @@ class Engine:
     @staticmethod
     def job_view(row):
         return {"id": str(row["id"]), "product_id": row["product_id"], "status": row["status"],
+                **({"info_points": row.get("info_points", [])} if row["status"] == "approved" else {}),
                 "report": row.get("report"), "reason": row.get("reason"), "progress": row.get('progress', [])}
 
     async def poll(self, tenant, job_id):
@@ -294,6 +295,8 @@ class Engine:
                 if await self._mount(tenant, other, parent, parent_model, other_asset):
                     options.append({"id": other, "name": row["name"]})
             base["options"][role] = options
+        if len(models) == 1:
+            models[0]["info_points"] = model["info_points"]
         return {**base, "available": True, "models": models}
 
     async def _mount(self, tenant, sku, centre, model, asset):
