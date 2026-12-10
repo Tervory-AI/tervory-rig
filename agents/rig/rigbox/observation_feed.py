@@ -1,7 +1,48 @@
 """Offer availability on individually vetted birdwatching supplier connections."""
 
+import csv
+import io
+import json
 from decimal import Decimal
 from uuid import UUID
+
+
+def is_empty_snapshot(data):
+    """Recognize an explicit empty source document before the generic mapper rejects it."""
+    contents = data.get("contents")
+    if (data.get("parse_error") or data.get("rows") or data.get("encoding", "text") != "text"
+            or not isinstance(contents, str) or not contents or len(contents) > 32_000):
+        return False
+    kind = data.get("format")
+    if kind in {"csv", "tsv"} and data["provider"] == "catalogue":
+        from rigbox.feeds.catalogue import REQUIRED
+        columns = data.get("columns") or {}
+        if not (set(REQUIRED) | {"gtin"}).issubset(columns):
+            return False
+        reader = csv.reader(io.StringIO(contents.removeprefix("\ufeff")),
+                            delimiter="\t" if kind == "tsv" else ",", strict=True)
+        try:
+            headings = next(reader, [])
+            return (bool(headings) and all(headings) and len(set(headings)) == len(headings)
+                    and set(columns.values()).issubset(headings) and next(reader, None) is None)
+        except csv.Error:
+            return False
+    if kind == "json":
+        try:
+            source = json.loads(contents)
+        except (ValueError, RecursionError):
+            return False
+        if data["provider"] in {"shopify", "woocommerce"}:
+            return source == {"products": []} or (data["provider"] == "woocommerce" and source == [])
+        if data["provider"] == "catalogue":
+            path = data.get("records_path")
+            if path:
+                for part in path.split("."):
+                    if not isinstance(source, dict) or part not in source:
+                        return False
+                    source = source[part]
+            return source == []
+    return False
 
 
 def identity_matches(row, vetted):

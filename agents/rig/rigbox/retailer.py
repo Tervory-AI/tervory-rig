@@ -56,7 +56,7 @@ def same_product(rows: list[dict], existing: dict[str, dict], metadata: dict) ->
     return matched
 
 
-def map_import(data: dict[str, Any], *, allow_empty: bool = False) -> tuple[dict[str, Any], dict[str, Any]]:
+def map_import(data: dict[str, Any]) -> tuple[dict[str, Any], dict[str, Any]]:
     if data.get("parse_error"):
         raise ValueError("The source file could not be read.")
     provider = data["provider"]
@@ -94,7 +94,7 @@ def map_import(data: dict[str, Any], *, allow_empty: bool = False) -> tuple[dict
         raise ValueError("Feed metadata must be an object.")
     if len(mapped["rows"]) > 50000:
         raise ValueError("Too many products.")
-    if not mapped["rows"] and not mapped["rejected"] and not allow_empty:
+    if not mapped["rows"] and not mapped["rejected"]:
         raise ValueError("The file has no products.")
     return mapped, metadata
 
@@ -212,7 +212,6 @@ class Retailer:
                 await store.save_cost(tenant, winner)
             await store.update_price(tenant, row["sku"], {"price": amount, "currency": target})
 
-
     async def best_offer(self, store: Any, tenant: str, sku: str, settings: dict | None,
                          current: dict | None = None) -> tuple[dict, Any]:
         """The cheapest landed shop price across every supplier that carries this product
@@ -313,8 +312,11 @@ class Retailer:
             currency(data.get("currency", "USD"))
             # Only an explicit, parsed empty snapshot can withdraw the final
             # offer. Blank responses and ordinary partial uploads stay invalid.
-            explicit_empty = connected_refresh and data["provider"] in {"woocommerce", "shopify"} and bool(data.get("contents"))
-            mapped, metadata = map_import(data, allow_empty=explicit_empty)
+            from rigbox.observation_feed import is_empty_snapshot
+            if connected_refresh and is_empty_snapshot(data):
+                mapped, metadata = {"rows": [], "rejected": []}, {}
+            else:
+                mapped, metadata = map_import(data)
             problems = mapped["rejected"]
             if problems:
                 raise ValueError("The file contains invalid products.")

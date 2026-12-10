@@ -233,7 +233,8 @@ async def test_observation_feed_snapshot_is_scoped_atomic_and_reversible(monkeyp
                 writer.writerows(batch)
                 result = await client.post("/internal/retailer/import", json={"tenant_id": str(tenant), "data": {
                     "provider": "catalogue", "site": site, "feed_id": feed, "currency": "ZAR", "price_basis": "selling",
-                    "format": "csv", "contents": body.getvalue(), "refresh": True, **extra}})
+                    "format": "csv", "contents": body.getvalue(), "refresh": True,
+                    "columns": {("gtin" if k == "upc" else k): k for k in scope}, **extra}})
                 assert result.status_code == 200
                 return result.json()["ok"]
 
@@ -286,6 +287,14 @@ async def test_observation_feed_snapshot_is_scoped_atomic_and_reversible(monkeyp
             assert (await state(owner))["primary", tripod["sku"]] == (69, True)
             assert await refresh(owner, "primary", [scope, {**tripod, "price": "69"}])
             assert await price(tripod["sku"]) == 69
+            before_empty = await state(owner)
+            for broken in ("", "\r\n", "sku,name\r\n", 'sku,name,"bad'):
+                assert not await refresh(owner, "primary", [], contents=broken)
+                assert await state(owner) == before_empty
+            assert not await refresh(owner, "unregistered", [])
+            assert await refresh(owner, "primary", [])
+            assert all(value[1] for key, value in (await state(owner)).items() if key[0] == "primary")
+            assert await refresh(owner, "primary", [scope, {**tripod, "price": "69"}])
             await pool.execute("UPDATE agent_rig.products SET name='Reused product code' WHERE tenant_id=$1 AND sku=$2",
                                owner, tripod["sku"])
             assert not await refresh(owner, "primary", [scope])
