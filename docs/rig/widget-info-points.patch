@@ -1,0 +1,148 @@
+diff --git a/widget/src/three/frame.ts b/widget/src/three/frame.ts
+index 26cf008..6249783 100644
+--- a/widget/src/three/frame.ts
++++ b/widget/src/three/frame.ts
+@@ -78,6 +78,9 @@ export const frameStyles = `
+ .rig-3d-header .menu{width:44px;min-height:44px;height:44px;padding:0;border:0;font:24px/1 Inter,Arial,sans-serif}
+ .rig-3d-body{display:flex;flex-direction:column;gap:24px;padding:48px}.rig-3d-layout{display:grid;grid-template-columns:minmax(0,1fr) 360px;align-items:start;gap:24px}
+ .rig-3d-visual{display:flex;flex-direction:column;gap:16px;min-width:0}.rig-3d-viewport{height:300px;background:#fff;border:1px solid #d5d0c3;border-radius:8px;overflow:hidden;position:relative}
++.rig-info-layer{position:absolute;inset:0;pointer-events:none}
++.rig-3d .rig-info-pin{position:absolute;pointer-events:auto;transform:translate(-50%,-50%);min-height:32px;min-width:32px;padding:0;border-radius:50%;background:#242722;color:#fff;border:2px solid #fff}
++.rig-info-detail{position:absolute;bottom:8px;left:8px;max-width:calc(100% - 16px);max-height:36%;overflow:auto;overflow-wrap:anywhere;padding:6px 10px;color:#242722;background:#fff;border:1px solid #d5d0c3;border-radius:6px}
+ .rig-3d canvas{display:block;width:100%;height:100%;touch-action:none}.rig-3d-placeholder{padding:24px;display:flex;flex-direction:column;gap:16px;height:100%;overflow:auto}.rig-3d-placeholder>p{font-size:20px;font-weight:600}
+ .rig-3d-placeholder img{max-width:100%;object-fit:contain;min-height:0}.rig-3d .skeleton{background:#e8e4da;min-height:48px}.rig-3d-spacer{height:24px}
+ .rig-3d .controls{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px 8px}.rig-3d button{font:600 14px/24px Inter,Arial,sans-serif;color:#001840;background:#fff;border:1px solid #001840;border-radius:8px;min-width:0;min-height:48px;padding:11px 16px;cursor:pointer}
+diff --git a/widget/src/three/info-points.mjs b/widget/src/three/info-points.mjs
+new file mode 100644
+index 0000000..4db1e76
+--- /dev/null
++++ b/widget/src/three/info-points.mjs
+@@ -0,0 +1,67 @@
++import { Raycaster, Vector2, Vector3 } from "three";
++
++/** Coordinates are millimetres relative to one model's root, independent of the camera. */
++export function modelInfoPoints(canvas, camera, object, points) {
++  const ray = new Raycaster();
++  const pointer = new Vector2();
++
++  function pickPoint(clientX, clientY) {
++    const bounds = canvas.getBoundingClientRect();
++    if (!object || !bounds.width || !bounds.height || clientX < bounds.left || clientX > bounds.right ||
++        clientY < bounds.top || clientY > bounds.bottom) return null;
++    pointer.set(2 * (clientX - bounds.left) / bounds.width - 1, 1 - 2 * (clientY - bounds.top) / bounds.height);
++    camera.updateMatrixWorld();
++    object.updateWorldMatrix(true, true);
++    ray.setFromCamera(pointer, camera);
++    const hit = ray.intersectObject(object, true).find(item => item.object.isMesh);
++    return hit ? object.worldToLocal(hit.point).multiplyScalar(1000).toArray() : null;
++  }
++
++  const viewport = canvas.parentElement;
++  if (!object || !points?.length || !viewport?.classList.contains("rig-3d-viewport")) {
++    return { pickPoint, update() {}, dispose() {} };
++  }
++
++  const document = canvas.ownerDocument;
++  const layer = document.createElement("div");
++  layer.className = "rig-info-layer";
++  const detail = document.createElement("div");
++  detail.className = "rig-info-detail";
++  detail.setAttribute("role", "status");
++  detail.hidden = true;
++  viewport.append(layer, detail);
++  let selected = -1;
++  const pins = points.map((point, index) => {
++    const button = document.createElement("button");
++    button.type = "button";
++    button.className = "rig-info-pin";
++    button.textContent = String(index + 1);
++    button.setAttribute("aria-label", (index + 1) + ". " + point.title);
++    button.setAttribute("aria-expanded", "false");
++    button.addEventListener("click", () => {
++      selected = selected === index ? -1 : index;
++      pins.forEach((pin, i) => pin.button.setAttribute("aria-expanded", String(i === selected)));
++      detail.hidden = selected < 0;
++      const title = document.createElement("strong");
++      title.textContent = point.title;
++      const text = document.createElement("div");
++      text.textContent = point.text;
++      detail.replaceChildren(title, text);
++    });
++    layer.append(button);
++    return { button, local: new Vector3(...point.position_mm).multiplyScalar(0.001) };
++  });
++
++  const projected = new Vector3();
++  function update() {
++    for (const { button, local } of pins) {
++      object.localToWorld(projected.copy(local)).project(camera);
++      button.hidden = Math.abs(projected.x) > 1 || Math.abs(projected.y) > 1 || Math.abs(projected.z) > 1;
++      if (!button.hidden) {
++        button.style.left = ((projected.x + 1) * 50) + "%";
++        button.style.top = ((1 - projected.y) * 50) + "%";
++      }
++    }
++  }
++  return { pickPoint, update, dispose() { layer.remove(); detail.remove(); } };
++}
+diff --git a/widget/src/three/runtime-source.mjs b/widget/src/three/runtime-source.mjs
+index 72558dc..a8fbe29 100644
+--- a/widget/src/three/runtime-source.mjs
++++ b/widget/src/three/runtime-source.mjs
+@@ -1,3 +1,4 @@
++import { modelInfoPoints } from "./info-points.mjs";
+ import * as THREE from "three";
+ import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+ import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+@@ -64,7 +65,9 @@ export async function createStage(canvas, models, payloads, reducedMotion, assem
+   } catch (error) {
+     controls.dispose(); textures.dispose(); renderer.dispose(); throw error;
+   }
+-  const render = () => renderer.render(scene, camera);
++  const single = objects.length === 1 && !models[0].mount ? objects[0].object : null;
++  const info = modelInfoPoints(canvas, camera, single, models[0]?.info_points);
++  const render = () => { renderer.render(scene, camera); info.update(); };
+   // The build comes together in front of the shopper: each new part starts out along
+   // its mounting direction and slides onto its anchor, one after another.
+   const STEP = 380, TRAVEL = 0.16;
+@@ -190,7 +193,7 @@ export async function createStage(canvas, models, payloads, reducedMotion, assem
+     } finally { render(); }
+   };
+   return {
+-    finish, usdz, arPlace, arEnd() { session?.end(); },
++    pickPoint: info.pickPoint, finish, usdz, arPlace, arEnd() { session?.end(); },
+     explode(value) {
+       offset = value ? 0.12 : 0;
+       for (const item of objects) { item.object.position.copy(item.origin).addScaledVector(item.direction, offset); item.object.visible = true; if (item.arrive) item.arrive.done = true; }
+@@ -203,6 +206,7 @@ export async function createStage(canvas, models, payloads, reducedMotion, assem
+     reduced(value) { reducedMotion = value; },
+     positions() { return objects.map((item) => ({ role: item.role, position: item.object.position.toArray() })); },
+     dispose(loseContext = true) {
++      info.dispose();
+       destroyed = true; session?.end(); globalThis.cancelAnimationFrame(frame); observer.disconnect(); controls.dispose();
+       scene.traverse((obj) => {
+         obj.geometry?.dispose();
+diff --git a/widget/src/three/runtime.d.ts b/widget/src/three/runtime.d.ts
+index 2d532d5..b0c8d44 100644
+--- a/widget/src/three/runtime.d.ts
++++ b/widget/src/three/runtime.d.ts
+@@ -2,6 +2,7 @@ import type { Finish, Model } from "./types";
+ export interface Stage {
+   explode(value: boolean): void; rotate(amount: number): void; zoom(factor: number): void;
+   attract(value: boolean): void; reduced(value: boolean): void; dispose(loseContext?: boolean): void;
++  pickPoint(clientX: number, clientY: number): [number, number, number] | null;
+   positions(): { role: string; position: number[] }[];
+   finish(spec: Finish | null): void;
+   usdz(): Promise<Blob>;
+diff --git a/widget/src/three/types.ts b/widget/src/three/types.ts
+index 47b33cd..7541723 100644
+--- a/widget/src/three/types.ts
++++ b/widget/src/three/types.ts
+@@ -1,6 +1,7 @@
+ export type Anchor = { position_mm: [number, number, number]; quaternion: [number, number, number, number] };
+ export type Model = {
+   id: string; product_id: string; role: string; url: string; sha256: string; size_bytes: number;
++  info_points?: { position_mm: [number, number, number]; title: string; text: string }[];
+   /** on: the role of the part this one mounts on; absent when it mounts on the centre product. */
+   mount: { parent: string; child: string; parent_anchor: Anchor; part_anchor: Anchor; on?: string } | null;
+ };

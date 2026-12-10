@@ -706,3 +706,37 @@ async def test_chained_part_mounts_on_its_parent_part_in_3d(rig):
     assert end["mount"]["on"] == "module" and end["mount"]["parent"] == "attach"
     assert "on" not in shown["models"][1]["mount"]
     assert shown["total"]["amount"] == 150
+
+
+@pytest.mark.asyncio
+async def test_approved_model_info_points_are_scoped_and_conflict_checked(rig, monkeypatch):
+    engine, pool, client, _ = rig
+    room_key = secrets.token_urlsafe(32)
+    monkeypatch.setenv("TANK_KEY", room_key)
+    headers = {"X-Tank-Key": room_key}
+    request = job("part-a")
+    await pool.execute("UPDATE agent_rig.products SET name=$2 WHERE tenant_id=$1 AND sku='part-a'",
+                       TENANT, "Birdwatching spotting scope")
+    await engine.submit(str(TENANT), request)
+    await engine.poll(str(TENANT), request.id)
+    point = {"position_mm": [0, 1, 20], "title": "Eyecup", "text": "Fold down for use with glasses."}
+    update = {"id": str(request.id), "previous_info_points": [], "info_points": [point]}
+    root = "/v1/rig/internal/3d/workspace/"
+
+    async def call(operation, payload, tenant=TENANT):
+        return await client.post(root + operation, headers=headers,
+                                 json={"tenant_id": str(tenant), "actor": "reviewer", "payload": payload})
+
+    assert (await call("set-info-points", update)).status_code == 409
+    await engine.approve(str(TENANT), request.id, Review(scale=True, appearance=True, attachment_points=True), "reviewer")
+    await engine.store.set_entitlement(WITHOUT_3D, True, None, "USD")
+    assert (await call("set-info-points", update, WITHOUT_3D)).status_code == 409
+    assert (await call("set-info-points", update)).status_code == 200
+    assert (await call("set-info-points", update)).status_code == 200
+    assert (await call("set-info-points", {**update, "info_points": []})).status_code == 409
+    assert (await call("set-info-points", {**update, "info_points": [{**point, "title": " "}]})).status_code == 422
+    dashboard = (await call("dashboard", {})).json()
+    assert dashboard["jobs"][0]["info_points"] == [point]
+    view = await engine.assembly(str(TENANT), Assembly(product_id="part-a"))
+    assert view["models"][0]["info_points"] == [point]
+    assert (await call("set-info-points", {**update, "previous_info_points": [point], "info_points": []})).status_code == 200
