@@ -740,3 +740,49 @@ async def test_approved_model_info_points_are_scoped_and_conflict_checked(rig, m
     view = await engine.assembly(str(TENANT), Assembly(product_id="part-a"))
     assert view["models"][0]["info_points"] == [point]
     assert (await call("set-info-points", {**update, "previous_info_points": [point], "info_points": []})).status_code == 200
+
+
+@pytest.mark.asyncio
+async def test_studio_point_identity_version_drift_and_recovery(rig, monkeypatch):
+    engine, pool, client, _ = rig
+    monkeypatch.setenv("TANK_KEY", "local-studio-fixture-room")
+    request = job("part-a")
+    await pool.execute("UPDATE agent_rig.products SET name='Studio LED panel' WHERE tenant_id=$1 AND sku='part-a'", TENANT)
+    await engine.submit(str(TENANT), request)
+    await engine.poll(str(TENANT), request.id)
+    await engine.approve(str(TENANT), request.id, Review(scale=True, appearance=True, attachment_points=True), "reviewer")
+    sha = (await engine.store.job(TENANT, request.id))["report"]["sha256"]
+    point = {"id": str(uuid4()), "position_mm": [0, 1, 20], "title": "Diffuser", "text": "Slide out to clean the panel."}
+    payload = {"id": str(request.id), "model_sha256": sha, "previous_info_points": [], "info_points": [point]}
+
+    async def call(operation, data, tenant=TENANT):
+        return await client.post("/v1/rig/internal/3d/workspace/" + operation,
+                                 headers={"X-Tank-Key": "local-studio-fixture-room"},
+                                 json={"tenant_id": str(tenant), "actor": "reviewer", "payload": data})
+
+    assert (await call("set-info-points", {**payload, "model_sha256": "0" * 64})).status_code == 409
+    assert (await call("set-info-points", {**payload, "info_points": [point, point]})).status_code == 422
+    assert (await call("set-info-points", payload)).status_code == 200
+    assert (await call("set-info-points", payload)).status_code == 200  # uncertain retry
+    moved = {**point, "position_mm": [10, 2, 3], "text": "Remove gently before cleaning."}
+    assert (await call("set-info-points", {**payload, "previous_info_points": [point], "info_points": [moved]})).status_code == 200
+    assert (await call("set-info-points", payload)).status_code == 409  # stale editor
+    await engine.store.set_entitlement(WITHOUT_3D, True, None, "USD")
+    assert (await call("set-info-points", payload, WITHOUT_3D)).status_code == 409
+    assert (await call("preview", {"id": str(request.id)}, WITHOUT_3D)).status_code == 404
+    assert (await call("dashboard", {}, WITHOUT_3D)).json()["jobs"] == []
+    # Delete and recover the same identity. Nothing is overwritten in the approved model.
+    assert (await call("set-info-points", {**payload, "previous_info_points": [moved], "info_points": []})).status_code == 200
+    assert (await call("set-info-points", {**payload, "info_points": [moved]})).status_code == 200
+    view = await engine.assembly(str(TENANT), Assembly(product_id="part-a"))
+    assert view["models"][0]["id"] == str(request.id)
+    assert view["models"][0]["info_points"] == [moved]
+    # A newly approved immutable job never inherits the preceding model's coordinates.
+    replacement = job("part-a")
+    await engine.submit(str(TENANT), replacement)
+    await engine.poll(str(TENANT), replacement.id)
+    await engine.approve(str(TENANT), replacement.id, Review(scale=True, appearance=True, attachment_points=True), "reviewer")
+    view = await engine.assembly(str(TENANT), Assembly(product_id="part-a"))
+    assert view["models"][0]["id"] == str(replacement.id)
+    assert view["models"][0]["info_points"] == []
+    assert (await engine.store.job(TENANT, request.id))["info_points"] == [moved]
