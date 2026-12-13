@@ -292,9 +292,10 @@ async def test_observation_feed_snapshot_is_scoped_atomic_and_reversible(monkeyp
                 assert not await refresh(owner, "primary", [], contents=broken)
                 assert await state(owner) == before_empty
             assert not await refresh(owner, "unregistered", [])
-            assert await refresh(owner, "primary", [])
-            assert all(value[1] for key, value in (await state(owner)).items() if key[0] == "primary")
-            assert await refresh(owner, "primary", [scope, {**tripod, "price": "69"}])
+            # Explicit-empty snapshots are quarantined rather than withdrawing the final offer.
+            assert not await refresh(owner, "primary", [])
+            assert await state(owner) == before_empty
+            assert await price(tripod["sku"]) == 69
             await pool.execute("UPDATE agent_rig.products SET name='Reused product code' WHERE tenant_id=$1 AND sku=$2",
                                owner, tripod["sku"])
             assert not await refresh(owner, "primary", [scope])
