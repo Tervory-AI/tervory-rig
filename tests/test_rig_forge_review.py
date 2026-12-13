@@ -101,7 +101,7 @@ async def test_parser_process_has_limits_and_no_service_environment(tmp_path, mo
 def terminal(root, body, status="draft"):
     work = root / str(body.tenant_id) / str(body.job_id)
     work.mkdir(parents=True)
-    retention.save(work / "request.json", body.model_dump(mode="json"))
+    retention.save(work / "request.json", body.model_dump(mode="json", exclude_none=True))
     retention.save(work / "state.json", {**body.scope(), "status": status, "finished_at": 1,
                                         "receipts": [{"stage": "upload"}], "report": {"passed": True}})
     (work / "draft.glb").write_bytes(b"intermediate")
