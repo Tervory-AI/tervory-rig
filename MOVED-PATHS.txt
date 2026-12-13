@@ -168,3 +168,5 @@ Dockerfile.brain
 .dockerignore
 .github/workflows/image.yml
 scripts/product_dockerfiles.py
+tests/test_rig_capture_consumer.py
+tests/test_rig_capture_brain_bridge.py

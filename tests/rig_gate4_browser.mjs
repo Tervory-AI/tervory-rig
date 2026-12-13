@@ -25,8 +25,8 @@ createRoot(document.getElementById('root')).render(node);`;
 const built = await build({stdin:{contents:entry,resolveDir:path.join(root,'workspace'),loader:'tsx'},
   bundle:true,write:false,jsx:'automatic',define:{'process.env.NODE_ENV':'"production"'},
   plugins:[{name:'unrelated-boundaries',setup(plugin){
-    plugin.onResolve({filter:/^\.\/plugins$|^\.\.\/squad-links$|^\.\/preview$/}, args=>({path:args.path,namespace:'offline'}));
-    plugin.onLoad({filter:/.*/,namespace:'offline'},()=>({contents:'export const Plugins=()=>null; export const SquadLinks=()=>null; export const ProductPreview=()=>null;'}));
+    plugin.onResolve({filter:/^\.\/plugins$|^\.\.\/squad-links$|^\.\/preview$|^\.\/actions$/}, args=>({path:args.path,namespace:'offline'}));
+    plugin.onLoad({filter:/.*/,namespace:'offline'},()=>({contents:'export const Plugins=()=>null; export const SquadLinks=()=>null; export const ProductPreview=()=>null; export const changeThreeD=async()=>{}; export const saveInfoPoints=async()=>true; export const loadInfoPoints=async()=>[];'}));
   }}]});
 const css = (await Promise.all(['rig.css','admin/retailer-admin.css','admin/three-d/three-d.css'].map(name=>
   fs.readFile(path.join(root,'workspace/app/rig',name),'utf8')))).join('\n');
