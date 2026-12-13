@@ -41,7 +41,7 @@ def test_every_rig_release_image_is_built_by_tanks_pinned_product_workflow():
     built = {}
     for job in workflow["jobs"].values():
         uses = job["uses"]
-        match = re.fullmatch(r"Tervory-AI/tervory-tank/\.github/workflows/product-image\.yml@([0-9a-f]{40})", uses)
+        match = re.fullmatch(r"Tervory-USA/tervory-tank/\.github/workflows/product-image\.yml@([0-9a-f]{40})", uses)
         assert match, uses
         assert job["permissions"] == {"contents": "read", "packages": "write"}
         assert job["secrets"] == {
