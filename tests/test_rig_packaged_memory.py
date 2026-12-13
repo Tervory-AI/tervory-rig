@@ -21,7 +21,9 @@ def test_room_image_copies_every_memory_dependency(tmp_path):
             if original.is_dir():
                 shutil.copytree(original, target, ignore=shutil.ignore_patterns('__pycache__'))
             else:
-                shutil.copyfile(original, target / original.name if target.is_dir() else target)
+                dest = target / original.name if target.is_dir() else target
+                dest.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copyfile(original, dest)
     env = {name: os.environ[name] for name in ('PATH', 'HOME', 'LANG') if name in os.environ}
     env.update(PYTHONPATH=str(image), PYTHONDONTWRITEBYTECODE='1', DATA_DIR=str(tmp_path / 'data'))
     code = '''

@@ -11,6 +11,7 @@ from uuid import uuid4
 
 import httpx
 import pytest
+import pytest_asyncio
 from fastapi import HTTPException
 from pydantic import ValidationError
 
@@ -45,7 +46,7 @@ def source():
     return tenant,capture,manifest,data
 
 
-@pytest.fixture
+@pytest_asyncio.fixture
 async def compiled(monkeypatch):
     tenant,capture,manifest,data=source()
     # Only the existing authorization/catalogue lookups are isolated; no engine

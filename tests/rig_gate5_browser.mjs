@@ -23,8 +23,9 @@ mode==='three-d'?<ThreeDAdminScreen enabled jobs={[]} jobId="placeholder" action
 <Lab accountName="Your account" products={mode==='empty'?0:1} fits={0} plugins={plugins}/>);`;
 const built=await build({stdin:{contents:entry,resolveDir:path.join(root,'workspace'),loader:'tsx'},bundle:true,minify:true,
   write:false,jsx:'automatic',define:{'process.env.NODE_ENV':'"production"'},plugins:[{name:'external-boundaries',setup(p){
-    p.onResolve({filter:/^\.\/plugin-actions$|^\.\.\/squad-links$/},a=>({path:a.path,namespace:'fake'}));
+    p.onResolve({filter:/^\.\/plugin-actions$|^\.\.\/squad-links$|^\.\/actions$/},a=>({path:a.path,namespace:'fake'}));
     p.onLoad({filter:/.*/,namespace:'fake'},a=>({contents:a.path.includes('squad')?'export const SquadLinks=()=>null;':
+      a.path==='./actions'?'export const changeThreeD=async()=>{}; export const saveInfoPoints=async()=>true; export const loadInfoPoints=async()=>[];':
       ['addRigConnectionAction','addRigLinkAction','removeRigConnectionAction','removeRigFileAction','removeRigKey','removeRigLinkAction','saveRigKey','uploadRigFileForm'].map(n=>`export async function ${n}(){if(window.pluginStall)return new Promise(()=>{});throw Error('placeholder-private');}`).join('\n')}));
   }}]});
 const js=built.outputFiles[0].text;
