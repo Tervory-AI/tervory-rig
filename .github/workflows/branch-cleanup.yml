@@ -19,7 +19,7 @@ jobs:
     permissions:
       contents: write
       pull-requests: read
-    uses: Tervory-AI/tervory-tank/.github/workflows/branch-cleanup.yml@deb3f75d78e516764e388c6464c1e195f82fb2dd
+    uses: Tervory-USA/tervory-tank/.github/workflows/branch-cleanup.yml@deb3f75d78e516764e388c6464c1e195f82fb2dd
     with:
       mode: ${{ inputs.mode }}
       tank_ref: deb3f75d78e516764e388c6464c1e195f82fb2dd

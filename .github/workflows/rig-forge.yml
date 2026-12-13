@@ -23,7 +23,7 @@ jobs:
       - name: Check out Tank's main with the organisation read token
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          repository: Tervory-AI/tervory-tank
+          repository: Tervory-USA/tervory-tank
           ref: main
           token: ${{ secrets.TANK_READ_TOKEN }}
           path: .tank-source-checkout
