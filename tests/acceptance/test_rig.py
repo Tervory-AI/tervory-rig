@@ -233,7 +233,7 @@ row(API + '/3d/assembly', '3D: build centre from approved models/fits; change mo
 row(API + '/3d/assembly', '3D: request an assembly with a missing approved model.', 'available false and no asset address; no partial misleading assembly.', 'test_rig_3d_engine.test_missing_model_falls_back_without_any_asset_address')
 row(API + '/3d/capabilities', '3D: internally grant rig_3d to one test store; approve models; revoke and restore that grant.', 'Grant is tenant-scoped; revoked old asset/assembly 403; restore retains approved revision, reviewer and timestamp; photo_sources scan only.', 'test_rig_3d_engine.test_wave4_room_entitlement_grant_review_revoke_and_restore')
 row('https://rig.tervory.com/3d/', '3D: open a configured kiosk; request a quote; use the administrator reset for that kiosk.', 'Reset increments revision to 1 for the owning store; quote is stored; shopper cannot reset (403).', 'test_rig_3d_engine.test_remote_reset_is_tenant_scoped_and_quote_is_stored')
-row('https://rig.tervory.com/rig/admin/three-d', '3D: with few-photo preparation disabled, attempt source ai with one photo.', 'Capabilities list scan only; ai preparation is refused before storage or GPU work. Leave HF_JOBS_TOKEN/HF_JOBS_NAMESPACE unused.', 'test_rig_3d_engine.test_few_photo_preparation_is_hidden_and_rejected_until_enabled', 'none')
+row('https://rig.tervory.com/rig/admin/three-d', '3D: with no paid switch on, submit source ai with one photo.', 'Capabilities list scan and ai; ai runs the free profile method on the forge CPU. Leave HF_JOBS_TOKEN/HF_JOBS_NAMESPACE and MESHY_API_KEY unused.', 'test_rig_3d_engine.test_few_photo_preparation_is_the_free_profile_unless_a_paid_switch_is_on', 'none')
 
 
 
