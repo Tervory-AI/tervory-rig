@@ -64,6 +64,7 @@ tests/test_rig_feeds_workspace.py
 tests/test_rig_fit_suggest_code.py
 tests/test_rig_forge_containers.py
 tests/test_rig_forge_geometry.py
+tests/test_rig_forge_meshy.py
 tests/test_rig_forge_gpu.py
 tests/test_rig_forge_gpu_artifacts.py
 tests/test_rig_forge_base_trim.py

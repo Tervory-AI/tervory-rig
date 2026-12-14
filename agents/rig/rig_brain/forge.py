@@ -40,7 +40,7 @@ class PaidApprovalStatus(Scope):
 
 
 class Approval(Scope):
-    method: Literal["scan", "photogrammetry", "trellis2"]
+    method: Literal["scan", "photogrammetry", "trellis2", "meshy"]
     inputs: list[str] = Field(min_length=1, max_length=150)
     unit_mm: float = Field(gt=0, le=1000)
     dimensions_mm: tuple[float, float, float]
@@ -78,7 +78,7 @@ class Launch(Scope):
 class Step(Scope):
     stage: Literal["intake", "preflight", "blender", "dedup", "simplify", "meshopt", "resize",
                    "gltfpack", "ktx2", "meshopt_final", "model_check", "validate", "studio", "upload",
-                   "gpu_submit", "gpu_poll", "gpu_cancel", "gpu_download"]
+                   "gpu_submit", "gpu_poll", "gpu_cancel", "gpu_download", "ai_generate"]
     outcome: Literal["delivered", "failed"]
 
 

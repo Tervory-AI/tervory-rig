@@ -16,6 +16,9 @@ slots = asyncio.Semaphore(4)
 def destinations():
     account = os.environ.get("R2_ACCOUNT_ID", "")
     hosts = {"huggingface.co"}
+    # AI drafts (forge/meshy.py): only when the store's Meshy key is installed on the forge.
+    if os.environ.get("RIG_FORGE_MESHY_EGRESS", "").lower() == "true":
+        hosts.update(("api.meshy.ai", "assets.meshy.ai"))
     if re.fullmatch(r"[a-f0-9]{32}", account):
         hosts.add(account + ".r2.cloudflarestorage.com")
     return hosts

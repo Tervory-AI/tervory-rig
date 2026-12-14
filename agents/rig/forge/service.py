@@ -33,7 +33,7 @@ class Job(BaseModel):
     tenant_id: uuid.UUID
     job_id: uuid.UUID
     home_region: Literal["us-east"]
-    method: Literal["scan", "photogrammetry", "trellis2"]
+    method: Literal["scan", "photogrammetry", "trellis2", "meshy"]
     inputs: list[str] = Field(min_length=1, max_length=150)
     unit_mm: float = Field(gt=0, le=1000)
     dimensions_mm: tuple[float, float, float]
@@ -157,6 +157,26 @@ async def perform(body: Job, work: Path, store: Storage):
                 await asyncio.to_thread(store.download, "gpu/result.glb", source)
                 await receipt("gpu_download", "delivered")
                 unit_mm = 1000.0
+            elif body.method == "meshy":
+                from . import meshy
+                photos = []
+                for name in body.inputs:
+                    photos.append(work / name)
+                    await asyncio.to_thread(store.download, "inputs/" + name, work / name, meshy.MAX_PHOTO_BYTES)
+                await receipt("intake", "delivered")
+                state["stage"] = "ai_generate"
+                save(work / "state.json", state)
+                progress("ai_generate", "running")
+                async with httpx.AsyncClient(proxy=os.environ.get("HTTPS_PROXY") or None) as client:
+                    generated = await meshy.generate(photos, work / "generated.glb", client=client,
+                                                     key=os.environ.get("MESHY_API_KEY", ""),
+                                                     timeout=body.timeout_seconds)
+                state["provider_job_id"] = generated["task_id"]
+                await receipt("ai_generate", "delivered")
+                source = work / "fitted.glb"
+                state["ai_fit"] = await asyncio.to_thread(meshy.fit_to_measured, work / "generated.glb",
+                                                          source, body.dimensions_mm)
+                unit_mm = 1000.0
             else:
                 source = work / body.inputs[0]
                 await asyncio.to_thread(store.download, "inputs/" + body.inputs[0], source)
@@ -174,7 +194,7 @@ async def perform(body: Job, work: Path, store: Storage):
         except (Exception, asyncio.CancelledError):
             pending = (work / "pending-receipt.json").exists() or (work / "pending-gpu-relay.json").exists()
             recorded = any(row.get("stage") == state["stage"] for row in state["receipts"])
-            if not pending and not recorded and state["stage"] in {"intake", "gpu_download", "upload"}:
+            if not pending and not recorded and state["stage"] in {"intake", "gpu_download", "ai_generate", "upload"}:
                 try:
                     await receipt(state["stage"], "failed")
                 except Exception:
@@ -238,7 +258,7 @@ async def health():
 async def configuration():
     # Names only. The sealed forge does not require database or Tank credentials.
     groups = {'storage': ('R2_ACCOUNT_ID', 'R2_ACCESS_KEY_ID_RIG', 'R2_SECRET_ACCESS_KEY_RIG'),
-              'gpu': ('HF_JOBS_NAMESPACE',)}
+              'gpu': ('HF_JOBS_NAMESPACE',), 'ai': ('MESHY_API_KEY',)}
     return {group: {'ready': not (missing := [name for name in names if not os.environ.get(name, '').strip()]),
                     'missing_settings': missing} for group, names in groups.items()}
 
@@ -253,6 +273,8 @@ async def submit(body: Job):
         store = Storage(str(body.tenant_id), str(body.job_id))
     except ValueError:
         raise HTTPException(503, "Rig R2 storage is not configured.") from None
+    if body.method == "meshy" and not os.environ.get("MESHY_API_KEY", "").strip():
+        raise HTTPException(503, "AI 3D (Meshy) is not configured.")
     if body.method in {"trellis2", "photogrammetry"} and not os.environ.get('HF_JOBS_NAMESPACE', '').strip():
         raise HTTPException(503, "HF_JOBS_NAMESPACE is not configured.")
     work = directory(body.tenant_id, body.job_id)
