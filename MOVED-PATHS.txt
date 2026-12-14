@@ -170,3 +170,6 @@ Dockerfile.brain
 scripts/product_dockerfiles.py
 tests/test_rig_capture_consumer.py
 tests/test_rig_capture_brain_bridge.py
+tests/test_rig_ar_emulated.py
+tests/rig_ar_emulated_browser.mjs
+tests/fixtures/rig_ar/
