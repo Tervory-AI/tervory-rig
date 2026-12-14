@@ -89,3 +89,29 @@ def test_camera_centres_come_from_the_one_structure_from_motion_result(tmp_path)
     poses = [{"poseId": "1", "pose": {"transform": {"center": ["1", "2", "3"]}}}]
     (folder / "cameras.sfm").write_text(json.dumps({"poses": poses}))
     assert base_trim.camera_centres(tmp_path).tolist() == [[1.0, -2.0, -3.0]]
+
+
+def test_photogrammetry_runs_full_resolution_depth_maps_and_trims_before_scaling(tmp_path, monkeypatch):
+    spec = importlib.util.spec_from_file_location("forge_gpu_reconstruct", ROOT / "reconstruct.py")
+    reconstruct = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(reconstruct)
+    monkeypatch.syspath_prepend(str(ROOT))
+    calls = []
+
+    def meshroom(args, check):
+        calls.append(args)
+        out = tmp_path / "meshroom-output"
+        out.mkdir()
+        box_on_mat(flap=True).export(out / "texturedMesh.obj")
+        poses = [{"poseId": str(i), "pose": {"transform": {"center": [str(x) for x in c]}}}
+                 for i, c in enumerate(rings())]
+        sfm = tmp_path / "cache" / "StructureFromMotion" / "abc"
+        sfm.mkdir(parents=True)
+        (sfm / "cameras.sfm").write_text(json.dumps({"poses": poses}))
+    monkeypatch.setattr(reconstruct.subprocess, "run", meshroom)
+    (tmp_path / "outputs").mkdir()
+    reconstruct.photogrammetry(tmp_path, {"dimensions_mm": [240, 160, 90]})
+    assert "DepthMap:downscale=1" in calls[0]
+    assert json.loads((tmp_path / "outputs" / "base_trim.json").read_text())["trimmed"] is True
+    extents = trimesh.load(tmp_path / "outputs" / "result.glb", force="mesh").extents * 1000
+    assert np.allclose(sorted(extents), [90, 160, 240], rtol=0.01)

@@ -23,7 +23,10 @@ def photogrammetry(work, body):
     output = work / "meshroom-output"
     subprocess.run(["/opt/meshroom/meshroom_batch", "--input", str(work / "photos"),
                     "--output", str(output), "--cache", str(work / "cache"),
-                    "--paramOverrides", "Texturing:colorMapping.colorMappingFileType=png"], check=True)
+                    "--paramOverrides", "Texturing:colorMapping.colorMappingFileType=png",
+                    # Full-resolution depth maps: at the default half resolution Gate B's box came
+                    # out 1.4% wide; at full resolution 0.6% (14 Dec 2026).
+                    "DepthMap:downscale=1"], check=True)
     models = list(output.rglob("texturedMesh.obj"))
     if len(models) != 1:
         raise ValueError("Meshroom did not produce one textured mesh")

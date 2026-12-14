@@ -20,7 +20,10 @@ OBJ_TO_SFM = np.array([1.0, -1.0, -1.0])
 # A real mat is a large share of the mesh; below this the layer is something else, so keep all.
 MIN_LAYER_SHARE = 0.05
 # Slice this far above the mat (as a share of the median camera distance), then drop the base back.
-MARGIN_OF_CAMERA_DISTANCE = 0.004
+# Meshroom rounds the foot into the mat with a fillet a few millimetres high. Gate B swept this on a
+# real mesh (0.62 m rings): 0.004 kept the fillet and the box came out 163.4 mm wide for 160 (fails the
+# forge's 2%); 0.008 gave 161.8 x 89.7 x 240 for 160 x 90 x 240.
+MARGIN_OF_CAMERA_DISTANCE = 0.008
 
 
 def camera_centres(cache):
