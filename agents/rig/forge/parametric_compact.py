@@ -133,7 +133,17 @@ MATCH = {"words": "", "categories": ["pistol", "handgun"]}
 
 def build(style: dict, path: Path) -> dict:
     style = {**DEFAULT_STYLE, **style, "colors": {**DEFAULT_STYLE["colors"], **style.get("colors", {})}}
-    return to_glb(base_parts(style), style["colors"], path, base_anchors(style))
+    # The viewer turns the model about its origin: centre the base on its bounding box.
+    solids = base_parts(style)
+    low = [min(s.bounding_box()[i] for s in solids.values()) for i in (0, 1)]
+    high = [max(s.bounding_box()[i + 3] for s in solids.values()) for i in (0, 1)]
+    shift = [-(lo + hi) / 2 for lo, hi in zip(low, high)]
+    solids = {k: s.translate((shift[0], shift[1], 0.0)) for k, s in solids.items()}
+    anchors = base_anchors(style)
+    for anchor in anchors.values():
+        for i in (0, 1):
+            anchor["position_mm"][i] = round(anchor["position_mm"][i] + shift[i], 2)
+    return to_glb(solids, style["colors"], path, anchors)
 
 
 def library(out: Path, compress) -> dict:

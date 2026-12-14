@@ -11,8 +11,8 @@
   "bases": {
     "standard": {
       "file": "base-standard.glb",
-      "sha256": "b6bf164f82bc147ea1021c3aab05da70f780f96d8fd2b4ca9b9c0e1c12ef7aa1",
-      "size_bytes": 7160,
+      "sha256": "fa0735a582fd3ab41b320bb7699fe1dbb6e5459d076d4b7385fa2895669f6e00",
+      "size_bytes": 7208,
       "size_mm": [
         199.54,
         145.0,
@@ -21,8 +21,8 @@
       "anchors": {
         "optic_plate": {
           "position_mm": [
-            43.0,
-            19.0,
+            -44.23,
+            64.5,
             0.0
           ],
           "quaternion": [
@@ -34,8 +34,8 @@
         },
         "accessory_rail": {
           "position_mm": [
-            150.0,
-            -25.0,
+            62.77,
+            20.5,
             0.0
           ],
           "quaternion": [
@@ -47,8 +47,8 @@
         },
         "muzzle": {
           "position_mm": [
-            187.0,
-            0.0,
+            99.77,
+            45.5,
             0.0
           ],
           "quaternion": [
@@ -60,8 +60,8 @@
         },
         "trigger": {
           "position_mm": [
-            84.0,
-            -23.0,
+            -3.23,
+            22.5,
             0.0
           ],
           "quaternion": [
@@ -73,8 +73,8 @@
         },
         "magazine_well": {
           "position_mm": [
-            11.46,
-            -118.0,
+            -75.77,
+            -72.5,
             0.0
           ],
           "quaternion": [
@@ -88,8 +88,8 @@
     },
     "windows": {
       "file": "base-windows.glb",
-      "sha256": "c8c34cdaf8cfb09db287edc5777646c6742895925744d2896b9285a17bcb5010",
-      "size_bytes": 7316,
+      "sha256": "0a63c27a2d3f02ef49f772222b47d10cfa3f54894bc5f793b9d8b6e7fbe060e5",
+      "size_bytes": 7368,
       "size_mm": [
         199.54,
         145.0,
@@ -98,8 +98,8 @@
       "anchors": {
         "optic_plate": {
           "position_mm": [
-            43.0,
-            19.0,
+            -44.23,
+            64.5,
             0.0
           ],
           "quaternion": [
@@ -111,8 +111,8 @@
         },
         "accessory_rail": {
           "position_mm": [
-            150.0,
-            -25.0,
+            62.77,
+            20.5,
             0.0
           ],
           "quaternion": [
@@ -124,8 +124,8 @@
         },
         "muzzle": {
           "position_mm": [
-            187.0,
-            0.0,
+            99.77,
+            45.5,
             0.0
           ],
           "quaternion": [
@@ -137,8 +137,8 @@
         },
         "trigger": {
           "position_mm": [
-            84.0,
-            -23.0,
+            -3.23,
+            22.5,
             0.0
           ],
           "quaternion": [
@@ -150,8 +150,8 @@
         },
         "magazine_well": {
           "position_mm": [
-            11.46,
-            -118.0,
+            -75.77,
+            -72.5,
             0.0
           ],
           "quaternion": [
