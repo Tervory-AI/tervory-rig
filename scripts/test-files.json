@@ -75,6 +75,7 @@
   "tests/test_rig_live_rates.py",
   "tests/test_rig_locate_checkout.py",
   "tests/test_rig_memory_hermes_contract.py",
+  "tests/test_rig_meshroom_image_workflow.py",
   "tests/test_rig_no_live_demo.py",
   "tests/test_rig_no_payments.py",
   "tests/test_rig_offline_box.py",

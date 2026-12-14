@@ -1,0 +1,46 @@
+# Publishes the pinned Meshroom GPU image (agents/rig/forge/gpu/Dockerfile.meshroom) so a GPU host
+# (Hugging Face Jobs, Gate B) runs exactly one immutable digest. rig-forge.yml only builds and
+# checks it on pull requests; this pushes it from main and prints the digest in the run summary.
+name: rig-meshroom-image
+on:
+  push:
+    branches: [main]
+    paths:
+      - agents/rig/forge/gpu/**
+      - agents/rig/forge/capture_binding.py
+      - .github/workflows/rig-meshroom-image.yml
+  workflow_dispatch:
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+permissions:
+  contents: read
+jobs:
+  publish:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - name: Build the pinned Meshroom image
+        run: docker build -f agents/rig/forge/gpu/Dockerfile.meshroom -t "ghcr.io/tervory-usa/rig-meshroom:${GITHUB_SHA}" agents/rig/forge
+      - name: Check the bundle starts before publishing
+        run: |
+          docker run --rm --network none --cap-drop ALL --security-opt no-new-privileges \
+            --read-only --tmpfs /tmp:rw,nosuid,nodev,size=512m --entrypoint /opt/meshroom/meshroom_batch \
+            "ghcr.io/tervory-usa/rig-meshroom:${GITHUB_SHA}" --help > /dev/null
+      - name: Push and record the digest
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          docker push "ghcr.io/tervory-usa/rig-meshroom:${GITHUB_SHA}"
+          ref=$(docker inspect --format '{{index .RepoDigests 0}}' "ghcr.io/tervory-usa/rig-meshroom:${GITHUB_SHA}")
+          case "$ref" in ghcr.io/tervory-usa/rig-meshroom@sha256:*) ;; *) echo "::error::no digest"; exit 1 ;; esac
+          echo "MESHROOM_IMAGE ${ref}"
+          { echo "### Meshroom image"; echo; echo "\`${ref}\`"; echo; echo "Commit ${GITHUB_SHA}"; } >> "$GITHUB_STEP_SUMMARY"
+          docker logout ghcr.io
