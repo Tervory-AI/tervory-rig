@@ -8,6 +8,17 @@ import pytest
 from forge import meshy
 
 
+@pytest.fixture(autouse=True)
+def forge_data(tmp_path, monkeypatch):
+    monkeypatch.setenv("FORGE_DATA_DIR", str(tmp_path))
+
+
+def test_generate_writes_only_inside_forge_storage(tmp_path, monkeypatch):
+    monkeypatch.setenv("FORGE_DATA_DIR", str(tmp_path / "data"))
+    with pytest.raises(meshy.MeshyError, match="Invalid job storage"):
+        asyncio.run(meshy.generate([], tmp_path / "out.glb", client=None, key="k"))
+
+
 def photo(tmp_path, name="front.jpg", data=b"\xff\xd8\xff" + b"0" * 64):
     path = tmp_path / name
     path.write_bytes(data)

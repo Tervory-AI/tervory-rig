@@ -46,11 +46,21 @@ def request_body(photos: list[Path]) -> dict:
             "target_formats": ["glb"]}
 
 
+def _inside_forge_data(path: Path) -> Path:
+    """The model is written only inside the forge's job storage."""
+    root = os.path.realpath(os.environ.get("FORGE_DATA_DIR", "/data"))
+    target = os.path.realpath(path)
+    if not target.startswith(root + os.sep):
+        raise MeshyError("Invalid job storage.")
+    return Path(target)
+
+
 async def generate(photos: list[Path], destination: Path, *, client, key: str,
                    timeout: int = 900, wait=asyncio.sleep, clock=time.monotonic) -> dict:
     """Create one task, poll it, download its GLB. Returns {task_id, credits}."""
     if not key:
         raise MeshyError("Meshy is not configured.")
+    destination = _inside_forge_data(destination)
     headers = {"Authorization": "Bearer " + key}
     response = await client.post(API, json=request_body(photos), headers=headers, timeout=60)
     if response.status_code not in (200, 202):
