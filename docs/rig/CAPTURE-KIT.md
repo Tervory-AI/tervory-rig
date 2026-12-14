@@ -19,7 +19,8 @@ capture page shows this before the first photo.
 | Two LED panels with diffusers, on stands | Soft light without hard shadows |
 | Polarising film for the lamps and a polarising filter for the camera | Removes reflections from black and shiny metal |
 | Temporary matte scanning spray (vanishing type) | For very shiny parts only; it fades or wipes off |
-| Matte grey or white card for the backdrop and base | Clean edges, no patterns |
+| Matte grey or white card for the backdrop | Clean edges behind the product, no patterns |
+| Printed random-pattern base mat, matte, larger than the product's footprint, taped flat on the turntable | Gives the 3D build a flat floor to stand the model on; without it the hidden underside comes out wider than the product and the forge rejects the size |
 | Phone or camera on a tripod | Same distance for every photo in a ring |
 | Tape measure or calipers | Width, height and depth in millimetres set real size in 3D and AR |
 

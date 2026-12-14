@@ -44,6 +44,7 @@
   "tests/test_rig_finish_feeds.py",
   "tests/test_rig_finish_jobs.py",
   "tests/test_rig_fit_suggest_code.py",
+  "tests/test_rig_forge_base_trim.py",
   "tests/test_rig_forge_containers.py",
   "tests/test_rig_forge_geometry.py",
   "tests/test_rig_forge_gpu.py",
