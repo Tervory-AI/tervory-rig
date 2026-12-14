@@ -2,6 +2,7 @@
 own approved model still wins, and fits still come only from the store's approved fits."""
 from __future__ import annotations
 
+import importlib
 import sys
 from pathlib import Path
 from types import SimpleNamespace
@@ -13,8 +14,9 @@ ROOT = Path(__file__).resolve().parents[1]
 for folder in (ROOT / "agents/rig", ROOT / "agents/_chassis"):
     sys.path.insert(0, str(folder))
 
-from rigbox.three_d import library  # noqa: E402
-from rigbox.three_d.engine import Engine, check_artifact  # noqa: E402
+library = importlib.import_module("rigbox.three_d.library")
+engine_module = importlib.import_module("rigbox.three_d.engine")
+Engine, check_artifact = engine_module.Engine, engine_module.check_artifact
 
 
 def _report(entry):
