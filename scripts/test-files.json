@@ -51,6 +51,7 @@
   "tests/test_rig_forge_gpu_artifacts.py",
   "tests/test_rig_forge_job_state.py",
   "tests/test_rig_forge_meshy.py",
+  "tests/test_rig_forge_parametric_ar.py",
   "tests/test_rig_forge_pipeline.py",
   "tests/test_rig_forge_profile.py",
   "tests/test_rig_forge_relay.py",

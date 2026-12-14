@@ -66,6 +66,7 @@ tests/test_rig_forge_containers.py
 tests/test_rig_forge_geometry.py
 tests/test_rig_forge_meshy.py
 tests/test_rig_forge_profile.py
+tests/test_rig_forge_parametric_ar.py
 tests/test_rig_forge_gpu.py
 tests/test_rig_forge_gpu_artifacts.py
 tests/test_rig_forge_base_trim.py

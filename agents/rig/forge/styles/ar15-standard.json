@@ -1,0 +1,9 @@
+{
+  "brand": "Standard",
+  "name": "AR-15 rifle, 16 in",
+  "barrel_in": 16.0,
+  "handguard_in": 15.0,
+  "handguard": "octagon",
+  "stock": "collapsible",
+  "grip_angle_deg": 20.0
+}
