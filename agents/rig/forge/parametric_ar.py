@@ -32,7 +32,7 @@ IDENTITY = [0.0, 0.0, 0.0, 1.0]
 
 DEFAULT_STYLE = {
     "brand": "Standard",
-    "name": "AR-15 rifle, 16 in",
+    "name": "AR-15, 16 in",
     "colors": {"receiver": [42, 44, 46], "handguard": [42, 44, 46], "barrel": [30, 30, 32],
                "furniture": [36, 36, 38], "accent": [90, 92, 96]},
     "barrel_in": 16.0,
@@ -238,6 +238,24 @@ PARTS = {
 
 # ------------------------------------------------------------------ export
 
+def with_anchor_nodes(glb: bytes, anchors: dict) -> bytes:
+    """Add each anchor as a named, empty root node (metres, glTF x,y,z,w rotation), the
+    same contract forge models meet, so Rig's integrity check can verify every anchor."""
+    import struct
+    _, version, _, size, kind = struct.unpack_from("<4sIIII", glb)
+    doc = json.loads(glb[20:20 + size])
+    rest = glb[20 + size:]
+    roots = doc["scenes"][doc.get("scene", 0)].setdefault("nodes", [])
+    for name, anchor in anchors.items():
+        roots.append(len(doc["nodes"]))
+        doc["nodes"].append({"name": name, "translation": [v / 1000.0 for v in anchor["position_mm"]],
+                             "rotation": list(anchor["quaternion"])})
+    text = json.dumps(doc, separators=(",", ":")).encode()
+    text += b" " * (-len(text) % 4)
+    body = struct.pack("<II", len(text), kind) + text + rest
+    return struct.pack("<4sII", b"glTF", version, 12 + len(body)) + body
+
+
 def to_glb(solids: dict, colors: dict, path: Path, anchors: dict | None = None) -> dict:
     import trimesh
     from trimesh.visual.material import PBRMaterial
@@ -255,7 +273,7 @@ def to_glb(solids: dict, colors: dict, path: Path, anchors: dict | None = None) 
             name=material, baseColorFactor=[*colors.get(material, [60, 60, 60]), 255],
             metallicFactor=metal, roughnessFactor=rough))
         scene.add_geometry(shape, node_name=material, geom_name=material)
-    path.write_bytes(scene.export(file_type="glb"))
+    path.write_bytes(with_anchor_nodes(scene.export(file_type="glb"), anchors or {}))
     bounds = scene.bounds * 1000.0
     return {"size_mm": [round(float(v), 2) for v in (bounds[1] - bounds[0])],
             "bounds_mm": bounds.round(2).tolist(), "anchors": anchors or {}}
@@ -283,11 +301,50 @@ def build(style: dict, out: Path) -> dict:
     return manifest
 
 
+VARIANTS = {  # barrel length (in) -> handguard length (in)
+    "10.5": 9.5, "14.5": 13.5, "16": 15.0, "18": 15.0, "20": 15.0}
+
+
+def library(out: Path, compress) -> dict:
+    """Rig's shipped AR library: base variants by barrel length plus the parts, each GLB
+    compressed by `compress(src, dst)` (meshopt), and index.json with sizes and anchors."""
+    import hashlib
+    import tempfile
+    index = {"platform": "AR-15", "bases": {}, "parts": {}}
+    out.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory() as scratch:
+        for barrel, guard in VARIANTS.items():
+            work = Path(scratch) / barrel
+            manifest = build({"barrel_in": float(barrel), "handguard_in": guard,
+                              "name": f"AR-15, {barrel} in"}, work)
+            compress(work / "base.glb", out / f"base-{barrel}.glb")
+            data = (out / f"base-{barrel}.glb").read_bytes()
+            index["bases"][barrel] = {"file": f"base-{barrel}.glb", "sha256": hashlib.sha256(data).hexdigest(),
+                                      "size_bytes": len(data), "size_mm": manifest["base"]["size_mm"],
+                                      "anchors": manifest["base"]["anchors"]}
+        for kind, part in manifest["parts"].items():
+            compress(work / f"{kind}.glb", out / f"{kind}.glb")
+            data = (out / f"{kind}.glb").read_bytes()
+            index["parts"][kind] = {"file": f"{kind}.glb", "sha256": hashlib.sha256(data).hexdigest(),
+                                    "size_bytes": len(data), "size_mm": part["size_mm"], "category": part["category"],
+                                    "mounts_on": part["mounts_on"], "name": part["name"], "anchors": part["anchors"]}
+    (out / "index.json").write_text(json.dumps(index, indent=2) + "\n")
+    return index
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--style", type=Path)
     parser.add_argument("--out", type=Path, required=True)
+    parser.add_argument("--library", action="store_true", help="write Rig's shipped AR library")
+    parser.add_argument("--gltf-transform", default="gltf-transform")
     args = parser.parse_args(argv)
+    if args.library:
+        import subprocess
+        index = library(args.out, lambda src, dst: subprocess.run(
+            [args.gltf_transform, "meshopt", str(src), str(dst)], check=True, capture_output=True))
+        print(json.dumps({"bases": sorted(index["bases"]), "parts": sorted(index["parts"])}))
+        return
     style = json.loads(args.style.read_text()) if args.style else {}
     manifest = build(style, args.out)
     print(json.dumps({"base": manifest["base"]["size_mm"], "parts": sorted(manifest["parts"])}))
