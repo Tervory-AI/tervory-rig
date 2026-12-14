@@ -238,6 +238,12 @@ PARTS = {
 
 # ------------------------------------------------------------------ export
 
+def _linear(channel: int) -> float:
+    """Style colours are written as on screen (sRGB 0-255); glTF colour factors are linear."""
+    c = channel / 255.0
+    return round(c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4, 5)
+
+
 def with_anchor_nodes(glb: bytes, anchors: dict) -> bytes:
     """Add each anchor as a named, empty root node (metres, glTF x,y,z,w rotation), the
     same contract forge models meet, so Rig's integrity check can verify every anchor."""
@@ -270,7 +276,7 @@ def to_glb(solids: dict, colors: dict, path: Path, anchors: dict | None = None) 
                                 np.asarray(mesh.tri_verts, dtype=np.int64), process=False)
         metal, rough = finish.get(material, (0.3, 0.6))
         shape.visual = trimesh.visual.TextureVisuals(material=PBRMaterial(
-            name=material, baseColorFactor=[*colors.get(material, [60, 60, 60]), 255],
+            name=material, baseColorFactor=[*(_linear(c) for c in colors.get(material, [60, 60, 60])), 1.0],
             metallicFactor=metal, roughnessFactor=rough))
         scene.add_geometry(shape, node_name=material, geom_name=material)
     path.write_bytes(with_anchor_nodes(scene.export(file_type="glb"), anchors or {}))
