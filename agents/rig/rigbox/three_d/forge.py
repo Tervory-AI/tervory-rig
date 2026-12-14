@@ -15,15 +15,19 @@ from .contracts import Job, Report, Result, Progress, STUDIO_FILES
 
 
 def ai_method():
-    """AI drafts from up to four photos: Meshy when its key is on the forge, else TRELLIS
-    (which stays off pending the founder's licence decision)."""
-    return "meshy" if os.environ.get("RIG_3D_AI", "").lower() == "meshy" else "trellis2"
+    """Drafts from a few photos. Default: the free photo profile on the forge's own CPU (one
+    side photo, optionally the other side). Meshy only when its key is on the forge; TRELLIS
+    only when its switch is on (off pending the founder's licence decision)."""
+    if os.environ.get("RIG_3D_AI", "").lower() == "meshy":
+        return "meshy"
+    if os.environ.get("RIG_FORGE_TRELLIS_ENABLED", "").lower() == "true":
+        return "trellis2"
+    return "profile"
 
 
 def photo_sources():
-    # These switches are off unless explicitly enabled, as in the brain and forge.
-    ai = ai_method() == "meshy" or os.environ.get("RIG_FORGE_TRELLIS_ENABLED", "").lower() == "true"
-    return ["scan", "ai"] if ai else ["scan"]
+    # The photo profile needs no paid service or switch, so a few photos always work.
+    return ["scan", "ai"]
 
 
 class Forge(Protocol):

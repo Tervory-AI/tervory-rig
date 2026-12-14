@@ -105,7 +105,7 @@ def test_ai_source_uses_meshy_only_when_its_key_is_on(monkeypatch):
     from rigbox.three_d.forge import ai_method, photo_sources
     monkeypatch.delenv("RIG_3D_AI", raising=False)
     monkeypatch.delenv("RIG_FORGE_TRELLIS_ENABLED", raising=False)
-    assert photo_sources() == ["scan"] and ai_method() == "trellis2"
+    assert photo_sources() == ["scan", "ai"] and ai_method() == "profile"
     monkeypatch.setenv("RIG_3D_AI", "meshy")
     assert photo_sources() == ["scan", "ai"] and ai_method() == "meshy"
 

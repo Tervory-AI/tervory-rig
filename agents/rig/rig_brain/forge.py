@@ -40,7 +40,7 @@ class PaidApprovalStatus(Scope):
 
 
 class Approval(Scope):
-    method: Literal["scan", "photogrammetry", "trellis2", "meshy"]
+    method: Literal["scan", "photogrammetry", "trellis2", "meshy", "profile"]
     inputs: list[str] = Field(min_length=1, max_length=150)
     unit_mm: float = Field(gt=0, le=1000)
     dimensions_mm: tuple[float, float, float]

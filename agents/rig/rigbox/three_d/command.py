@@ -88,7 +88,7 @@ async def run(job, uploads, directory, review_file, corridor, storage, *, wait=a
     if not capabilities.get('rig_3d'):
         raise CommandError('3D is not included for this shop.')
     if job.source not in capabilities.get('photo_sources', []):
-        raise CommandError('RIG_FORGE_TRELLIS_ENABLED is required for this source.')
+        raise CommandError('This photo source is not available.')
     if directory.is_symlink() or any(parent.is_symlink() for parent in directory.parents):
         raise CommandError('Choose an output directory without symlinks.')
     directory.mkdir(parents=True, exist_ok=True, mode=0o700)
@@ -149,8 +149,6 @@ async def live(args):
     if not args.job or not args.photos or not re.fullmatch(r'[A-Za-z0-9_-]{1,160}', args.actor):
         raise CommandError('Provide --job, --photos and the existing reviewer identity in --actor.')
     job, uploads = prepare(json.loads(read_file(args.job, 32_000)), args.photos)
-    if job.source == 'ai' and os.environ.get('RIG_FORGE_TRELLIS_ENABLED', '').lower() != 'true':
-        raise CommandError('Missing setting: RIG_FORGE_TRELLIS_ENABLED')
     storage = ForgeFiles('rig')
     try:
         async with httpx.AsyncClient(base_url=os.environ['RIG_AGENT_URL'], trust_env=False, follow_redirects=False,

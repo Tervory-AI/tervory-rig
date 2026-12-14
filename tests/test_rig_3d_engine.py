@@ -314,7 +314,7 @@ async def test_forge_relay_contract_and_failure_do_not_leak_upstream(rig):
     assert sent["cost_cap_usd"] == "1" and sent["inputs"] == [f"photo-{n}.jpg" for n in range(50)] and sent["method"] == "photogrammetry"
     assert calls[1].url.params["tenant_id"] == str(TENANT) and calls[1].url.params["home_region"] == "us-east"
     assert all("x-tank-key" in call.headers and "key" not in call.url.query.decode() for call in calls)
-    for source, method in [("ai", "trellis2"), ("scan", "photogrammetry")]:
+    for source, method in [("ai", "profile"), ("scan", "photogrammetry")]:
         value = request.model_copy(update={"source": source})
         assert wire_job(value)["method"] == method
     async with httpx.AsyncClient(transport=httpx.MockTransport(lambda _: httpx.Response(503, text="private upstream detail"))) as client:
@@ -421,17 +421,17 @@ async def test_every_live_photo_method_needs_a_positive_budget(source, monkeypat
 
 
 @pytest.mark.asyncio
-async def test_few_photo_preparation_is_hidden_and_rejected_until_enabled(rig, monkeypatch):
+async def test_few_photo_preparation_is_the_free_profile_unless_a_paid_switch_is_on(rig, monkeypatch):
+    from rigbox.three_d.forge import ai_method
     engine, _, _, _ = rig
     monkeypatch.delenv('RIG_FORGE_TRELLIS_ENABLED', raising=False)
-    assert (await engine.capabilities(TENANT))['photo_sources'] == ['scan']
-    request = job(source='ai', inputs=[f'{TENANT}/uploads/one.png'], cost_cap_usd=1,
-                  anchors={'attach': {'position_mm': [0, 0, 0], 'quaternion': [0, 0, 0, 1]}})
-    async with httpx.AsyncClient() as client:
-        with pytest.raises(RigError, match='not available yet'):
-            await BrainForge(client, secrets.token_urlsafe(32), object()).submit(request)
-    monkeypatch.setenv('RIG_FORGE_TRELLIS_ENABLED', 'true')
+    monkeypatch.delenv('RIG_3D_AI', raising=False)
     assert (await engine.capabilities(TENANT))['photo_sources'] == ['scan', 'ai']
+    assert ai_method() == 'profile'
+    monkeypatch.setenv('RIG_FORGE_TRELLIS_ENABLED', 'true')
+    assert ai_method() == 'trellis2'
+    monkeypatch.setenv('RIG_3D_AI', 'meshy')
+    assert ai_method() == 'meshy'
 
 
 @pytest.mark.asyncio
@@ -493,7 +493,7 @@ async def test_wave4_room_entitlement_grant_review_revoke_and_restore(rig, monke
     assert (await client.post(internal, headers=room, json=body)).status_code == 200
     capabilities = (await client.get('/v1/rig/3d/capabilities', headers=public)).json()
     assert capabilities['rig_3d'] is True
-    assert capabilities['photo_sources'] == ['scan']
+    assert capabilities['photo_sources'] == ['scan', 'ai']
     assert (await client.get('/v1/rig/3d/capabilities', headers={'X-Rig-Key': PLAIN_KEY})).json()['rig_3d'] is False
     await approve_all(engine)  # Local stand-in, validated GLBs, all three review checks.
     model = await engine.store.approved(TENANT, 'centre')

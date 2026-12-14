@@ -33,7 +33,7 @@ class Job(BaseModel):
     tenant_id: uuid.UUID
     job_id: uuid.UUID
     home_region: Literal["us-east"]
-    method: Literal["scan", "photogrammetry", "trellis2", "meshy"]
+    method: Literal["scan", "photogrammetry", "trellis2", "meshy", "profile"]
     inputs: list[str] = Field(min_length=1, max_length=150)
     unit_mm: float = Field(gt=0, le=1000)
     dimensions_mm: tuple[float, float, float]
@@ -58,7 +58,7 @@ class Job(BaseModel):
             if len(self.inputs) != 1 or not suffixes <= allowed:
                 raise ValueError("One scan or AI mesh asset is required.")
         else:
-            low, high = (50, 150) if self.method == "photogrammetry" else (1, 4)
+            low, high = {"photogrammetry": (50, 150), "profile": (1, 2)}.get(self.method, (1, 4))
             if not low <= len(self.inputs) <= high or not suffixes <= {".jpg", ".jpeg", ".png", ".webp"}:
                 raise ValueError("Photo count or format is invalid for this method.")
         return self
@@ -176,6 +176,21 @@ async def perform(body: Job, work: Path, store: Storage):
                 source = work / "fitted.glb"
                 state["ai_fit"] = await asyncio.to_thread(meshy.fit_to_measured, work / "generated.glb",
                                                           source, body.dimensions_mm)
+                unit_mm = 1000.0
+            elif body.method == "profile":
+                # Free, on this server's CPU: side photo(s) cut out and extruded to the measured size.
+                from . import profile
+                photos = []
+                for name in body.inputs:
+                    photos.append(work / name)
+                    await asyncio.to_thread(store.download, "inputs/" + name, work / name, profile.MAX_PHOTO_BYTES)
+                await receipt("intake", "delivered")
+                state["stage"] = "ai_generate"
+                save(work / "state.json", state)
+                progress("ai_generate", "running")
+                source = work / "profile.glb"
+                state["profile"] = await asyncio.to_thread(profile.build, photos, source, body.dimensions_mm)
+                await receipt("ai_generate", "delivered")
                 unit_mm = 1000.0
             else:
                 source = work / body.inputs[0]
