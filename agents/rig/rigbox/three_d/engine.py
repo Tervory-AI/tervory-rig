@@ -285,7 +285,7 @@ class Engine:
         for part in setup["parts"][1:]:
             sku, role = part["product"]["id"], part["role"]
             parent_role, parent, parent_model = placed.get(part.get("mounts_on") or request.product_id, (None, None, None))
-            asset = await self.store.approved(tenant, sku) or library.part(by_sku.get(sku) or part["product"])
+            asset = await self.store.approved(tenant, sku) or library.part(by_sku.get(sku) or part["product"], parent_model)
             mount = await self._mount(tenant, sku, parent, parent_model, asset) if parent else None
             # A missing/unreviewed part model uses photos for the whole setup;
             # never silently display a misleading incomplete assembly.
@@ -302,7 +302,7 @@ class Engine:
                               if row["category"] == part["product"]["category"]}
             options = []
             for other, row in candidates.items():
-                other_asset = await self.store.approved(tenant, other) or library.part(by_sku.get(other) or row)
+                other_asset = await self.store.approved(tenant, other) or library.part(by_sku.get(other) or row, parent_model)
                 if await self._mount(tenant, other, parent, parent_model, other_asset):
                     options.append({"id": other, "name": row["name"]})
             base["options"][role] = options

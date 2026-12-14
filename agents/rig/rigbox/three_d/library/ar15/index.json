@@ -1,5 +1,10 @@
 {
   "platform": "AR-15",
+  "match": {
+    "words": "\\bAR[- ]?15\\b|\\bAR platform\\b|\\bAR-style\\b",
+    "categories": []
+  },
+  "default": "16",
   "bases": {
     "10.5": {
       "file": "base-10.5.glb",
@@ -115,7 +120,8 @@
             1.0
           ]
         }
-      }
+      },
+      "barrel_in": 10.5
     },
     "14.5": {
       "file": "base-14.5.glb",
@@ -231,7 +237,8 @@
             1.0
           ]
         }
-      }
+      },
+      "barrel_in": 14.5
     },
     "16": {
       "file": "base-16.glb",
@@ -347,7 +354,8 @@
             1.0
           ]
         }
-      }
+      },
+      "barrel_in": 16.0
     },
     "18": {
       "file": "base-18.glb",
@@ -463,7 +471,8 @@
             1.0
           ]
         }
-      }
+      },
+      "barrel_in": 18.0
     },
     "20": {
       "file": "base-20.glb",
@@ -579,38 +588,11 @@
             1.0
           ]
         }
-      }
+      },
+      "barrel_in": 20.0
     }
   },
   "parts": {
-    "red_dot": {
-      "file": "red_dot.glb",
-      "sha256": "6aa4f98af547daf91d8cc19e2269626fc1fcd8d2874aac4964ed1c0f0d2b0829",
-      "size_bytes": 3544,
-      "size_mm": [
-        49.0,
-        38.0,
-        30.0
-      ],
-      "category": "Optics",
-      "mounts_on": "rail_top_optic",
-      "name": "Red dot sight",
-      "anchors": {
-        "mount": {
-          "position_mm": [
-            0.0,
-            0.0,
-            0.0
-          ],
-          "quaternion": [
-            0.0,
-            0.0,
-            0.0,
-            1.0
-          ]
-        }
-      }
-    },
     "lpvo": {
       "file": "lpvo.glb",
       "sha256": "33c2ae137fa672d99a0a63cd231bbae9f9d0dccd8f6259dd21d6b6d0904fd010",
@@ -620,37 +602,40 @@
         67.0,
         48.0
       ],
+      "anchors": {
+        "mount": {
+          "position_mm": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "quaternion": [
+            0.0,
+            0.0,
+            0.0,
+            1.0
+          ]
+        }
+      },
       "category": "Optics",
       "mounts_on": "rail_top_optic",
       "name": "1-6x LPVO with mount",
-      "anchors": {
-        "mount": {
-          "position_mm": [
-            0.0,
-            0.0,
-            0.0
-          ],
-          "quaternion": [
-            0.0,
-            0.0,
-            0.0,
-            1.0
-          ]
-        }
-      }
+      "categories": [
+        "optic",
+        "sight",
+        "scope"
+      ],
+      "words": "\\b(lpvo|1-[468]x|scope|variable|magnif)"
     },
-    "light": {
-      "file": "light.glb",
-      "sha256": "57112901fdf739e9bf780bd382b7e9ad81742aed9bb07f1a8b5b17dfe4b1484c",
-      "size_bytes": 3976,
+    "red_dot": {
+      "file": "red_dot.glb",
+      "sha256": "6aa4f98af547daf91d8cc19e2269626fc1fcd8d2874aac4964ed1c0f0d2b0829",
+      "size_bytes": 3544,
       "size_mm": [
-        142.0,
-        37.0,
+        49.0,
+        38.0,
         30.0
       ],
-      "category": "Lights",
-      "mounts_on": "guard_right",
-      "name": "Weapon light",
       "anchors": {
         "mount": {
           "position_mm": [
@@ -665,63 +650,16 @@
             1.0
           ]
         }
-      }
-    },
-    "vertical_grip": {
-      "file": "vertical_grip.glb",
-      "sha256": "5dd637ac96e9fe1833e8827b2962300d0c75d22eb2d7c954be5f55b8f419f1e2",
-      "size_bytes": 1776,
-      "size_mm": [
-        40.0,
-        92.5,
-        28.0
+      },
+      "category": "Optics",
+      "mounts_on": "rail_top_optic",
+      "name": "Red dot sight",
+      "categories": [
+        "optic",
+        "sight",
+        "red dot"
       ],
-      "category": "Grips",
-      "mounts_on": "guard_bottom",
-      "name": "Vertical grip",
-      "anchors": {
-        "mount": {
-          "position_mm": [
-            0.0,
-            0.0,
-            0.0
-          ],
-          "quaternion": [
-            0.0,
-            0.0,
-            0.0,
-            1.0
-          ]
-        }
-      }
-    },
-    "brake": {
-      "file": "brake.glb",
-      "sha256": "abd0b978e938c60a52bd4a85a5cef4558d8e74324b62a3868fa23209ab52f9f3",
-      "size_bytes": 2656,
-      "size_mm": [
-        58.0,
-        23.0,
-        23.0
-      ],
-      "category": "Muzzle devices",
-      "mounts_on": "muzzle",
-      "name": "Muzzle brake",
-      "anchors": {
-        "mount": {
-          "position_mm": [
-            0.0,
-            0.0,
-            0.0
-          ],
-          "quaternion": [
-            0.0,
-            0.0,
-            0.0,
-            1.0
-          ]
-        }
-      }
+      "words": ""
     },
     "suppressor": {
       "file": "suppressor.glb",
@@ -732,37 +670,39 @@
         38.0,
         38.0
       ],
+      "anchors": {
+        "mount": {
+          "position_mm": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "quaternion": [
+            0.0,
+            0.0,
+            0.0,
+            1.0
+          ]
+        }
+      },
       "category": "Muzzle devices",
       "mounts_on": "muzzle",
       "name": "Suppressor",
-      "anchors": {
-        "mount": {
-          "position_mm": [
-            0.0,
-            0.0,
-            0.0
-          ],
-          "quaternion": [
-            0.0,
-            0.0,
-            0.0,
-            1.0
-          ]
-        }
-      }
-    },
-    "stock_collapsible": {
-      "file": "stock_collapsible.glb",
-      "sha256": "4c4c4adf2f19421fb09f1bc371c2218ddcdaee1a8a4959a9f4dc0f21c7644765",
-      "size_bytes": 1784,
-      "size_mm": [
-        217.0,
-        110.0,
-        42.0
+      "categories": [
+        "muzzle",
+        "suppressor"
       ],
-      "category": "Stocks",
-      "mounts_on": "buffer_tube",
-      "name": "Collapsible stock",
+      "words": "\\b(suppressor|silencer|moderator|can)\\b"
+    },
+    "brake": {
+      "file": "brake.glb",
+      "sha256": "abd0b978e938c60a52bd4a85a5cef4558d8e74324b62a3868fa23209ab52f9f3",
+      "size_bytes": 2656,
+      "size_mm": [
+        58.0,
+        23.0,
+        23.0
+      ],
       "anchors": {
         "mount": {
           "position_mm": [
@@ -777,7 +717,81 @@
             1.0
           ]
         }
-      }
+      },
+      "category": "Muzzle devices",
+      "mounts_on": "muzzle",
+      "name": "Muzzle brake",
+      "categories": [
+        "muzzle",
+        "brake",
+        "compensator"
+      ],
+      "words": ""
+    },
+    "light": {
+      "file": "light.glb",
+      "sha256": "57112901fdf739e9bf780bd382b7e9ad81742aed9bb07f1a8b5b17dfe4b1484c",
+      "size_bytes": 3976,
+      "size_mm": [
+        142.0,
+        37.0,
+        30.0
+      ],
+      "anchors": {
+        "mount": {
+          "position_mm": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "quaternion": [
+            0.0,
+            0.0,
+            0.0,
+            1.0
+          ]
+        }
+      },
+      "category": "Lights",
+      "mounts_on": "guard_right",
+      "name": "Weapon light",
+      "categories": [
+        "light"
+      ],
+      "words": ""
+    },
+    "vertical_grip": {
+      "file": "vertical_grip.glb",
+      "sha256": "5dd637ac96e9fe1833e8827b2962300d0c75d22eb2d7c954be5f55b8f419f1e2",
+      "size_bytes": 1776,
+      "size_mm": [
+        40.0,
+        92.5,
+        28.0
+      ],
+      "anchors": {
+        "mount": {
+          "position_mm": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "quaternion": [
+            0.0,
+            0.0,
+            0.0,
+            1.0
+          ]
+        }
+      },
+      "category": "Grips",
+      "mounts_on": "guard_bottom",
+      "name": "Vertical grip",
+      "categories": [
+        "grip",
+        "foregrip"
+      ],
+      "words": "\\b(vertical|foregrip|handstop|fore grip)\\b"
     },
     "stock_fixed": {
       "file": "stock_fixed.glb",
@@ -788,9 +802,6 @@
         140.0,
         52.0
       ],
-      "category": "Stocks",
-      "mounts_on": "buffer_tube",
-      "name": "Fixed stock",
       "anchors": {
         "mount": {
           "position_mm": [
@@ -805,7 +816,46 @@
             1.0
           ]
         }
-      }
+      },
+      "category": "Stocks",
+      "mounts_on": "buffer_tube",
+      "name": "Fixed stock",
+      "categories": [
+        "stock"
+      ],
+      "words": "\\b(fixed|a2|precision)\\b"
+    },
+    "stock_collapsible": {
+      "file": "stock_collapsible.glb",
+      "sha256": "4c4c4adf2f19421fb09f1bc371c2218ddcdaee1a8a4959a9f4dc0f21c7644765",
+      "size_bytes": 1784,
+      "size_mm": [
+        217.0,
+        110.0,
+        42.0
+      ],
+      "anchors": {
+        "mount": {
+          "position_mm": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "quaternion": [
+            0.0,
+            0.0,
+            0.0,
+            1.0
+          ]
+        }
+      },
+      "category": "Stocks",
+      "mounts_on": "buffer_tube",
+      "name": "Collapsible stock",
+      "categories": [
+        "stock"
+      ],
+      "words": ""
     },
     "magazine_30": {
       "file": "magazine_30.glb",
@@ -816,9 +866,6 @@
         172.0,
         26.0
       ],
-      "category": "Magazines",
-      "mounts_on": "magazine_well",
-      "name": "30-round magazine",
       "anchors": {
         "mount": {
           "position_mm": [
@@ -833,7 +880,15 @@
             1.0
           ]
         }
-      }
+      },
+      "category": "Magazines",
+      "mounts_on": "magazine_well",
+      "name": "30-round magazine",
+      "categories": [
+        "magazine",
+        "mag"
+      ],
+      "words": ""
     }
   }
 }

@@ -1,0 +1,531 @@
+{
+  "platform": "Compact striker",
+  "match": {
+    "words": "",
+    "categories": [
+      "pistol",
+      "handgun"
+    ]
+  },
+  "default": "standard",
+  "bases": {
+    "standard": {
+      "file": "base-standard.glb",
+      "sha256": "b6bf164f82bc147ea1021c3aab05da70f780f96d8fd2b4ca9b9c0e1c12ef7aa1",
+      "size_bytes": 7160,
+      "size_mm": [
+        199.54,
+        145.0,
+        29.0
+      ],
+      "anchors": {
+        "optic_plate": {
+          "position_mm": [
+            43.0,
+            19.0,
+            0.0
+          ],
+          "quaternion": [
+            0.0,
+            0.0,
+            0.0,
+            1.0
+          ]
+        },
+        "accessory_rail": {
+          "position_mm": [
+            150.0,
+            -25.0,
+            0.0
+          ],
+          "quaternion": [
+            1.0,
+            0.0,
+            0.0,
+            0.0
+          ]
+        },
+        "muzzle": {
+          "position_mm": [
+            187.0,
+            0.0,
+            0.0
+          ],
+          "quaternion": [
+            0.0,
+            0.0,
+            0.0,
+            1.0
+          ]
+        },
+        "trigger": {
+          "position_mm": [
+            84.0,
+            -23.0,
+            0.0
+          ],
+          "quaternion": [
+            0.0,
+            0.0,
+            0.0,
+            1.0
+          ]
+        },
+        "magazine_well": {
+          "position_mm": [
+            11.46,
+            -118.0,
+            0.0
+          ],
+          "quaternion": [
+            0.0,
+            0.0,
+            -0.156434,
+            0.987688
+          ]
+        }
+      }
+    },
+    "windows": {
+      "file": "base-windows.glb",
+      "sha256": "c8c34cdaf8cfb09db287edc5777646c6742895925744d2896b9285a17bcb5010",
+      "size_bytes": 7316,
+      "size_mm": [
+        199.54,
+        145.0,
+        29.0
+      ],
+      "anchors": {
+        "optic_plate": {
+          "position_mm": [
+            43.0,
+            19.0,
+            0.0
+          ],
+          "quaternion": [
+            0.0,
+            0.0,
+            0.0,
+            1.0
+          ]
+        },
+        "accessory_rail": {
+          "position_mm": [
+            150.0,
+            -25.0,
+            0.0
+          ],
+          "quaternion": [
+            1.0,
+            0.0,
+            0.0,
+            0.0
+          ]
+        },
+        "muzzle": {
+          "position_mm": [
+            187.0,
+            0.0,
+            0.0
+          ],
+          "quaternion": [
+            0.0,
+            0.0,
+            0.0,
+            1.0
+          ]
+        },
+        "trigger": {
+          "position_mm": [
+            84.0,
+            -23.0,
+            0.0
+          ],
+          "quaternion": [
+            0.0,
+            0.0,
+            0.0,
+            1.0
+          ]
+        },
+        "magazine_well": {
+          "position_mm": [
+            11.46,
+            -118.0,
+            0.0
+          ],
+          "quaternion": [
+            0.0,
+            0.0,
+            -0.156434,
+            0.987688
+          ]
+        }
+      },
+      "words": "\\b(ported|windows?|cut)\\b"
+    }
+  },
+  "parts": {
+    "dot_enclosed": {
+      "file": "dot_enclosed.glb",
+      "sha256": "80c3d38743973d6129840e46329543aa4e6b5da4f6aa554c9787fac75dfb8f7d",
+      "size_bytes": 2704,
+      "size_mm": [
+        50.0,
+        27.0,
+        28.0
+      ],
+      "anchors": {
+        "mount": {
+          "position_mm": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "quaternion": [
+            0.0,
+            0.0,
+            0.0,
+            1.0
+          ]
+        }
+      },
+      "category": "Sights",
+      "mounts_on": "optic_plate",
+      "name": "Enclosed red dot",
+      "categories": [
+        "sight",
+        "optic",
+        "dot"
+      ],
+      "words": "\\b(acro|enclosed)\\b"
+    },
+    "dot_small": {
+      "file": "dot_small.glb",
+      "sha256": "6c769237239d74fdbafe1e390842f536b597ed9c3b18034e8814948c0d92ca40",
+      "size_bytes": 2880,
+      "size_mm": [
+        40.48,
+        22.88,
+        22.0
+      ],
+      "anchors": {
+        "mount": {
+          "position_mm": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "quaternion": [
+            0.0,
+            0.0,
+            0.0,
+            1.0
+          ]
+        }
+      },
+      "category": "Sights",
+      "mounts_on": "optic_plate",
+      "name": "Slim red dot",
+      "categories": [
+        "sight",
+        "optic",
+        "dot"
+      ],
+      "words": "\\b(rms|slim|micro)\\b"
+    },
+    "dot_open": {
+      "file": "dot_open.glb",
+      "sha256": "ebbc8ce1681556012f30da713ae8382afccf4a6e47deb705029ef4844b17eeb7",
+      "size_bytes": 2876,
+      "size_mm": [
+        46.0,
+        26.0,
+        25.0
+      ],
+      "anchors": {
+        "mount": {
+          "position_mm": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "quaternion": [
+            0.0,
+            0.0,
+            0.0,
+            1.0
+          ]
+        }
+      },
+      "category": "Sights",
+      "mounts_on": "optic_plate",
+      "name": "Open red dot",
+      "categories": [
+        "sight",
+        "optic",
+        "dot"
+      ],
+      "words": ""
+    },
+    "screws": {
+      "file": "screws.glb",
+      "sha256": "a0afb02b92a8a6a23644c4af9d413f9d2fe0abd1cafaf2d85fcf01a7d3039df8",
+      "size_bytes": 1712,
+      "size_mm": [
+        33.0,
+        2.5,
+        3.0
+      ],
+      "anchors": {
+        "mount": {
+          "position_mm": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "quaternion": [
+            0.0,
+            0.0,
+            0.0,
+            1.0
+          ]
+        }
+      },
+      "category": "Parts",
+      "mounts_on": "optic_plate",
+      "name": "Optic screws",
+      "categories": [
+        "part"
+      ],
+      "words": "\\bscrews?\\b"
+    },
+    "light": {
+      "file": "light.glb",
+      "sha256": "c8c31cf0a9914803f06fc4d49d65a32dc48b1d77dbcc9c57796e9bdd1bc82797",
+      "size_bytes": 3532,
+      "size_mm": [
+        71.0,
+        35.0,
+        30.0
+      ],
+      "anchors": {
+        "mount": {
+          "position_mm": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "quaternion": [
+            0.0,
+            0.0,
+            0.0,
+            1.0
+          ]
+        }
+      },
+      "category": "Lights",
+      "mounts_on": "accessory_rail",
+      "name": "Weapon light",
+      "categories": [
+        "light"
+      ],
+      "words": ""
+    },
+    "magazine_18": {
+      "file": "magazine_18.glb",
+      "sha256": "6a0a79263cc4d54131aeceebe9f490492316a126a42a15241947247d56ef405d",
+      "size_bytes": 1704,
+      "size_mm": [
+        46.0,
+        98.0,
+        27.0
+      ],
+      "anchors": {
+        "mount": {
+          "position_mm": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "quaternion": [
+            0.0,
+            0.0,
+            0.0,
+            1.0
+          ]
+        }
+      },
+      "category": "Magazines",
+      "mounts_on": "magazine_well",
+      "name": "Extended magazine",
+      "categories": [
+        "magazine",
+        "mag"
+      ],
+      "words": "\\b(1[7-9]|2\\d)\\b"
+    },
+    "magazine_15": {
+      "file": "magazine_15.glb",
+      "sha256": "d03134bd8dd2da331d4cf53da6c9b94252b0422150b2c45d0f302f97cf277e9f",
+      "size_bytes": 1696,
+      "size_mm": [
+        46.0,
+        87.0,
+        27.0
+      ],
+      "anchors": {
+        "mount": {
+          "position_mm": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "quaternion": [
+            0.0,
+            0.0,
+            0.0,
+            1.0
+          ]
+        }
+      },
+      "category": "Magazines",
+      "mounts_on": "magazine_well",
+      "name": "Magazine with extension",
+      "categories": [
+        "magazine",
+        "mag"
+      ],
+      "words": "\\b1[4-6]\\b"
+    },
+    "magazine_12": {
+      "file": "magazine_12.glb",
+      "sha256": "dabedb91541ea10b62e49a3d38602c4e9f6cb5c5d9876f2bf9f59140fc3dbf95",
+      "size_bytes": 1704,
+      "size_mm": [
+        46.0,
+        76.0,
+        27.0
+      ],
+      "anchors": {
+        "mount": {
+          "position_mm": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "quaternion": [
+            0.0,
+            0.0,
+            0.0,
+            1.0
+          ]
+        }
+      },
+      "category": "Magazines",
+      "mounts_on": "magazine_well",
+      "name": "Flush magazine",
+      "categories": [
+        "magazine",
+        "mag"
+      ],
+      "words": ""
+    },
+    "trigger": {
+      "file": "trigger.glb",
+      "sha256": "a51dd4ea29138013591bd652793fdcc624568d2cc0cf30100544e79db07f37b3",
+      "size_bytes": 1704,
+      "size_mm": [
+        6.0,
+        19.0,
+        7.0
+      ],
+      "anchors": {
+        "mount": {
+          "position_mm": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "quaternion": [
+            0.0,
+            0.0,
+            0.0,
+            1.0
+          ]
+        }
+      },
+      "category": "Triggers",
+      "mounts_on": "trigger",
+      "name": "Flat trigger",
+      "categories": [
+        "trigger"
+      ],
+      "words": ""
+    },
+    "barrel_lh": {
+      "file": "barrel_lh.glb",
+      "sha256": "8cf3ffa6594c2c15869a9c1c4feabb89042bf59f3ca3eb28ea6e6d51099b346a",
+      "size_bytes": 8532,
+      "size_mm": [
+        20.0,
+        15.2,
+        15.2
+      ],
+      "anchors": {
+        "mount": {
+          "position_mm": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "quaternion": [
+            0.0,
+            0.0,
+            0.0,
+            1.0
+          ]
+        }
+      },
+      "category": "Barrels",
+      "mounts_on": "muzzle",
+      "name": "Threaded barrel, LH thread",
+      "categories": [
+        "barrel"
+      ],
+      "words": "\\b(lh|left)\\b|13\\.5"
+    },
+    "barrel_threaded": {
+      "file": "barrel_threaded.glb",
+      "sha256": "28918b17516b83db97f5e66e97ba1944f90d0cf71f641efd749554ae80a0a756",
+      "size_bytes": 8584,
+      "size_mm": [
+        20.0,
+        15.2,
+        15.2
+      ],
+      "anchors": {
+        "mount": {
+          "position_mm": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "quaternion": [
+            0.0,
+            0.0,
+            0.0,
+            1.0
+          ]
+        }
+      },
+      "category": "Barrels",
+      "mounts_on": "muzzle",
+      "name": "Threaded barrel",
+      "categories": [
+        "barrel"
+      ],
+      "words": ""
+    }
+  }
+}

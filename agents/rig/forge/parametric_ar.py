@@ -267,7 +267,7 @@ def to_glb(solids: dict, colors: dict, path: Path, anchors: dict | None = None) 
     from trimesh.visual.material import PBRMaterial
     scene = trimesh.Scene()
     finish = {"receiver": (0.55, 0.45), "handguard": (0.5, 0.5), "barrel": (0.8, 0.35),
-              "furniture": (0.05, 0.75), "accent": (0.3, 0.3)}
+              "furniture": (0.05, 0.75), "accent": (0.3, 0.3), "slide": (0.6, 0.4), "frame": (0.0, 0.8)}
     for material, solid in solids.items():
         if solid is None or solid.is_empty():
             continue
@@ -309,33 +309,45 @@ def build(style: dict, out: Path) -> dict:
 
 VARIANTS = {  # barrel length (in) -> handguard length (in)
     "10.5": 9.5, "14.5": 13.5, "16": 15.0, "18": 15.0, "20": 15.0}
+# Which store products the shipped AR set covers, and which part shows each accessory
+# (category words it may be listed under, words in its name; first match wins).
+MATCH = {"words": r"\bAR[- ]?15\b|\bAR platform\b|\bAR-style\b", "categories": []}
+SHOWS = {
+    "lpvo": (["optic", "sight", "scope"], r"\b(lpvo|1-[468]x|scope|variable|magnif)"),
+    "red_dot": (["optic", "sight", "red dot"], ""),
+    "suppressor": (["muzzle", "suppressor"], r"\b(suppressor|silencer|moderator|can)\b"),
+    "brake": (["muzzle", "brake", "compensator"], ""),
+    "light": (["light"], ""),
+    "vertical_grip": (["grip", "foregrip"], r"\b(vertical|foregrip|handstop|fore grip)\b"),
+    "stock_fixed": (["stock"], r"\b(fixed|a2|precision)\b"),
+    "stock_collapsible": (["stock"], ""),
+    "magazine_30": (["magazine", "mag"], ""),
+}
 
 
 def library(out: Path, compress) -> dict:
-    """Rig's shipped AR library: base variants by barrel length plus the parts, each GLB
-    compressed by `compress(src, dst)` (meshopt), and index.json with sizes and anchors."""
-    import hashlib
-    import tempfile
-    index = {"platform": "AR-15", "bases": {}, "parts": {}}
-    out.mkdir(parents=True, exist_ok=True)
-    with tempfile.TemporaryDirectory() as scratch:
-        for barrel, guard in VARIANTS.items():
-            work = Path(scratch) / barrel
-            manifest = build({"barrel_in": float(barrel), "handguard_in": guard,
-                              "name": f"AR-15, {barrel} in"}, work)
-            compress(work / "base.glb", out / f"base-{barrel}.glb")
-            data = (out / f"base-{barrel}.glb").read_bytes()
-            index["bases"][barrel] = {"file": f"base-{barrel}.glb", "sha256": hashlib.sha256(data).hexdigest(),
-                                      "size_bytes": len(data), "size_mm": manifest["base"]["size_mm"],
-                                      "anchors": manifest["base"]["anchors"]}
-        for kind, part in manifest["parts"].items():
-            compress(work / f"{kind}.glb", out / f"{kind}.glb")
-            data = (out / f"{kind}.glb").read_bytes()
-            index["parts"][kind] = {"file": f"{kind}.glb", "sha256": hashlib.sha256(data).hexdigest(),
-                                    "size_bytes": len(data), "size_mm": part["size_mm"], "category": part["category"],
-                                    "mounts_on": part["mounts_on"], "name": part["name"], "anchors": part["anchors"]}
-    (out / "index.json").write_text(json.dumps(index, indent=2) + "\n")
-    return index
+    """Rig's shipped AR set: one base per barrel length plus the parts (see platform_library)."""
+    from forge import platform_library
+
+    def base(barrel, guard):
+        def make(path):
+            work = path.with_suffix("")
+            manifest = build({"barrel_in": float(barrel), "handguard_in": guard, "name": f"AR-15, {barrel} in"}, work)
+            path.write_bytes((work / "base.glb").read_bytes())
+            return manifest["base"]
+        return make, {"barrel_in": float(barrel)}
+
+    def part(kind):
+        category, mount, name = PARTS[kind]
+        def make(path):
+            return to_glb(part_solids(kind), DEFAULT_STYLE["colors"], path,
+                          {"mount": {"position_mm": [0.0, 0.0, 0.0], "quaternion": IDENTITY}})
+        categories, words = SHOWS[kind]
+        return make, {"category": category, "mounts_on": mount, "name": name, "categories": categories, "words": words}
+
+    meta = {"platform": "AR-15", "match": MATCH, "default": "16"}
+    return platform_library.write(out, meta, {b: base(b, g) for b, g in VARIANTS.items()},
+                                  {kind: part(kind) for kind in SHOWS}, compress)
 
 
 def main(argv=None):
@@ -346,9 +358,8 @@ def main(argv=None):
     parser.add_argument("--gltf-transform", default="gltf-transform")
     args = parser.parse_args(argv)
     if args.library:
-        import subprocess
-        index = library(args.out, lambda src, dst: subprocess.run(
-            [args.gltf_transform, "meshopt", str(src), str(dst)], check=True, capture_output=True))
+        from forge import platform_library
+        index = library(args.out, platform_library.meshopt(args.gltf_transform))
         print(json.dumps({"bases": sorted(index["bases"]), "parts": sorted(index["parts"])}))
         return
     style = json.loads(args.style.read_text()) if args.style else {}

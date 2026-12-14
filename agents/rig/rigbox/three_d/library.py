@@ -1,11 +1,11 @@
 """Rig's shipped platform library: ready-made 3D for products built on a shared standard.
 
-Products on the AR-15 platform share one outside envelope and one set of fitting points
-(top rail, handguard sides and bottom, muzzle, buffer tube, magazine well), so Rig ships one
-base per barrel length and the common parts, made by forge/parametric_ar.py. A store's own
-approved model always wins; the library only fills in where a store has none. Fits still
-come from the store's approved fits: the library adds the mount points, never a fit.
-Brand looks are finishes (colours per material) over the same shapes.
+Each folder under library/ is one platform (made by forge/parametric_*.py): a base per
+variant with the platform's standard fitting points, the common parts, and index.json,
+which says which store products the platform covers and which part shows each accessory.
+A store's own approved model always wins; the library only fills in where a store has none.
+Fits still come from the store's approved fits: the library adds the mount points, never a
+fit. Brand looks are styles (colours, cuts) over the same shapes.
 """
 from __future__ import annotations
 
@@ -17,28 +17,19 @@ from pathlib import Path
 from uuid import NAMESPACE_URL, uuid5
 
 ROOT = Path(__file__).resolve().parent / "library"
-PLATFORM = re.compile(r"\bAR[- ]?15\b|\bAR platform\b|\bAR-style\b", re.IGNORECASE)
 LENGTH = re.compile(r"(\d{1,2}(?:\.\d)?)\s*(?:in\b|inch|\"|'')", re.IGNORECASE)
-# Category (and a few name words) to the library part that shows it.
-PARTS = (
-    ("optic", r"\b(lpvo|1-[468]x|scope|variable|magnif)", "lpvo"),
-    ("optic", r"", "red_dot"),
-    ("muzzle", r"\b(suppressor|silencer|moderator|can)\b", "suppressor"),
-    ("muzzle", r"", "brake"),
-    ("light", r"", "light"),
-    ("grip", r"\b(vertical|foregrip|handstop|fore grip)\b", "vertical_grip"),
-    ("stock", r"\b(fixed|a2|precision)\b", "stock_fixed"),
-    ("stock", r"", "stock_collapsible"),
-    ("magazine", r"", "magazine_30"),
-)
-CATEGORIES = {"optic": ("optic", "sight", "scope", "red dot"), "muzzle": ("muzzle", "brake", "compensator", "suppressor"),
-              "light": ("light",), "grip": ("grip", "foregrip"), "stock": ("stock",), "magazine": ("magazine", "mag")}
 
 
 @lru_cache(maxsize=1)
-def index():
-    path = ROOT / "ar15" / "index.json"
-    return json.loads(path.read_text()) if path.exists() else {"bases": {}, "parts": {}}
+def platforms():
+    """{folder: index}, in folder order (the first platform that matches a product wins)."""
+    return {path.parent.name: json.loads(path.read_text()) for path in sorted(ROOT.glob("*/index.json"))}
+
+
+def _entries():
+    for folder, index in platforms().items():
+        for entry in [*index["bases"].values(), *index["parts"].values()]:
+            yield folder, entry
 
 
 def model_id(sha256: str):
@@ -47,9 +38,9 @@ def model_id(sha256: str):
 
 @lru_cache(maxsize=None)
 def data(sha256: str) -> bytes | None:
-    for entry in [*index()["bases"].values(), *index()["parts"].values()]:
+    for folder, entry in _entries():
         if entry["sha256"] == sha256:
-            blob = (ROOT / "ar15" / entry["file"]).read_bytes()
+            blob = (ROOT / folder / entry["file"]).read_bytes()
             if len(blob) != entry["size_bytes"] or hashlib.sha256(blob).hexdigest() != sha256:
                 return None
             return blob
@@ -57,7 +48,7 @@ def data(sha256: str) -> bytes | None:
 
 
 def by_id(model):
-    for entry in [*index()["bases"].values(), *index()["parts"].values()]:
+    for _, entry in _entries():
         if model_id(entry["sha256"]) == model:
             return data(entry["sha256"])
     return None
@@ -69,40 +60,56 @@ def _text(product):
                                     attributes.get("platform"), attributes.get("type")) if v)
 
 
-def _row(product, entry):
+def _listed(category, words):
+    category = str(category or "").lower()
+    return any(word in category for word in words)
+
+
+def _row(product, folder, entry):
     return {"id": model_id(entry["sha256"]), "product_id": product.get("sku") or product.get("id"),
-            "library": True, "info_points": [],
+            "library": True, "platform": folder, "info_points": [],
             "report": {"sha256": entry["sha256"], "size_bytes": entry["size_bytes"],
                        "anchors": entry["anchors"], "dimensions_mm": entry["size_mm"]},
             "mounts_on": entry.get("mounts_on")}
 
 
+def _base(product, index):
+    bases = index["bases"]
+    if any("barrel_in" in entry for entry in bases.values()):
+        attributes = product.get("attributes") or {}
+        length = attributes.get("barrel_length_in")
+        if length is None:
+            found = LENGTH.search(str(product.get("name") or ""))
+            length = found.group(1) if found else bases[index["default"]]["barrel_in"]
+        try:
+            length = float(length)
+        except (TypeError, ValueError):
+            return bases[index["default"]]
+        return min(bases.values(), key=lambda entry: abs(entry["barrel_in"] - length))
+    name = str(product.get("name") or "")
+    return next((entry for entry in bases.values()
+                 if entry.get("words") and re.search(entry["words"], name, re.IGNORECASE)), bases[index["default"]])
+
+
 def centre(product):
-    """The library base for a platform product, by its barrel length (16 in when unknown)."""
-    bases = index()["bases"]
-    if not bases or not PLATFORM.search(_text(product)):
+    """The library base for a product on a shipped platform, or None."""
+    for folder, index in platforms().items():
+        match = index["match"]
+        if ((match.get("words") and re.search(match["words"], _text(product), re.IGNORECASE))
+                or _listed(product.get("category"), match.get("categories") or [])):
+            return _row(product, folder, _base(product, index))
+    return None
+
+
+def part(product, parent):
+    """The library part that shows an accessory on a library base, by its category and name."""
+    if not (parent and parent.get("library")) or parent.get("platform") not in platforms():
         return None
-    attributes = product.get("attributes") or {}
-    length = attributes.get("barrel_length_in")
-    if length is None:
-        found = LENGTH.search(str(product.get("name") or ""))
-        length = found.group(1) if found else 16
-    try:
-        length = float(length)
-    except (TypeError, ValueError):
-        length = 16.0
-    key = min(bases, key=lambda k: abs(float(k) - length))
-    return _row(product, bases[key])
-
-
-def part(product):
-    """The library part that shows an accessory, by its category and name."""
-    parts = index()["parts"]
-    category = str(product.get("category") or "").lower()
-    name = str(product.get("name") or "").lower()
-    for group, words, kind in PARTS:
-        if kind in parts and any(w in category for w in CATEGORIES[group]) and (not words or re.search(words, name)):
-            return _row(product, parts[kind])
+    name = str(product.get("name") or "")
+    for entry in platforms()[parent["platform"]]["parts"].values():
+        if _listed(product.get("category"), entry["categories"]) and (
+                not entry["words"] or re.search(entry["words"], name, re.IGNORECASE)):
+            return _row(product, parent["platform"], entry)
     return None
 
 

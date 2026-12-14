@@ -41,3 +41,12 @@ def test_a_brand_style_changes_the_look_not_the_fitting_points(tmp_path, built):
     assert short["base"]["size_mm"][0] < standard["base"]["size_mm"][0] - 100
     assert set(short["base"]["anchors"]) == set(standard["base"]["anchors"])
     assert json.loads((tmp_path / "manifest.json").read_text())["brand"] == "Example"
+
+
+def test_compact_platform_base_and_parts_are_closed_models(tmp_path):
+    from forge import parametric_compact
+    for name, solids in [("base", parametric_compact.base_parts(parametric_compact.DEFAULT_STYLE)),
+                         *((kind, parametric_compact.part_solids(kind)) for kind in parametric_compact.PARTS)]:
+        parametric_ar.to_glb(solids, parametric_compact.DEFAULT_STYLE["colors"], tmp_path / f"{name}.glb")
+        scene = trimesh.load(tmp_path / f"{name}.glb")
+        assert scene.geometry and all(g.is_watertight and g.volume > 0 for g in scene.geometry.values()), name
