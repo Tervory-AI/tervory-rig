@@ -18,8 +18,9 @@ const loader = fs.readdirSync(path.join(bundle, 'assets')).find(name => /^loader
 const assembly = () => ({available: true, valid_until: Date.now() / 1000 + 3600, photo: null,
   models: [{role: 'centre', id, product_id: 'box', url: `/v1/rig/3d/assets/${id}`, sha256, size_bytes: model.length}],
   total: {amount: 100, currency: 'USD'}, options: {}, finishes: []});
+// The page is a constant; the server maps current-loader.js to the hashed loader file.
 const page = `<!doctype html><meta name="viewport" content="width=device-width"><div id="v" style="width:100vw;height:80vh"></div>
-<script type="module">import {n as Client, t as mount} from '/3d/assets/${loader}';
+<script type="module">import {n as Client, t as mount} from '/3d/assets/current-loader.js';
 mount(document.getElementById('v'), new Client(location.origin, '${key}'), {product: 'box'}).then(() => { window.mounted = true; });</script>`;
 const server = http.createServer((req, res) => {
   const json = body => { res.setHeader('Content-Type', 'application/json'); res.end(JSON.stringify(body)); };
@@ -32,7 +33,8 @@ const server = http.createServer((req, res) => {
     if (req.url === `/v1/rig/3d/assets/${id}`) { res.writeHead(200, {'Content-Type': 'model/gltf-binary'}); res.end(model); return; }
     res.writeHead(404); res.end(); return;
   }
-  const filename = path.resolve(bundle, req.url.replace(/^\/3d\//, '').split('?')[0]);
+  const asked = req.url.replace(/^\/3d\//, '').split('?')[0];
+  const filename = path.resolve(bundle, asked === 'assets/current-loader.js' ? path.join('assets', loader) : asked);
   if (!filename.startsWith(bundle + path.sep) || !fs.existsSync(filename)) { res.writeHead(404); res.end(); return; }
   const types = {'.js': 'text/javascript', '.wasm': 'application/wasm', '.css': 'text/css'};
   res.writeHead(200, {'Content-Type': types[path.extname(filename)] || 'application/octet-stream'}); res.end(fs.readFileSync(filename));
