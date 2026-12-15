@@ -1,0 +1,8 @@
+.neutral-embed { width: 100%; height: 100%; }
+.neutral-embed canvas { display: block; width: 100%; height: 100%; touch-action: none; }
+.neutral-embed canvas:focus-visible { outline: 3px solid #987127; outline-offset: -4px; }
+.embed-card { border: 1px solid #d2d2c9; border-radius: 16px; overflow: hidden; background: #e9e6df; }
+.embed-controls { display: flex; gap: 8px; flex-wrap: wrap; padding: 16px; }
+#embed-host { width: 100%; height: 420px; }
+#embed-host.compact { width: 70%; height: 300px; margin: auto; }
+.embed-caption { padding: 0 16px 16px; line-height: 1.5; font-size: 13px; }

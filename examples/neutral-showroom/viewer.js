@@ -3,7 +3,7 @@ import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 
 // This preview only constructs these ordinary objects; it accepts no asset URLs.
-export function createShowroom(host, onUnavailable) {
+export function createShowroom(host, onUnavailable, { describedBy = 'keyboard-help' } = {}) {
   const scene = new THREE.Scene();
   scene.background = new THREE.Color('#e9e6df');
   const camera = new THREE.PerspectiveCamera(34, 1, 0.1, 30);
@@ -145,7 +145,7 @@ export function createShowroom(host, onUnavailable) {
     renderer.shadowMap.type = THREE.PCFShadowMap;
     renderer.domElement.tabIndex = 0;
     renderer.domElement.setAttribute('role', 'img');
-    renderer.domElement.setAttribute('aria-describedby', 'keyboard-help');
+    renderer.domElement.setAttribute('aria-describedby', describedBy);
     renderer.domElement.setAttribute('aria-keyshortcuts', 'ArrowLeft ArrowRight ArrowUp ArrowDown + - Home');
     host.append(renderer.domElement);
     renderer.domElement.addEventListener('webglcontextlost', contextLost);
@@ -196,7 +196,7 @@ export function createShowroom(host, onUnavailable) {
     select('lamp');
     resize();
     return {
-      select, reset, dispose, zoom,
+      select, reset, dispose, zoom, resize,
       rotate() { if (!disposed) { objects.rotation.y += Math.PI / 8; invalidate(); } },
     };
   } catch (error) {

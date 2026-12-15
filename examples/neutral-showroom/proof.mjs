@@ -4,6 +4,7 @@ import { createHash } from 'node:crypto';
 import { createRequire } from 'node:module';
 import { execFileSync } from 'node:child_process';
 import { serve } from './serve.mjs';
+import { instrumentWebGL } from './proof-tools.mjs';
 
 const require = createRequire(new URL('../../scripts/browser-check/package.json', import.meta.url));
 const { chromium } = require('playwright');
@@ -13,7 +14,7 @@ const server = await serve();
 const base = `http://127.0.0.1:${server.address().port}`;
 let browser;
 const report = { head: execFileSync('git', ['rev-parse', 'HEAD']).toString().trim(), sourceHashes: {}, viewports: [] };
-for (const file of ['viewer.js', 'main.js', 'style.css', 'index.html', 'serve.mjs', 'proof.mjs']) {
+for (const file of ['viewer.js', 'main.js', 'style.css', 'index.html', 'serve.mjs', 'proof.mjs', 'proof-tools.mjs']) {
   report.sourceHashes[file] = createHash('sha256').update(await readFile(new URL(file, import.meta.url))).digest('hex');
 }
 try {
@@ -29,45 +30,7 @@ try {
     page.on('pageerror', (error) => errors.push(error.message));
     page.on('request', (request) => requests.push(request.url()));
     await page.route('**/*', (route) => route.request().url().startsWith(base + '/') ? route.continue() : route.abort());
-    await page.addInitScript(() => {
-      const resources = new Map();
-      let draws = 0, clears = 0, activeObservers = 0;
-      for (const prototype of [WebGLRenderingContext.prototype, WebGL2RenderingContext.prototype]) {
-        for (const type of ['Buffer', 'Texture', 'Framebuffer', 'Renderbuffer', 'Program', 'Shader']) {
-          const create = prototype[`create${type}`], remove = prototype[`delete${type}`];
-          prototype[`create${type}`] = function (...args) {
-            const resource = create.apply(this, args);
-            if (resource) resources.set(resource, { type, context: this });
-            return resource;
-          };
-          prototype[`delete${type}`] = function (resource) {
-            resources.delete(resource);
-            return remove.call(this, resource);
-          };
-        }
-        for (const name of ['drawArrays', 'drawElements']) {
-          const original = prototype[name];
-          prototype[name] = function (...args) { draws++; return original.apply(this, args); };
-        }
-        const clear = prototype.clear;
-        prototype.clear = function (...args) { clears++; return clear.apply(this, args); };
-      }
-      const Observer = window.ResizeObserver;
-      window.ResizeObserver = class extends Observer {
-        constructor(callback) { super(callback); this.active = false; }
-        observe(...args) { if (!this.active) { activeObservers++; this.active = true; } return super.observe(...args); }
-        disconnect() { if (this.active) activeObservers--; this.active = false; super.disconnect(); }
-      };
-      window.proof = () => ({
-        resources: [...resources.values()].filter(({ context }) => !context.isContextLost()).map(({ type }) => type),
-        // Three r160's four renderer fallback textures are released by context loss.
-        undeleted: [...resources.values()].map(({ type }) => type),
-        draws, clears, activeObservers,
-      });
-      window.settleFrames = async () => {
-        for (let i = 0; i < 6; i++) await new Promise(requestAnimationFrame);
-      };
-    });
+    await page.addInitScript(instrumentWebGL);
     await page.goto(base);
     await page.locator('#viewport[data-state=ready]').waitFor();
     await page.waitForFunction(() => window.proof().draws > 0);

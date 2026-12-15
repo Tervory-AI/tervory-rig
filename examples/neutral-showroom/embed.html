@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Neutral asset embed · Integration example</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="/style.css">
+  <link rel="stylesheet" href="/embed.css">
+  <script type="module" src="/embed-example.js"></script>
+</head>
+<body>
+  <main>
+    <header><span class="wordmark">FORM / LIGHT</span><a href="/">Showroom</a></header>
+    <section class="intro"><p class="eyebrow">EMBED INTEGRATION</p><h1>A preview in your layout.</h1><p>One reusable lighting module. Two ordinary objects.</p></section>
+    <section class="embed-card" aria-label="Embedded ordinary object">
+      <div class="embed-controls" role="group" aria-label="Embed lifecycle controls">
+        <button id="mount">Mount preview</button><button id="replace">Swap to chair</button><button id="resize">Resize container</button><button id="unmount">Unmount preview</button>
+      </div>
+      <div id="embed-host"></div>
+      <div class="embed-caption"><p id="embed-status" role="status">Unmounted</p><p>Tab to the preview: arrows orbit, + / − zoom, Home resets.</p><a href="/embed-guide">Usage guide</a></div>
+    </section>
+  </main>
+</body>
+</html>

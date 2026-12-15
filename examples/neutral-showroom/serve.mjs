@@ -9,14 +9,22 @@ const directory = fileURLToPath(new URL('.', import.meta.url));
 
 // Bundle from the existing lockfile, into memory; serve only these preview files.
 export async function serve(port = 0) {
-  const bundle = await build({
-    entryPoints: [`${directory}main.js`], bundle: true, write: false, format: 'esm',
+  const bundleEntry = (name, external = []) => build({
+    entryPoints: [`${directory}${name}`], bundle: true, write: false, format: 'esm', external,
     nodePaths: [fileURLToPath(new URL('../../scripts/browser-check/node_modules', import.meta.url))],
   });
+  const [bundle, embed, example] = await Promise.all([
+    bundleEntry('main.js'), bundleEntry('embed.js'), bundleEntry('embed-example.js', ['./embed.js']),
+  ]);
   const files = new Map([
     ['/', ['text/html', await readFile(`${directory}index.html`)]],
     ['/style.css', ['text/css', await readFile(`${directory}style.css`)]],
     ['/main.js', ['text/javascript', bundle.outputFiles[0].contents]],
+    ['/embed/', ['text/html', await readFile(`${directory}embed.html`)]],
+    ['/embed.js', ['text/javascript', embed.outputFiles[0].contents]],
+    ['/embed-example.js', ['text/javascript', example.outputFiles[0].contents]],
+    ['/embed.css', ['text/css', await readFile(`${directory}embed.css`)]],
+    ['/embed-guide', ['text/plain; charset=utf-8', await readFile(`${directory}EMBED.md`)]],
   ]);
   const server = createServer((request, response) => {
     const file = files.get(new URL(request.url, 'http://localhost').pathname);

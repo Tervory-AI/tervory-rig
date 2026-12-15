@@ -4,6 +4,9 @@ A standalone local WebGL study using procedural **table lamp** and **chair**
 fixtures. It has no model loader, upload, catalogue, configurator, provider API,
 or production route. All changes for this feature live in this directory.
 
+For integration, see the [neutral asset embed usage guide](EMBED.md) and the local
+`/embed/` example with explicit mount, resize, replace and unmount lifecycle.
+
 From the repository root:
 
 ```sh
@@ -12,8 +15,8 @@ node examples/neutral-showroom/serve.mjs
 ```
 
 Open `http://127.0.0.1:8036/` on the selected cloud computer. `PORT` overrides
-8036. The server binds loopback and serves only the page, stylesheet and in-memory
-bundle. It does not expose the repository. Use the platform's authenticated
+8036. The server binds loopback and serves only allowlisted showroom/embed pages,
+stylesheets, in-memory bundles and the embed usage guide. It does not expose the repository. Use the platform's authenticated
 preview/forwarding controls for remote access; this is not a deployment.
 
 The existing browser-check lock supplies Three.js 0.160.0, esbuild and Playwright.
