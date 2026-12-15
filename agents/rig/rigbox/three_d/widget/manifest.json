@@ -1,0 +1,21 @@
+{
+  "APACHE-2.0-LICENSE.txt": "3ddf9be5c28fe27dad143a5dc76eea25222ad1dd68934a047064e56ed2fa40c5",
+  "BASIS-NOTICE.md": "930b11bbbb742b2525491b0964f0462d63d8b21383c0623ec4c98c43d53723c6",
+  "MESHOPT-LICENSE.txt": "e4a26033e3551fb2722888949fbb41e77aee628e8e8f04dcffeee301aa7e5634",
+  "THREE-LICENSE.txt": "852e0e8699169bf9f6fdc6bda3e682d078dcbc738b5d33e74df594721bff271d",
+  "assets/basis/basis_transcoder.js": "48a0ef319a28bf0224ee88ded34f74eaf97c175bba9eb18b47fb9720510ad6c4",
+  "assets/basis/basis_transcoder.wasm": "79ae97d781e10a566659c689b7bb1de91726453f55f9f5e3bcc07a4e3904070f",
+  "assets/frame-B2K0Rfq-.js": "5c03a00e1e530a38f2fcc9c2d1ac5b2cc2505969d995cfc1bb564b9f6daca294",
+  "assets/loader-CMWxrTla.js": "cf21824027d45a0b3367a6533a0969524504fa07b0339b1751f04fabf94b85ec",
+  "assets/viewer-BhIrkf1h.js": "6fe2d4c23f1d59e4c70a0adf2a84cbdd02cccbb3fd28bcdee25186654b1b6fb2",
+  "index.html": "5565e4c5c6ff5c5bfc1c618f03b2a034546b2daf27e1351b056a400df9875810",
+  "index.js": "cb1c5d5a9a31476e18014b48f8293e8905d2b285b998bbbcc28bc360b0838894",
+  "preview/basis/basis_transcoder.js": "48a0ef319a28bf0224ee88ded34f74eaf97c175bba9eb18b47fb9720510ad6c4",
+  "preview/basis/basis_transcoder.wasm": "79ae97d781e10a566659c689b7bb1de91726453f55f9f5e3bcc07a4e3904070f",
+  "preview/runtime.js": "56231a74844b08f5a1004c1c68fc9f49cf5d71d5e10eb878424a7fba29a02a84",
+  "preview/runtime.sha256": "d38a8ed24d10b60393d7af0a1f72a864c8423ff1b93b6676c5b1dd199b253a99",
+  "terminal-runtime.js": "1033ca4f5b3e6b986310122d7f04fd85b6819628e897038c5f9002d713dfc5b8",
+  "terminal.css": "ea89d5b6aa3b84a9ce01d3903cc9e3fd81eef218f1de3668afb594f4d330758d",
+  "terminal.js": "8646e798403670a5fb4234b7e65eb1f16ce3ffa38e66fbbb515bf0565ebcb668",
+  "widget-entry.js": "792daf0276c1d8eb1075c8546ae749a55ac1994295e7c9883850e9b01e0b457a"
+}

@@ -29,7 +29,10 @@ const server = http.createServer((req,res) => {
   if(req.url.startsWith('/v1/')) {
     if(req.headers['x-rig-key'] !== key || deny) {res.writeHead(403);res.end();return;}
     if(req.url.endsWith('/events')) {
-      res.writeHead(200,{'Content-Type':'text/event-stream','Cache-Control':'no-store'});clients.add(res);res.write(packet());req.on('close',()=>clients.delete(res));return;
+      res.writeHead(200,{'Content-Type':'text/event-stream','Cache-Control':'no-store'});clients.add(res);res.write(packet());
+      // Match the service's keepalive while native software rendering is busy.
+      const heartbeat = setInterval(()=>res.write(': keepalive\n\n'),1000);
+      req.on('close',()=>{clearInterval(heartbeat);clients.delete(res);});return;
     }
     if(req.url.startsWith('/v1/rig/3d/terminal/completed?')) {
       const before = new URL(req.url,'http://offline.invalid').searchParams.get('before');
@@ -55,7 +58,9 @@ try {
     // Keep the full CSS viewport/touch targets while bounding software-GPU raster
     // work on shared CI runners. Real WebGL/texture/RAF assertions remain below.
     const context = await browser.newContext({viewport,hasTouch:true,deviceScaleFactor:.5});
-    await context.route('**/*',route=>route.request().url().startsWith(url) ? route.continue() : route.abort());
+    // KTX2 decoders and embedded images use this page's blob URLs. They are
+    // local resources, and blocking the decoder worker leaves GLTFLoader pending.
+    await context.route('**/*',route=>[url+'/', 'blob:'+url+'/'].some(prefix=>route.request().url().startsWith(prefix)) ? route.continue() : route.abort());
     const page = await context.newPage(), errors=[];
     // Only Date is controlled: keep native RAF/touch scheduling for real WebGL.
     await page.clock.setFixedTime(new Date());

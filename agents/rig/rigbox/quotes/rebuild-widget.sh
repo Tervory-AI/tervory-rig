@@ -11,6 +11,8 @@ git fetch --depth 1 https://github.com/Tervory-USA/tervory-rig.git f382f8da90944
 git checkout --detach FETCH_HEAD
 git apply --unidiff-zero "$repo_root/docs/rig/widget-source.patch"
 git apply "$repo_root/docs/rig/widget-info-points.patch"
+git apply "$repo_root/docs/rig/widget-lighting.patch"
+cp "$repo_root/agents/rig/rigbox/three_d/studio-lighting.mjs" widget/src/three/studio-lighting.mjs
 npm ci --no-audit --no-fund
 npm run build
 npx vitest run
@@ -23,3 +25,9 @@ three_widget=$(cd -- "$root/../three_d/widget" && pwd)
 cp "$three_widget/index.html" "$build_dir/terminal-index.html"
 node widget/src/three/package-widget.mjs "$three_widget"
 cp "$build_dir/terminal-index.html" "$three_widget/index.html"
+
+cp widget/src/three/runtime.sha256 "$three_widget/preview/runtime.sha256"
+cd "$repo_root"
+npm ci --prefix scripts/browser-check --ignore-scripts --no-audit --no-fund --cache "$build_dir/npm-cache"
+node scripts/build-terminal.mjs
+node scripts/widget-integrity.mjs --write

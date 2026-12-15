@@ -1,0 +1,187 @@
+diff --git a/widget/src/three/runtime-source.mjs b/widget/src/three/runtime-source.mjs
+index a7245a3..c5aaa12 100644
+--- a/widget/src/three/runtime-source.mjs
++++ b/widget/src/three/runtime-source.mjs
+@@ -1,3 +1,4 @@
++import { studioLighting, disposeStudioRenderer } from "./studio-lighting.mjs";
+ import { modelInfoPoints } from "./info-points.mjs";
+ import * as THREE from "three";
+ import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+@@ -14,8 +15,8 @@ export async function createStage(canvas, models, payloads, reducedMotion, assem
+   const card = globalThis.getComputedStyle(canvas).getPropertyValue("--rig-card").trim() || "#f4f6fb";
+   renderer.setClearColor(card, 1);
+   const scene = new THREE.Scene();
+-  scene.add(new THREE.HemisphereLight(0xffffff, 0x536177, 3));
+-  const light = new THREE.DirectionalLight(0xffffff, 4); light.position.set(1, 2, 3); scene.add(light);
++  let spin = false, destroyed = false, last = 0, frame = 0;
++  const studio = studioLighting(renderer, scene, () => { last = 0; requestRender(); });
+   const camera = new THREE.PerspectiveCamera(35, 1, 0.001, 20); camera.position.set(0.42, 0.28, 0.55);
+   const controls = new OrbitControls(camera, canvas);
+   controls.enableDamping = false; controls.minDistance = 0.2; controls.maxDistance = 2;
+@@ -63,11 +64,20 @@ export async function createStage(canvas, models, payloads, reducedMotion, assem
+       }
+     }
+   } catch (error) {
+-    controls.dispose(); textures.dispose(); renderer.dispose(); throw error;
++    studio.dispose();
++    scene.traverse(obj => {
++      obj.geometry?.dispose();
++      for (const material of [].concat(obj.material || [])) {
++        for (const value of Object.values(material)) if (value?.isTexture) value.dispose();
++        material.dispose();
++      }
++    });
++    controls.dispose(); textures.dispose(); disposeStudioRenderer(renderer); throw error;
+   }
+   const single = objects.length === 1 && !models[0].mount ? objects[0].object : null;
+   let info = modelInfoPoints(canvas, camera, single, models[0]?.info_points);
+-  const render = () => { renderer.render(scene, camera); info.update(); };
++  studio.fit(objects.map(item => item.object));
++  const render = () => { if (!destroyed && !studio.lost) { renderer.render(scene, camera); info.update(); } };
+   // The build comes together in front of the shopper: each new part starts out along
+   // its mounting direction and slides onto its anchor, one after another.
+   const STEP = 380, TRAVEL = 0.16;
+@@ -84,7 +94,7 @@ export async function createStage(canvas, models, payloads, reducedMotion, assem
+     let moving = false;
+     for (const item of arriving) {
+       if (item.arrive.done) continue;
+-      const t = Math.min(Math.max((now - opened - item.arrive.start) / STEP, 0), 1);
++      const t = reducedMotion ? 1 : Math.min(Math.max((now - opened - item.arrive.start) / STEP, 0), 1);
+       if (t > 0) item.object.visible = true;
+       const eased = 1 - Math.pow(1 - t, 3);
+       item.object.position.copy(item.origin).addScaledVector(item.direction, TRAVEL * (1 - eased) + offset);
+@@ -94,24 +104,34 @@ export async function createStage(canvas, models, payloads, reducedMotion, assem
+   };
+   const resize = () => {
+     const { width, height } = canvas.getBoundingClientRect();
+-    if (width && height) { renderer.setSize(width, height, false); camera.aspect = width / height; camera.updateProjectionMatrix(); render(); }
++    if (width && height && !destroyed) {
++      renderer.setPixelRatio(Math.min(globalThis.devicePixelRatio || 1, 2));
++      renderer.setSize(width, height, false); camera.aspect = width / height; camera.updateProjectionMatrix(); requestRender();
++    }
+   };
+-  const observer = new globalThis.ResizeObserver(resize); observer.observe(canvas);
+-  controls.addEventListener("change", render); resize();
+-  let spin = false, destroyed = false, last = 0, frame = 0;
+-  const tick = (now) => {
+-    if (destroyed) return;
++  function requestRender() {
++    if (destroyed || studio.lost || canvas.ownerDocument.hidden || session || frame) return;
++    frame = globalThis.requestAnimationFrame(tick);
++  }
++  function tick(now) {
++    frame = 0;
++    if (destroyed || studio.lost || canvas.ownerDocument.hidden || session) return;
++    const moving = arriving.some(item => !item.arrive.done);
+     const building = settle(now);
++    if (moving) studio.updateShadow();
++    if (!building && spin && !reducedMotion && last && now - last < 1000 / 30) { requestRender(); return; }
+     if (spin && !reducedMotion) {
+-      camera.position.applyAxisAngle(new THREE.Vector3(0,1,0), Math.min((now - last) / 1000, 0.05) * 0.18);
+-      controls.update(); render();
+-    } else if (building || arriving.some((item) => item.arrive.done && !item.arrive.shown)) {
+-      for (const item of arriving) if (item.arrive.done) item.arrive.shown = true;
+-      render();
++      camera.position.applyAxisAngle(new THREE.Vector3(0,1,0), Math.min((now - (last || now)) / 1000, 0.05) * 0.18);
++      controls.update();
+     }
+-    last = now; frame = globalThis.requestAnimationFrame(tick);
+-  };
+-  frame = globalThis.requestAnimationFrame(tick);
++    render();
++    last = now;
++    if (building || (spin && !reducedMotion)) requestRender();
++  }
++  const visibility = () => { globalThis.cancelAnimationFrame(frame); frame = 0; last = 0; requestRender(); };
++  canvas.ownerDocument.addEventListener("visibilitychange", visibility);
++  const observer = new globalThis.ResizeObserver(resize); observer.observe(canvas);
++  controls.addEventListener("change", requestRender);
+   // Store-defined finishes (for example a coating colour) change only the
+   // centre product's materials. Originals are kept so "Original" restores them.
+   const originals = new Map();
+@@ -145,6 +165,7 @@ export async function createStage(canvas, models, payloads, reducedMotion, assem
+   // Phone AR, Android: WebXR "immersive-ar" with a hit test. The model keeps
+   // its real size (glTF metres) and is placed where the shopper taps.
+   let session = null;
++  resize();
+   const arPlace = async (overlay, onEnd) => {
+     const xr = globalThis.navigator?.xr;
+     if (!xr || !(await xr.isSessionSupported("immersive-ar"))) throw new Error("AR is not supported on this device");
+@@ -158,6 +179,7 @@ export async function createStage(canvas, models, payloads, reducedMotion, assem
+       new THREE.MeshBasicMaterial({ color: 0xffffff }));
+     reticle.matrixAutoUpdate = false; reticle.visible = false; scene.add(reticle);
+     const saved = { clear: renderer.getClearAlpha(), position: camera.position.clone(), quaternion: camera.quaternion.clone() };
++    studio.ground(false);
+     renderer.setClearColor(card, 0); renderer.xr.enabled = true; renderer.xr.setReferenceSpaceType("local-floor");
+     await renderer.xr.setSession(session);
+     const viewer = await session.requestReferenceSpace("viewer");
+@@ -178,7 +200,7 @@ export async function createStage(canvas, models, payloads, reducedMotion, assem
+       for (const item of objects) if (!item.nested) scene.attach(item.object);
+       scene.remove(product, reticle); reticle.geometry.dispose(); reticle.material.dispose();
+       renderer.setClearColor(card, saved.clear); camera.position.copy(saved.position); camera.quaternion.copy(saved.quaternion);
+-      controls.update(); resize(); onEnd?.();
++      studio.ground(true); controls.update(); resize(); onEnd?.();
+     }, { once: true });
+   };
+   // Phone AR, iPhone/iPad: AR Quick Look reads a USDZ. It is made here from the
+@@ -188,9 +210,10 @@ export async function createStage(canvas, models, payloads, reducedMotion, assem
+     for (const item of objects) item.object.position.copy(item.origin);
+     scene.updateMatrixWorld(true);
+     try {
++      studio.detach();
+       const bytes = await new USDZExporter().parse(scene, { quickLookCompatible: true });
+       return new globalThis.Blob([bytes], { type: "model/vnd.usdz+zip" });
+-    } finally { render(); }
++    } finally { studio.attach(); render(); }
+   };
+   return {
+     pickPoint: (...args) => info.pickPoint(...args),
+@@ -198,16 +221,20 @@ export async function createStage(canvas, models, payloads, reducedMotion, assem
+     explode(value) {
+       offset = value ? 0.12 : 0;
+       for (const item of objects) { item.object.position.copy(item.origin).addScaledVector(item.direction, offset); item.object.visible = true; if (item.arrive) item.arrive.done = true; }
+-      render();
++      studio.updateShadow(); render();
+     },
+     building() { return arriving.some((item) => !item.arrive.done); },
+     rotate(amount) { camera.position.applyAxisAngle(new THREE.Vector3(0,1,0), amount); controls.update(); render(); },
+     zoom(factor) { const distance = THREE.MathUtils.clamp(camera.position.length() * factor, 0.2, 2); camera.position.setLength(distance); controls.update(); render(); },
+-    attract(value) { spin = value; },
+-    reduced(value) { reducedMotion = value; },
++    attract(value) { spin = value; requestRender(); },
++    reduced(value) { reducedMotion = value; requestRender(); },
+     positions() { return objects.map((item) => ({ role: item.role, position: item.object.position.toArray() })); },
+     dispose(loseContext = true) {
++      if (destroyed) return;
+       info.dispose();
++      studio.dispose();
++      canvas.ownerDocument.removeEventListener("visibilitychange", visibility);
++      controls.removeEventListener("change", requestRender);
+       destroyed = true; session?.end(); globalThis.cancelAnimationFrame(frame); observer.disconnect(); controls.dispose();
+       scene.traverse((obj) => {
+         obj.geometry?.dispose();
+@@ -217,7 +244,7 @@ export async function createStage(canvas, models, payloads, reducedMotion, assem
+           material.dispose();
+         }
+       });
+-      textures.dispose(); renderer.dispose(); if (loseContext) renderer.forceContextLoss();
++      textures.dispose(); disposeStudioRenderer(renderer, loseContext);
+     },
+   };
+ }
+diff --git a/widget/src/three/viewer.ts b/widget/src/three/viewer.ts
+index f7a21a7..a969850 100644
+--- a/widget/src/three/viewer.ts
++++ b/widget/src/three/viewer.ts
+@@ -221,9 +221,10 @@ export async function mountViewer(host: HTMLElement, client: ThreeClient, initia
+   root.addEventListener("input", activity, options);
+   root.addEventListener("change", activity, options);
+   canvas.addEventListener("keydown", (event) => {
++    if (event.altKey || event.ctrlKey || event.metaKey) return;
+     const actions: Record<string, () => void> = { ArrowLeft: () => stage?.rotate(-0.25), ArrowRight: () => stage?.rotate(0.25),
+       "+": () => stage?.zoom(0.85), "=": () => stage?.zoom(0.85), "-": () => stage?.zoom(1.15) };
+-    if (actions[event.key]) { event.preventDefault(); actions[event.key](); }
++    if (actions[event.key]) { event.preventDefault(); if (!event.repeat) actions[event.key](); }
+   }, options);
+   media.addEventListener("change", () => stage?.reduced(media.matches), options);
+   if (kiosk) {

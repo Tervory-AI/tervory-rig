@@ -62,3 +62,12 @@ def test_packaged_info_point_tap_and_model_local_pick():
         page.evaluate('stage.dispose()')
         assert pin.count() == 0
         browser.close()
+
+
+def test_shipped_studio_lighting_lifecycle_in_chromium():
+    import subprocess
+
+    root = Path(__file__).resolve().parents[1]
+    result = subprocess.run(['node', 'tests/fixtures/rig_three_d/studio-lighting-browser.mjs'], cwd=root,
+                            capture_output=True, text=True, timeout=300)
+    assert result.returncode == 0, result.stdout + result.stderr
