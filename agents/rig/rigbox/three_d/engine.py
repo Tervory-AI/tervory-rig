@@ -17,6 +17,7 @@ from rigbox.logic import _tiers, fitting_parts, public_product, reprice, rule_ma
 from rigbox.service import RigError
 from .contracts import Assembly, Finishes, Job, Report, Review, STUDIO_TYPES
 from .forge import photo_sources
+from . import library
 
 
 log = logging.getLogger(__name__)
@@ -270,7 +271,8 @@ class Engine:
             if sku in choices:
                 chained[role]["product"] = choices[sku]
         setup = keep_chain(reprice(setup, products), setup)
-        model = await self.store.approved(tenant, request.product_id)
+        # A store's own approved model wins; Rig's shipped platform library fills in.
+        model = await self.store.approved(tenant, request.product_id) or library.centre(centre)
         base = {"sample": self.sample, "setup": setup, "total": setup["total"],
                 "product_id": request.product_id, "photo": photo_url(centre.get("image_url") or ""),
                 "valid_until": int(time.time()) + 300, "options": {}}
@@ -283,7 +285,7 @@ class Engine:
         for part in setup["parts"][1:]:
             sku, role = part["product"]["id"], part["role"]
             parent_role, parent, parent_model = placed.get(part.get("mounts_on") or request.product_id, (None, None, None))
-            asset = await self.store.approved(tenant, sku)
+            asset = await self.store.approved(tenant, sku) or library.part(by_sku.get(sku) or part["product"], parent_model)
             mount = await self._mount(tenant, sku, parent, parent_model, asset) if parent else None
             # A missing/unreviewed part model uses photos for the whole setup;
             # never silently display a misleading incomplete assembly.
@@ -300,7 +302,7 @@ class Engine:
                               if row["category"] == part["product"]["category"]}
             options = []
             for other, row in candidates.items():
-                other_asset = await self.store.approved(tenant, other)
+                other_asset = await self.store.approved(tenant, other) or library.part(by_sku.get(other) or row, parent_model)
                 if await self._mount(tenant, other, parent, parent_model, other_asset):
                     options.append({"id": other, "name": row["name"]})
             base["options"][role] = options
@@ -312,20 +314,25 @@ class Engine:
         if not asset:
             return None
         rows = await self.store.mounts(tenant, sku, centre["sku"], centre.get("family", ""))
+        fitted = False
         for row in rows:
             rule = row["rule"] if not isinstance(row["rule"], str) else json.loads(row["rule"])
             if not rule_matches(rule, centre.get("attributes", {})):
                 continue
-            mapping = row["mount_points"]
+            fitted = True
+            mapping = row["mount_points"] or {}
             parent, child = mapping.get("centre"), mapping.get("part")
             if parent in model["report"]["anchors"] and child in asset["report"]["anchors"]:
                 return {"parent": parent, "child": child,
                         "parent_anchor": model["report"]["anchors"][parent],
                         "part_anchor": asset["report"]["anchors"][child]}
-        return None
+        # An approved fit between two library models uses the platform's standard point.
+        return library.mount(model, asset) if fitted else None
 
     async def _public(self, tenant, row, role, mount):
         model = self.public_model(row, role, mount)
+        if row.get("library"):
+            return model  # Shipped inside Rig and served by Rig's own asset route.
         if await self._publish(tenant, row):
             # Served from Cloudflare's edge and the browser cache: the base product is
             # downloaded once, and a swap only fetches the part that changed.
@@ -341,6 +348,9 @@ class Engine:
 
     async def asset(self, tenant, job_id, *, preview=False):
         await self.require(tenant)
+        shipped = library.by_id(job_id)
+        if shipped is not None:
+            return shipped
         row = await self.store.job(tenant, job_id)
         if not row or row["status"] not in ({"draft", "approved"} if preview else {"approved"}):
             fail("No approved model is available.", 404)

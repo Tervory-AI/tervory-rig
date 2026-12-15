@@ -141,7 +141,7 @@
     "tests.test_rig_3d_engine::test_failed_automatic_checks_never_enter_review[triangles-100001-budget]",
     "tests.test_rig_3d_engine::test_failed_automatic_checks_never_enter_review[watertight-False-holes]",
     "tests.test_rig_3d_engine::test_family_mount_write_matches_read_and_stays_scoped",
-    "tests.test_rig_3d_engine::test_few_photo_preparation_is_hidden_and_rejected_until_enabled",
+    "tests.test_rig_3d_engine::test_few_photo_preparation_is_the_free_profile_unless_a_paid_switch_is_on",
     "tests.test_rig_3d_engine::test_fixture_glbs_match_their_report_and_are_compressed",
     "tests.test_rig_3d_engine::test_forge_relay_contract_and_failure_do_not_leak_upstream",
     "tests.test_rig_3d_engine::test_glb_cannot_cause_external_fetch_even_with_a_matching_checksum",

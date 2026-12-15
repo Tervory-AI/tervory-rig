@@ -14,9 +14,20 @@ from rigbox.service import RigError
 from .contracts import Job, Report, Result, Progress, STUDIO_FILES
 
 
+def ai_method():
+    """Drafts from a few photos. Default: the free photo profile on the forge's own CPU (one
+    side photo, optionally the other side). Meshy only when its key is on the forge; TRELLIS
+    only when its switch is on (off pending the founder's licence decision)."""
+    if os.environ.get("RIG_3D_AI", "").lower() == "meshy":
+        return "meshy"
+    if os.environ.get("RIG_FORGE_TRELLIS_ENABLED", "").lower() == "true":
+        return "trellis2"
+    return "profile"
+
+
 def photo_sources():
-    # This switch is off unless explicitly enabled, as in the brain and forge.
-    return ["scan", "ai"] if os.environ.get("RIG_FORGE_TRELLIS_ENABLED", "").lower() == "true" else ["scan"]
+    # The photo profile needs no paid service or switch, so a few photos always work.
+    return ["scan", "ai"]
 
 
 class Forge(Protocol):
@@ -132,7 +143,7 @@ class BrainForge:
 def wire_job(job: Job):
     """Exact fields of RIG-5F's Job; product/anchor metadata stays in RIG-5."""
     value = {"tenant_id": str(job.tenant_id), "job_id": str(job.id), "home_region": "us-east",
-            "method": {"ai": "trellis2", "scan": "photogrammetry"}[job.source],
+            "method": {"ai": ai_method(), "scan": "photogrammetry"}[job.source],
             "inputs": [name.rsplit("/", 1)[1] for name in job.inputs], "unit_mm": 1.0,
             "dimensions_mm": list(job.dimensions_mm), "max_triangles": job.max_triangles,
             "max_bytes": job.max_bytes, "timeout_seconds": job.timeout_seconds,

@@ -5,6 +5,8 @@ httpx==0.28.1
 # Same pin as Tank: 2.10.6 matches frozen skill JSON schemas; 2.11+ does not.
 pydantic==2.10.6
 trimesh==4.9.0
+# Photo profile drafts (forge/profile.py): cut-out and texture.
+pillow==12.3.0
 manifold3d==3.2.1
 numpy==2.2.6
 networkx==3.4.2

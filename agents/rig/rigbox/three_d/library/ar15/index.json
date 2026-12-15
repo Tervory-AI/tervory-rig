@@ -1,0 +1,894 @@
+{
+  "platform": "AR-15",
+  "match": {
+    "words": "\\bAR[- ]?15\\b|\\bAR platform\\b|\\bAR-style\\b",
+    "categories": []
+  },
+  "default": "16",
+  "bases": {
+    "10.5": {
+      "file": "base-10.5.glb",
+      "sha256": "26aaaee064f33596ca71e22ccb2b65aa2bdf4b0ce2c74107c9c35dc6d8eaa3f4",
+      "size_bytes": 12620,
+      "size_mm": [
+        644.7,
+        170.92,
+        46.19
+      ],
+      "anchors": {
+        "rail_top_optic": {
+          "position_mm": [
+            -17.35,
+            31.0,
+            0.0
+          ],
+          "quaternion": [
+            0.0,
+            0.0,
+            0.0,
+            1.0
+          ]
+        },
+        "rail_top_front": {
+          "position_mm": [
+            125.65,
+            29.0,
+            0.0
+          ],
+          "quaternion": [
+            0.0,
+            0.0,
+            0.0,
+            1.0
+          ]
+        },
+        "guard_left": {
+          "position_mm": [
+            216.95,
+            0.0,
+            25.0
+          ],
+          "quaternion": [
+            0.7071067811865475,
+            0.0,
+            0.0,
+            0.7071067811865476
+          ]
+        },
+        "guard_right": {
+          "position_mm": [
+            216.95,
+            0.0,
+            -25.0
+          ],
+          "quaternion": [
+            -0.7071067811865475,
+            0.0,
+            0.0,
+            0.7071067811865476
+          ]
+        },
+        "guard_bottom": {
+          "position_mm": [
+            145.65,
+            -25.0,
+            0.0
+          ],
+          "quaternion": [
+            1.0,
+            0.0,
+            0.0,
+            0.0
+          ]
+        },
+        "muzzle": {
+          "position_mm": [
+            322.35,
+            0.0,
+            0.0
+          ],
+          "quaternion": [
+            0.0,
+            0.0,
+            0.0,
+            1.0
+          ]
+        },
+        "buffer_tube": {
+          "position_mm": [
+            -182.35,
+            -8.0,
+            0.0
+          ],
+          "quaternion": [
+            0.0,
+            0.0,
+            0.0,
+            1.0
+          ]
+        },
+        "magazine_well": {
+          "position_mm": [
+            9.65,
+            -81.0,
+            0.0
+          ],
+          "quaternion": [
+            0.0,
+            0.0,
+            0.0,
+            1.0
+          ]
+        }
+      },
+      "barrel_in": 10.5
+    },
+    "14.5": {
+      "file": "base-14.5.glb",
+      "sha256": "4bf9820c49313374e02b0103f6ef09a470e29dcaaf391ebcd83dc8b213e19c55",
+      "size_bytes": 13564,
+      "size_mm": [
+        746.3,
+        170.92,
+        46.19
+      ],
+      "anchors": {
+        "rail_top_optic": {
+          "position_mm": [
+            -68.15,
+            31.0,
+            0.0
+          ],
+          "quaternion": [
+            0.0,
+            0.0,
+            0.0,
+            1.0
+          ]
+        },
+        "rail_top_front": {
+          "position_mm": [
+            74.85,
+            29.0,
+            0.0
+          ],
+          "quaternion": [
+            0.0,
+            0.0,
+            0.0,
+            1.0
+          ]
+        },
+        "guard_left": {
+          "position_mm": [
+            267.75,
+            0.0,
+            25.0
+          ],
+          "quaternion": [
+            0.7071067811865475,
+            0.0,
+            0.0,
+            0.7071067811865476
+          ]
+        },
+        "guard_right": {
+          "position_mm": [
+            267.75,
+            0.0,
+            -25.0
+          ],
+          "quaternion": [
+            -0.7071067811865475,
+            0.0,
+            0.0,
+            0.7071067811865476
+          ]
+        },
+        "guard_bottom": {
+          "position_mm": [
+            94.85,
+            -25.0,
+            0.0
+          ],
+          "quaternion": [
+            1.0,
+            0.0,
+            0.0,
+            0.0
+          ]
+        },
+        "muzzle": {
+          "position_mm": [
+            373.15,
+            0.0,
+            0.0
+          ],
+          "quaternion": [
+            0.0,
+            0.0,
+            0.0,
+            1.0
+          ]
+        },
+        "buffer_tube": {
+          "position_mm": [
+            -233.15,
+            -8.0,
+            0.0
+          ],
+          "quaternion": [
+            0.0,
+            0.0,
+            0.0,
+            1.0
+          ]
+        },
+        "magazine_well": {
+          "position_mm": [
+            -41.15,
+            -81.0,
+            0.0
+          ],
+          "quaternion": [
+            0.0,
+            0.0,
+            0.0,
+            1.0
+          ]
+        }
+      },
+      "barrel_in": 14.5
+    },
+    "16": {
+      "file": "base-16.glb",
+      "sha256": "ae400982db693a2a8691841ea6fb64776f842016baba8c454207adf008f91e89",
+      "size_bytes": 14168,
+      "size_mm": [
+        784.4,
+        170.92,
+        46.19
+      ],
+      "anchors": {
+        "rail_top_optic": {
+          "position_mm": [
+            -87.2,
+            31.0,
+            0.0
+          ],
+          "quaternion": [
+            0.0,
+            0.0,
+            0.0,
+            1.0
+          ]
+        },
+        "rail_top_front": {
+          "position_mm": [
+            55.8,
+            29.0,
+            0.0
+          ],
+          "quaternion": [
+            0.0,
+            0.0,
+            0.0,
+            1.0
+          ]
+        },
+        "guard_left": {
+          "position_mm": [
+            286.8,
+            0.0,
+            25.0
+          ],
+          "quaternion": [
+            0.7071067811865475,
+            0.0,
+            0.0,
+            0.7071067811865476
+          ]
+        },
+        "guard_right": {
+          "position_mm": [
+            286.8,
+            0.0,
+            -25.0
+          ],
+          "quaternion": [
+            -0.7071067811865475,
+            0.0,
+            0.0,
+            0.7071067811865476
+          ]
+        },
+        "guard_bottom": {
+          "position_mm": [
+            75.8,
+            -25.0,
+            0.0
+          ],
+          "quaternion": [
+            1.0,
+            0.0,
+            0.0,
+            0.0
+          ]
+        },
+        "muzzle": {
+          "position_mm": [
+            392.2,
+            0.0,
+            0.0
+          ],
+          "quaternion": [
+            0.0,
+            0.0,
+            0.0,
+            1.0
+          ]
+        },
+        "buffer_tube": {
+          "position_mm": [
+            -252.2,
+            -8.0,
+            0.0
+          ],
+          "quaternion": [
+            0.0,
+            0.0,
+            0.0,
+            1.0
+          ]
+        },
+        "magazine_well": {
+          "position_mm": [
+            -60.2,
+            -81.0,
+            0.0
+          ],
+          "quaternion": [
+            0.0,
+            0.0,
+            0.0,
+            1.0
+          ]
+        }
+      },
+      "barrel_in": 16.0
+    },
+    "18": {
+      "file": "base-18.glb",
+      "sha256": "9f8a687dff05441bc343e54dfbf528e22c5755bf8b03631e9261f800e65e71ba",
+      "size_bytes": 14140,
+      "size_mm": [
+        835.2,
+        170.92,
+        46.19
+      ],
+      "anchors": {
+        "rail_top_optic": {
+          "position_mm": [
+            -112.6,
+            31.0,
+            0.0
+          ],
+          "quaternion": [
+            0.0,
+            0.0,
+            0.0,
+            1.0
+          ]
+        },
+        "rail_top_front": {
+          "position_mm": [
+            30.4,
+            29.0,
+            0.0
+          ],
+          "quaternion": [
+            0.0,
+            0.0,
+            0.0,
+            1.0
+          ]
+        },
+        "guard_left": {
+          "position_mm": [
+            261.4,
+            0.0,
+            25.0
+          ],
+          "quaternion": [
+            0.7071067811865475,
+            0.0,
+            0.0,
+            0.7071067811865476
+          ]
+        },
+        "guard_right": {
+          "position_mm": [
+            261.4,
+            0.0,
+            -25.0
+          ],
+          "quaternion": [
+            -0.7071067811865475,
+            0.0,
+            0.0,
+            0.7071067811865476
+          ]
+        },
+        "guard_bottom": {
+          "position_mm": [
+            50.4,
+            -25.0,
+            0.0
+          ],
+          "quaternion": [
+            1.0,
+            0.0,
+            0.0,
+            0.0
+          ]
+        },
+        "muzzle": {
+          "position_mm": [
+            417.6,
+            0.0,
+            0.0
+          ],
+          "quaternion": [
+            0.0,
+            0.0,
+            0.0,
+            1.0
+          ]
+        },
+        "buffer_tube": {
+          "position_mm": [
+            -277.6,
+            -8.0,
+            0.0
+          ],
+          "quaternion": [
+            0.0,
+            0.0,
+            0.0,
+            1.0
+          ]
+        },
+        "magazine_well": {
+          "position_mm": [
+            -85.6,
+            -81.0,
+            0.0
+          ],
+          "quaternion": [
+            0.0,
+            0.0,
+            0.0,
+            1.0
+          ]
+        }
+      },
+      "barrel_in": 18.0
+    },
+    "20": {
+      "file": "base-20.glb",
+      "sha256": "4f4b1d8f8212f7717d245207d1e571853ce7eb0f1d96b524431c69f853c2b103",
+      "size_bytes": 14092,
+      "size_mm": [
+        886.0,
+        170.92,
+        46.19
+      ],
+      "anchors": {
+        "rail_top_optic": {
+          "position_mm": [
+            -138.0,
+            31.0,
+            0.0
+          ],
+          "quaternion": [
+            0.0,
+            0.0,
+            0.0,
+            1.0
+          ]
+        },
+        "rail_top_front": {
+          "position_mm": [
+            5.0,
+            29.0,
+            0.0
+          ],
+          "quaternion": [
+            0.0,
+            0.0,
+            0.0,
+            1.0
+          ]
+        },
+        "guard_left": {
+          "position_mm": [
+            236.0,
+            0.0,
+            25.0
+          ],
+          "quaternion": [
+            0.7071067811865475,
+            0.0,
+            0.0,
+            0.7071067811865476
+          ]
+        },
+        "guard_right": {
+          "position_mm": [
+            236.0,
+            0.0,
+            -25.0
+          ],
+          "quaternion": [
+            -0.7071067811865475,
+            0.0,
+            0.0,
+            0.7071067811865476
+          ]
+        },
+        "guard_bottom": {
+          "position_mm": [
+            25.0,
+            -25.0,
+            0.0
+          ],
+          "quaternion": [
+            1.0,
+            0.0,
+            0.0,
+            0.0
+          ]
+        },
+        "muzzle": {
+          "position_mm": [
+            443.0,
+            0.0,
+            0.0
+          ],
+          "quaternion": [
+            0.0,
+            0.0,
+            0.0,
+            1.0
+          ]
+        },
+        "buffer_tube": {
+          "position_mm": [
+            -303.0,
+            -8.0,
+            0.0
+          ],
+          "quaternion": [
+            0.0,
+            0.0,
+            0.0,
+            1.0
+          ]
+        },
+        "magazine_well": {
+          "position_mm": [
+            -111.0,
+            -81.0,
+            0.0
+          ],
+          "quaternion": [
+            0.0,
+            0.0,
+            0.0,
+            1.0
+          ]
+        }
+      },
+      "barrel_in": 20.0
+    }
+  },
+  "parts": {
+    "lpvo": {
+      "file": "lpvo.glb",
+      "sha256": "33c2ae137fa672d99a0a63cd231bbae9f9d0dccd8f6259dd21d6b6d0904fd010",
+      "size_bytes": 5328,
+      "size_mm": [
+        280.0,
+        67.0,
+        48.0
+      ],
+      "anchors": {
+        "mount": {
+          "position_mm": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "quaternion": [
+            0.0,
+            0.0,
+            0.0,
+            1.0
+          ]
+        }
+      },
+      "category": "Optics",
+      "mounts_on": "rail_top_optic",
+      "name": "1-6x LPVO with mount",
+      "categories": [
+        "optic",
+        "sight",
+        "scope"
+      ],
+      "words": "\\b(lpvo|1-[468]x|scope|variable|magnif)"
+    },
+    "red_dot": {
+      "file": "red_dot.glb",
+      "sha256": "6aa4f98af547daf91d8cc19e2269626fc1fcd8d2874aac4964ed1c0f0d2b0829",
+      "size_bytes": 3544,
+      "size_mm": [
+        49.0,
+        38.0,
+        30.0
+      ],
+      "anchors": {
+        "mount": {
+          "position_mm": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "quaternion": [
+            0.0,
+            0.0,
+            0.0,
+            1.0
+          ]
+        }
+      },
+      "category": "Optics",
+      "mounts_on": "rail_top_optic",
+      "name": "Red dot sight",
+      "categories": [
+        "optic",
+        "sight",
+        "red dot"
+      ],
+      "words": ""
+    },
+    "suppressor": {
+      "file": "suppressor.glb",
+      "sha256": "b54fb68deba143903fe55a603ffded6f4db0273d1bbd4474c90ceabfbeb5d771",
+      "size_bytes": 2856,
+      "size_mm": [
+        175.0,
+        38.0,
+        38.0
+      ],
+      "anchors": {
+        "mount": {
+          "position_mm": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "quaternion": [
+            0.0,
+            0.0,
+            0.0,
+            1.0
+          ]
+        }
+      },
+      "category": "Muzzle devices",
+      "mounts_on": "muzzle",
+      "name": "Suppressor",
+      "categories": [
+        "muzzle",
+        "suppressor"
+      ],
+      "words": "\\b(suppressor|silencer|moderator|can)\\b"
+    },
+    "brake": {
+      "file": "brake.glb",
+      "sha256": "abd0b978e938c60a52bd4a85a5cef4558d8e74324b62a3868fa23209ab52f9f3",
+      "size_bytes": 2656,
+      "size_mm": [
+        58.0,
+        23.0,
+        23.0
+      ],
+      "anchors": {
+        "mount": {
+          "position_mm": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "quaternion": [
+            0.0,
+            0.0,
+            0.0,
+            1.0
+          ]
+        }
+      },
+      "category": "Muzzle devices",
+      "mounts_on": "muzzle",
+      "name": "Muzzle brake",
+      "categories": [
+        "muzzle",
+        "brake",
+        "compensator"
+      ],
+      "words": ""
+    },
+    "light": {
+      "file": "light.glb",
+      "sha256": "57112901fdf739e9bf780bd382b7e9ad81742aed9bb07f1a8b5b17dfe4b1484c",
+      "size_bytes": 3976,
+      "size_mm": [
+        142.0,
+        37.0,
+        30.0
+      ],
+      "anchors": {
+        "mount": {
+          "position_mm": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "quaternion": [
+            0.0,
+            0.0,
+            0.0,
+            1.0
+          ]
+        }
+      },
+      "category": "Lights",
+      "mounts_on": "guard_right",
+      "name": "Weapon light",
+      "categories": [
+        "light"
+      ],
+      "words": ""
+    },
+    "vertical_grip": {
+      "file": "vertical_grip.glb",
+      "sha256": "5dd637ac96e9fe1833e8827b2962300d0c75d22eb2d7c954be5f55b8f419f1e2",
+      "size_bytes": 1776,
+      "size_mm": [
+        40.0,
+        92.5,
+        28.0
+      ],
+      "anchors": {
+        "mount": {
+          "position_mm": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "quaternion": [
+            0.0,
+            0.0,
+            0.0,
+            1.0
+          ]
+        }
+      },
+      "category": "Grips",
+      "mounts_on": "guard_bottom",
+      "name": "Vertical grip",
+      "categories": [
+        "grip",
+        "foregrip"
+      ],
+      "words": "\\b(vertical|foregrip|handstop|fore grip)\\b"
+    },
+    "stock_fixed": {
+      "file": "stock_fixed.glb",
+      "sha256": "b9d2071f0cda7e43074f8ec04d107c08347ba68d383a074b70eb909227e87334",
+      "size_bytes": 2360,
+      "size_mm": [
+        213.0,
+        140.0,
+        52.0
+      ],
+      "anchors": {
+        "mount": {
+          "position_mm": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "quaternion": [
+            0.0,
+            0.0,
+            0.0,
+            1.0
+          ]
+        }
+      },
+      "category": "Stocks",
+      "mounts_on": "buffer_tube",
+      "name": "Fixed stock",
+      "categories": [
+        "stock"
+      ],
+      "words": "\\b(fixed|a2|precision)\\b"
+    },
+    "stock_collapsible": {
+      "file": "stock_collapsible.glb",
+      "sha256": "4c4c4adf2f19421fb09f1bc371c2218ddcdaee1a8a4959a9f4dc0f21c7644765",
+      "size_bytes": 1784,
+      "size_mm": [
+        217.0,
+        110.0,
+        42.0
+      ],
+      "anchors": {
+        "mount": {
+          "position_mm": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "quaternion": [
+            0.0,
+            0.0,
+            0.0,
+            1.0
+          ]
+        }
+      },
+      "category": "Stocks",
+      "mounts_on": "buffer_tube",
+      "name": "Collapsible stock",
+      "categories": [
+        "stock"
+      ],
+      "words": ""
+    },
+    "magazine_30": {
+      "file": "magazine_30.glb",
+      "sha256": "006a70ee0fdf5a54f7b267afe2ba4fc3b122a7fb0206b756faec86743a43c387",
+      "size_bytes": 1824,
+      "size_mm": [
+        91.59,
+        172.0,
+        26.0
+      ],
+      "anchors": {
+        "mount": {
+          "position_mm": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "quaternion": [
+            0.0,
+            0.0,
+            0.0,
+            1.0
+          ]
+        }
+      },
+      "category": "Magazines",
+      "mounts_on": "magazine_well",
+      "name": "30-round magazine",
+      "categories": [
+        "magazine",
+        "mag"
+      ],
+      "words": ""
+    }
+  }
+}

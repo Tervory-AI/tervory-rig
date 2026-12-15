@@ -12,6 +12,7 @@ is invoked as a separate executable, never imported or linked into this service.
 | KTX-Software / toktx | 4.4.2 | [Apache-2.0](https://github.com/KhronosGroup/KTX-Software/tree/v4.4.2); bundled Basis Universal notices retained |
 | trimesh | 4.9.0 | [MIT](https://github.com/mikedh/trimesh/tree/4.9.0) |
 | manifold3d | 3.2.1 | [Apache-2.0](https://github.com/elalish/manifold/tree/v3.2.1) |
+| Pillow | 12.3.0 | [MIT-CMU (HPND)](https://github.com/python-pillow/Pillow/blob/12.3.0/LICENSE) |
 | Khronos gltf-validator | 2.0.0-dev.3.10 | [Apache-2.0](https://github.com/KhronosGroup/glTF-Validator) |
 | Meshroom / AliceVision | 2023.3.0 / 3.2.0 | [MPL-2.0](https://github.com/alicevision/Meshroom/tree/v2023.3.0); release's third-party notices retained |
 | TRELLIS.2 | 75fbf0183001ed9876c8dbb35de6b68552ee08bd | [MIT](https://github.com/microsoft/TRELLIS.2/tree/75fbf0183001ed9876c8dbb35de6b68552ee08bd) |
