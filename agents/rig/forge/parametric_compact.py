@@ -38,14 +38,21 @@ def _round():
 
 
 
+def _cs_offset(cs, delta: float, segments: int = 16):
+    try:
+        return cs.offset(delta, _round(), circular_segments=segments)
+    except TypeError:
+        return cs.offset(delta, _round(), 2.0, segments)
+
+
 def section(points, r_in=0.0, r_out=0.0):
     pts = [(float(x), float(y)) for x, y in points]
     area = sum(x0 * y1 - x1 * y0 for (x0, y0), (x1, y1) in zip(pts, pts[1:] + pts[:1]))
     cs = _m3d().CrossSection([pts if area > 0 else pts[::-1]])
     if r_out:
-        cs = cs.offset(-r_out, _round(), circular_segments=16).offset(r_out, _round(), circular_segments=16)
+        cs = _cs_offset(_cs_offset(cs, -r_out, 16), r_out, 16)
     if r_in:
-        cs = cs.offset(r_in, _round(), circular_segments=16).offset(-r_in, _round(), circular_segments=16)
+        cs = _cs_offset(_cs_offset(cs, r_in, 16), -r_in, 16)
     return cs
 
 
@@ -70,7 +77,7 @@ def top(points_xz, height, start_y):
 
 def stadium(length, width, at_x, y, thick=1.0, r=None):
     r = width / 2 if r is None else r
-    cs = _m3d().CrossSection.square((length - 2 * r, width - 2 * r), center=True).offset(r, _round(), circular_segments=24)
+    cs = _cs_offset(_m3d().CrossSection.square((length - 2 * r, width - 2 * r), center=True), r, 24)
     slab = _m3d().Manifold.extrude(cs, thick).rotate((-90.0, 0.0, 0.0))  # x-z plan, extruded along +y
     return slab.translate((at_x, y, 0.0))
 

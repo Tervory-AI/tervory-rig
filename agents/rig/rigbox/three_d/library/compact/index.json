@@ -11,8 +11,8 @@
   "bases": {
     "standard": {
       "file": "base-standard.glb",
-      "sha256": "51bdcbe9eb96e5248a277e5b1e7c76f91e882e517edeaf68a47337b875a0e9ba",
-      "size_bytes": 15400,
+      "sha256": "1a957394aded3c432904b04173413e2fdfc731117c8835d2bbdf5acc2aace0e9",
+      "size_bytes": 233712,
       "size_mm": [
         206.23,
         141.0,
@@ -88,8 +88,8 @@
     },
     "windows": {
       "file": "base-windows.glb",
-      "sha256": "684fad9d04832358333ba91b542ffe720fb4804b1bb2014a9706ef6479e6d5a2",
-      "size_bytes": 15600,
+      "sha256": "af9a379ce56a7f33044014c8bb566b979d962e7434582ff3c431d16a6426226a",
+      "size_bytes": 234112,
       "size_mm": [
         206.23,
         141.0,
@@ -168,8 +168,8 @@
   "parts": {
     "dot_enclosed": {
       "file": "dot_enclosed.glb",
-      "sha256": "6d49bd226caf901967c038caa1ca03262e8c5eadf272e9bd2c93b48eb0b94dc3",
-      "size_bytes": 3080,
+      "sha256": "437cb740f4dfb8d1eb9c96e301af00ac841c72349cd6592c45b0c22dd595ed7e",
+      "size_bytes": 122568,
       "size_mm": [
         48.0,
         27.0,
@@ -202,8 +202,8 @@
     },
     "dot_small": {
       "file": "dot_small.glb",
-      "sha256": "6a7f21e605d14d98e70af7f0f6c3a1f641f64536888945608ee623d1d0b4fc23",
-      "size_bytes": 3536,
+      "sha256": "17c321dc87f56b17ed4abf7cbe7290b7f649b28d73520f10b929f71d39f12736",
+      "size_bytes": 123448,
       "size_mm": [
         38.72,
         22.0,
@@ -236,8 +236,8 @@
     },
     "dot_open": {
       "file": "dot_open.glb",
-      "sha256": "93826923dd15089c6eaa8226f3edae6523cb213f028208edc9fc0d72bfdcf80d",
-      "size_bytes": 3528,
+      "sha256": "a42465e64f48be1e02d725492bbde7c488fa4faee6b28fc71a12acd9e13e332a",
+      "size_bytes": 123448,
       "size_mm": [
         44.0,
         25.0,
@@ -270,8 +270,8 @@
     },
     "screws": {
       "file": "screws.glb",
-      "sha256": "43ec0ef9cc3e28fe74bcaa1169e8f2bc9d5f77572daf358309e03eb216cd5890",
-      "size_bytes": 1716,
+      "sha256": "f7ffe9cc398bd4471d9ae35488f9894ba2613ec346aed7a5364095dbaaf2d9c5",
+      "size_bytes": 32980,
       "size_mm": [
         33.0,
         2.5,
@@ -302,8 +302,8 @@
     },
     "light": {
       "file": "light.glb",
-      "sha256": "cb76b3f8d666c3ddfc85f69759170e93d80fee114d1b63c0e2bd99b063ad22ea",
-      "size_bytes": 4224,
+      "sha256": "49d01d588c433c61e8721cf8055838e83405ad41776218ffa8740cf4a6166a9d",
+      "size_bytes": 124608,
       "size_mm": [
         63.2,
         31.5,
@@ -334,8 +334,8 @@
     },
     "magazine_18": {
       "file": "magazine_18.glb",
-      "sha256": "1c0ba246e379d5db0e4221f219fa206e7040a47241a110efc1a25b07f2cf0cd6",
-      "size_bytes": 2324,
+      "sha256": "4e9b952c7665c411f8eb71a0969de8e8feddfc0b6c1e086f8e8f2dba3c8ae23a",
+      "size_bytes": 71380,
       "size_mm": [
         66.3,
         96.97,
@@ -367,8 +367,8 @@
     },
     "magazine_15": {
       "file": "magazine_15.glb",
-      "sha256": "30729d119b7447c96c2073bef033c58b28d6ecf2defe0cb9ce630b32f493357f",
-      "size_bytes": 2328,
+      "sha256": "a6b3ca21b87f8d616d6c0ef45ca0417c700eebd37540072fa72c1b1bff92dfc6",
+      "size_bytes": 71380,
       "size_mm": [
         63.15,
         85.97,
@@ -400,8 +400,8 @@
     },
     "magazine_12": {
       "file": "magazine_12.glb",
-      "sha256": "61c5356834da47bc00e15761acd8868e94696d508ffe99cbb38df15fe9ae3b02",
-      "size_bytes": 2364,
+      "sha256": "6390adbd349eca9619157e19b944bd47ced64c711e095cf0cd06ac5b35c60b59",
+      "size_bytes": 71484,
       "size_mm": [
         61.64,
         76.66,
@@ -433,8 +433,8 @@
     },
     "trigger": {
       "file": "trigger.glb",
-      "sha256": "d46b30ef3c32f8e2e882d030db08a4280b825b73d85b230b38d2861144bd7fb3",
-      "size_bytes": 1992,
+      "sha256": "bb74fec1595fcb10ee604de8ebdca5f4b24dcd433837de7e984d0c1084ad7b1b",
+      "size_bytes": 52944,
       "size_mm": [
         6.19,
         17.0,
@@ -465,8 +465,8 @@
     },
     "barrel_lh": {
       "file": "barrel_lh.glb",
-      "sha256": "c5641c881bf84e6205b832fdbebd073777d565a0529b85b5bd9c0e1f37153a3f",
-      "size_bytes": 8536,
+      "sha256": "940bdb1c88a509e727bd48001216ec14248d212a50babc0d6ad7c63e8cf9216d",
+      "size_bytes": 95120,
       "size_mm": [
         20.0,
         15.2,
@@ -497,8 +497,8 @@
     },
     "barrel_threaded": {
       "file": "barrel_threaded.glb",
-      "sha256": "a6936a1edc1cd89267c202d099ce5633701da9c8a51521e89c33144c71a9b86e",
-      "size_bytes": 8588,
+      "sha256": "30ffcec048fe9c23b3210504eeba8027049698bf97425e0933d2fc551276a0f2",
+      "size_bytes": 95136,
       "size_mm": [
         20.0,
         15.2,

@@ -262,22 +262,86 @@ def with_anchor_nodes(glb: bytes, anchors: dict) -> bytes:
     return struct.pack("<4sII", b"glTF", version, 12 + len(body)) + body
 
 
+_PBR_CACHE: dict[str, tuple] = {}
+
+
+def _surface_maps(kind: str):
+    """Compact tileable PBR normal + roughness textures (128x128) for anodized metal, polymer, and steel."""
+    if kind in _PBR_CACHE:
+        return _PBR_CACHE[kind]
+    from PIL import Image
+    rng = np.random.default_rng(abs(hash(kind)) % (2**32))
+    n = 128
+    if kind in ("receiver", "slide", "handguard"):
+        # Fine horizontal brushed anodized aluminum micro-grain
+        base = rng.normal(0.0, 0.25, (n, n))
+        grain = np.repeat(rng.normal(0.0, 0.45, (n, 1)), n, axis=1)
+        h = 0.35 * base + 0.65 * grain
+        strength, r_base, r_var, m_val = 0.85, 0.34, 0.06, 0.74
+    elif kind == "barrel":
+        # Turned satin steel finish
+        grain = np.repeat(rng.normal(0.0, 0.35, (1, n)), n, axis=0)
+        h = 0.25 * rng.normal(0.0, 0.2, (n, n)) + 0.75 * grain
+        strength, r_base, r_var, m_val = 0.65, 0.28, 0.05, 0.86
+    elif kind in ("furniture", "frame"):
+        # Matte stippled polymer grip texture
+        h = rng.normal(0.0, 0.85, (n, n))
+        # Subtle regular stipple dots
+        yy, xx = np.mgrid[0:n, 0:n]
+        h += 0.45 * np.sin(xx * np.pi / 4.0) * np.sin(yy * np.pi / 4.0)
+        strength, r_base, r_var, m_val = 1.45, 0.78, 0.08, 0.04
+    elif kind == "lens":
+        # Smooth anti-reflective coated optic glass
+        h = np.zeros((n, n), dtype=np.float32)
+        strength, r_base, r_var, m_val = 0.0, 0.08, 0.0, 0.12
+    else:
+        # Machined steel controls/accents
+        h = rng.normal(0.0, 0.3, (n, n))
+        strength, r_base, r_var, m_val = 0.55, 0.26, 0.05, 0.82
+
+    gx = (np.roll(h, -1, axis=1) - np.roll(h, 1, axis=1)) * 0.5 * strength
+    gy = (np.roll(h, -1, axis=0) - np.roll(h, 1, axis=0)) * 0.5 * strength
+    nz = np.ones_like(h)
+    inv = 1.0 / np.sqrt(gx * gx + gy * gy + nz * nz)
+    n_rgb = np.stack([(-gx * inv) * 0.5 + 0.5, (-gy * inv) * 0.5 + 0.5, (nz * inv) * 0.5 + 0.5], axis=-1)
+    normal_img = Image.fromarray(np.clip(n_rgb * 255.0, 0, 255).astype(np.uint8), mode="RGB")
+
+    rough = np.clip(r_base + r_var * h, 0.05, 0.95)
+    mr_rgb = np.stack([np.ones_like(h), rough, np.full_like(h, m_val)], axis=-1)
+    mr_img = Image.fromarray(np.clip(mr_rgb * 255.0, 0, 255).astype(np.uint8), mode="RGB")
+    _PBR_CACHE[kind] = (normal_img, mr_img)
+    return _PBR_CACHE[kind]
+
+
+def _vertex_uv(vertices_m: np.ndarray, scale: float = 18.0) -> np.ndarray:
+    """Continuous per-vertex UVs in metres preserving shared watertight manifold topology."""
+    u = (vertices_m[:, 0] + 0.7 * vertices_m[:, 2]) * scale
+    v = (vertices_m[:, 1] + 0.7 * vertices_m[:, 2]) * scale
+    return np.stack([u, v], axis=-1).astype(np.float32)
+
+
 def to_glb(solids: dict, colors: dict, path: Path, anchors: dict | None = None) -> dict:
     import trimesh
     from trimesh.visual.material import PBRMaterial
     scene = trimesh.Scene()
-    finish = {"receiver": (0.55, 0.45), "handguard": (0.5, 0.5), "barrel": (0.8, 0.35),
-              "furniture": (0.05, 0.75), "accent": (0.3, 0.3), "slide": (0.6, 0.4), "frame": (0.0, 0.8)}
     for material, solid in solids.items():
         if solid is None or solid.is_empty():
             continue
         mesh = solid.to_mesh()
-        shape = trimesh.Trimesh(np.asarray(mesh.vert_properties, dtype=np.float64)[:, :3] / 1000.0,
-                                np.asarray(mesh.tri_verts, dtype=np.int64), process=False)
-        metal, rough = finish.get(material, (0.3, 0.6))
-        shape.visual = trimesh.visual.TextureVisuals(material=PBRMaterial(
-            name=material, baseColorFactor=[*(_linear(c) for c in colors.get(material, [60, 60, 60])), 1.0],
-            metallicFactor=metal, roughnessFactor=rough))
+        verts = np.asarray(mesh.vert_properties, dtype=np.float64)[:, :3] / 1000.0
+        faces = np.asarray(mesh.tri_verts, dtype=np.int64)
+        uvs = _vertex_uv(verts)
+        shape = trimesh.Trimesh(verts, faces, process=False)
+        normal_img, mr_img = _surface_maps(material)
+        default_rgb = [28, 62, 96] if material == "lens" else [60, 60, 60]
+        shape.visual = trimesh.visual.TextureVisuals(uv=uvs, material=PBRMaterial(
+            name=material,
+            baseColorFactor=[*(_linear(c) for c in colors.get(material, default_rgb)), 1.0],
+            normalTexture=normal_img,
+            metallicRoughnessTexture=mr_img,
+            metallicFactor=1.0,
+            roughnessFactor=1.0,
+        ))
         scene.add_geometry(shape, node_name=material, geom_name=material)
     path.write_bytes(with_anchor_nodes(scene.export(file_type="glb"), anchors or {}))
     bounds = scene.bounds * 1000.0

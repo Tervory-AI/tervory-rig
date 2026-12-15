@@ -8,8 +8,8 @@
   "bases": {
     "10.5": {
       "file": "base-10.5.glb",
-      "sha256": "26aaaee064f33596ca71e22ccb2b65aa2bdf4b0ce2c74107c9c35dc6d8eaa3f4",
-      "size_bytes": 12620,
+      "sha256": "838d930f7b8d4fc6fd8649d604e0a0f80e5f26ff55c4bac8ecd3346a08881cea",
+      "size_bytes": 201196,
       "size_mm": [
         644.7,
         170.92,
@@ -125,8 +125,8 @@
     },
     "14.5": {
       "file": "base-14.5.glb",
-      "sha256": "4bf9820c49313374e02b0103f6ef09a470e29dcaaf391ebcd83dc8b213e19c55",
-      "size_bytes": 13564,
+      "sha256": "fbc84bfe8564e93fcbf4399fdb9b6862a784bd2fb7790475d1698aa04502bb6e",
+      "size_bytes": 203104,
       "size_mm": [
         746.3,
         170.92,
@@ -242,8 +242,8 @@
     },
     "16": {
       "file": "base-16.glb",
-      "sha256": "ae400982db693a2a8691841ea6fb64776f842016baba8c454207adf008f91e89",
-      "size_bytes": 14168,
+      "sha256": "4320e7f68f25479b55da60c0fda6a6c588809158023cdb7a1048ac4c6f747019",
+      "size_bytes": 204028,
       "size_mm": [
         784.4,
         170.92,
@@ -359,8 +359,8 @@
     },
     "18": {
       "file": "base-18.glb",
-      "sha256": "9f8a687dff05441bc343e54dfbf528e22c5755bf8b03631e9261f800e65e71ba",
-      "size_bytes": 14140,
+      "sha256": "a780a5bc4578ef5463bcfb9655cf5be0d13d3eddbc0787bbd0667bdf046ee59f",
+      "size_bytes": 203952,
       "size_mm": [
         835.2,
         170.92,
@@ -476,8 +476,8 @@
     },
     "20": {
       "file": "base-20.glb",
-      "sha256": "4f4b1d8f8212f7717d245207d1e571853ce7eb0f1d96b524431c69f853c2b103",
-      "size_bytes": 14092,
+      "sha256": "05ec0c455d4b3e61dabee55f84e2208405fe36e79217beea5eadee880ae7fe99",
+      "size_bytes": 203924,
       "size_mm": [
         886.0,
         170.92,
@@ -595,8 +595,8 @@
   "parts": {
     "lpvo": {
       "file": "lpvo.glb",
-      "sha256": "33c2ae137fa672d99a0a63cd231bbae9f9d0dccd8f6259dd21d6b6d0904fd010",
-      "size_bytes": 5328,
+      "sha256": "25e035473485fd1ddd2441a9bd9100d3779563b3d137da03547004e33e9b61e5",
+      "size_bytes": 117568,
       "size_mm": [
         280.0,
         67.0,
@@ -629,8 +629,8 @@
     },
     "red_dot": {
       "file": "red_dot.glb",
-      "sha256": "6aa4f98af547daf91d8cc19e2269626fc1fcd8d2874aac4964ed1c0f0d2b0829",
-      "size_bytes": 3544,
+      "sha256": "c5a6bb8d6d2d8ac9f8d7508c754213cd27b6d07714ac04f161b86d6293df8985",
+      "size_bytes": 123232,
       "size_mm": [
         49.0,
         38.0,
@@ -663,8 +663,8 @@
     },
     "suppressor": {
       "file": "suppressor.glb",
-      "sha256": "b54fb68deba143903fe55a603ffded6f4db0273d1bbd4474c90ceabfbeb5d771",
-      "size_bytes": 2856,
+      "sha256": "e2faf053b96a99112a187fca76a0f1c0a7d7893bf30ff1379ba5c34a1cae3de7",
+      "size_bytes": 35240,
       "size_mm": [
         175.0,
         38.0,
@@ -696,8 +696,8 @@
     },
     "brake": {
       "file": "brake.glb",
-      "sha256": "abd0b978e938c60a52bd4a85a5cef4558d8e74324b62a3868fa23209ab52f9f3",
-      "size_bytes": 2656,
+      "sha256": "1e7b2cfd65655d59b1e9b0e0039b444cb9d457b7440d5f58ae397a06b05e9142",
+      "size_bytes": 34788,
       "size_mm": [
         58.0,
         23.0,
@@ -730,8 +730,8 @@
     },
     "light": {
       "file": "light.glb",
-      "sha256": "57112901fdf739e9bf780bd382b7e9ad81742aed9bb07f1a8b5b17dfe4b1484c",
-      "size_bytes": 3976,
+      "sha256": "36876887389bfc252084056fc7fcaba76862ef9ff62a62d948465cd3e5075ebd",
+      "size_bytes": 124260,
       "size_mm": [
         142.0,
         37.0,
@@ -762,8 +762,8 @@
     },
     "vertical_grip": {
       "file": "vertical_grip.glb",
-      "sha256": "5dd637ac96e9fe1833e8827b2962300d0c75d22eb2d7c954be5f55b8f419f1e2",
-      "size_bytes": 1776,
+      "sha256": "4d3035591f6b98fc44df151214c870f8b2958b6484c0a2582b6fa9b4db629584",
+      "size_bytes": 70372,
       "size_mm": [
         40.0,
         92.5,
@@ -795,8 +795,8 @@
     },
     "stock_fixed": {
       "file": "stock_fixed.glb",
-      "sha256": "b9d2071f0cda7e43074f8ec04d107c08347ba68d383a074b70eb909227e87334",
-      "size_bytes": 2360,
+      "sha256": "dac54f36ba572712b3416469305023e0ec5167898b7be93d29a1a02318a0fd56",
+      "size_bytes": 71464,
       "size_mm": [
         213.0,
         140.0,
@@ -827,8 +827,8 @@
     },
     "stock_collapsible": {
       "file": "stock_collapsible.glb",
-      "sha256": "4c4c4adf2f19421fb09f1bc371c2218ddcdaee1a8a4959a9f4dc0f21c7644765",
-      "size_bytes": 1784,
+      "sha256": "5ef368513ec2ceb511a37b7c0bc89c8e7f171c1a1b8ea776615f9f9ea7519301",
+      "size_bytes": 70400,
       "size_mm": [
         217.0,
         110.0,
@@ -859,8 +859,8 @@
     },
     "magazine_30": {
       "file": "magazine_30.glb",
-      "sha256": "006a70ee0fdf5a54f7b267afe2ba4fc3b122a7fb0206b756faec86743a43c387",
-      "size_bytes": 1824,
+      "sha256": "e6445592e560cbd9f283fe2f348e30dae4569c4598db8bc30cee4b7d3a8202b5",
+      "size_bytes": 70420,
       "size_mm": [
         91.59,
         172.0,

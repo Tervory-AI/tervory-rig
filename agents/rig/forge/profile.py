@@ -129,18 +129,86 @@ def _outline(mask: np.ndarray, length_mm: float, height_mm: float):
     return section.simplify(pixel * 0.5), pixel
 
 
+def _cs_offset(section, delta: float, join_type, segments: int = 12):
+    """CrossSection.offset compatible with both manifold3d 2.x (circular_segments) and 3.x (quality)."""
+    try:
+        return section.offset(delta, join_type, circular_segments=segments)
+    except TypeError:
+        return section.offset(delta, join_type, 2.0, segments)
+
+
 def _solid(section, width_mm: float, pixel: float):
+    """Multi-tier elliptical 3D contour so the silhouette curves naturally instead of a flat slab."""
     import manifold3d as m3d
-    edge = max(min(width_mm * 0.14, 4.0), pixel)
-    core = m3d.Manifold.extrude(section, width_mm * 0.72).translate((0, 0, -width_mm * 0.36))
-    inner = section.offset(-edge, m3d.JoinType.Round, circular_segments=12)
-    parts = [core]
-    if inner.area() > section.area() * 0.2:
-        parts.append(m3d.Manifold.extrude(inner, width_mm).translate((0, 0, -width_mm / 2)))
+    max_bevel = max(min(width_mm * 0.24, 5.5), pixel * 1.5)
+    # 5 progressive elliptical tiers from edge (t=0) to crown (t=1)
+    tiers = (
+        (0.00, 0.42),
+        (0.22, 0.66),
+        (0.48, 0.84),
+        (0.76, 0.95),
+        (1.00, 1.00),
+    )
+    base_area = section.area()
+    parts = []
+    for inset_frac, width_frac in tiers:
+        thickness = width_mm * width_frac
+        if inset_frac == 0.0:
+            sec = section
+        else:
+            sec = _cs_offset(section, -max_bevel * inset_frac, m3d.JoinType.Round, segments=12)
+            if sec.is_empty() or sec.area() < base_area * 0.12:
+                continue
+        parts.append(m3d.Manifold.extrude(sec, thickness).translate((0.0, 0.0, -thickness / 2.0)))
+    # Ensure exact measured full width_mm is always preserved even on very thin silhouettes
+    if len(parts) == 1:
+        parts = [m3d.Manifold.extrude(section, width_mm).translate((0.0, 0.0, -width_mm / 2.0))]
     solid = m3d.Manifold.batch_boolean(parts, m3d.OpType.Add)
     if solid.status() != m3d.Error.NoError or solid.is_empty():
         raise ProfileError("The outline could not be made into a closed solid.")
     return solid
+
+
+def _pbr_maps(atlas):
+    """Derive tangent-space normal map and glTF metallicRoughness map from the albedo atlas."""
+    from PIL import Image
+    rgb = np.asarray(atlas, dtype=np.float32) / 255.0
+    lum = 0.299 * rgb[..., 0] + 0.587 * rgb[..., 1] + 0.114 * rgb[..., 2]
+    # Sobel gradients for micro-surface relief (serrations, rails, engravings, grip texture)
+    padded = np.pad(lum, 1, mode="edge")
+    gx = (
+        -padded[:-2, :-2] + padded[:-2, 2:]
+        - 2.0 * padded[1:-1, :-2] + 2.0 * padded[1:-1, 2:]
+        - padded[2:, :-2] + padded[2:, 2:]
+    ) * 0.25
+    gy = (
+        -padded[:-2, :-2] - 2.0 * padded[:-2, 1:-1] - padded[:-2, 2:]
+        + padded[2:, :-2] + 2.0 * padded[2:, 1:-1] + padded[2:, 2:]
+    ) * 0.25
+    strength = 2.6
+    nx = -gx * strength
+    ny = -gy * strength
+    nz = np.ones_like(lum)
+    norm = np.sqrt(nx * nx + ny * ny + nz * nz) + 1e-8
+    normal_rgb = np.stack([
+        (nx / norm) * 0.5 + 0.5,
+        (ny / norm) * 0.5 + 0.5,
+        (nz / norm) * 0.5 + 0.5,
+    ], axis=-1)
+    normal_img = Image.fromarray(np.clip(normal_rgb * 255.0, 0, 255).astype(np.uint8), mode="RGB")
+
+    # glTF metallicRoughness: G = roughness, B = metallic
+    # Brighter / high-gradient machined surfaces read smoother & more metallic; dark matte polymer reads rougher.
+    grad_mag = np.clip(np.sqrt(gx * gx + gy * gy) * 3.0, 0.0, 1.0)
+    roughness = np.clip(0.62 - 0.26 * lum + 0.10 * grad_mag, 0.24, 0.82)
+    metallic = np.clip(0.18 + 0.52 * lum, 0.12, 0.78)
+    mr_rgb = np.stack([
+        np.ones_like(lum),  # R (unused / AO channel)
+        roughness,          # G = roughness
+        metallic,           # B = metallic
+    ], axis=-1)
+    mr_img = Image.fromarray(np.clip(mr_rgb * 255.0, 0, 255).astype(np.uint8), mode="RGB")
+    return normal_img, mr_img
 
 
 def _texture(images, masks):
@@ -182,7 +250,7 @@ def _prepare(path: Path, flip: bool):
 
 
 def build(photos: list[Path], destination: Path, dimensions_mm, *, muzzle_left: bool = False) -> dict:
-    """Side photo (and optional far-side photo) to a textured GLB in metres."""
+    """Side photo (and optional far-side photo) to a sculpted PBR textured GLB in metres."""
     import trimesh
     from trimesh.visual import TextureVisuals
     from trimesh.visual.material import PBRMaterial
@@ -206,6 +274,7 @@ def build(photos: list[Path], destination: Path, dimensions_mm, *, muzzle_left: 
     normals = shape.face_normals
     corners = vertices[faces]                              # (n, 3, 3)
     atlas, split = _texture(images, masks)
+    normal_map, mr_map = _pbr_maps(atlas)
     u = np.clip(corners[..., 0] / length_mm, 0, 1)
     v = np.clip(corners[..., 1] / height_mm, 0, 1)
     far_side = (normals[:, 2] < 0)[:, None]
@@ -214,10 +283,16 @@ def build(photos: list[Path], destination: Path, dimensions_mm, *, muzzle_left: 
     uv = np.stack([u, v_atlas], axis=-1).reshape(-1, 2)
     flat = trimesh.Trimesh(corners.reshape(-1, 3), np.arange(len(faces) * 3).reshape(-1, 3), process=False)
     flat.visual = TextureVisuals(uv=uv, material=PBRMaterial(
-        baseColorTexture=atlas, metallicFactor=0.35, roughnessFactor=0.55))
+        baseColorTexture=atlas,
+        normalTexture=normal_map,
+        metallicRoughnessTexture=mr_map,
+        metallicFactor=1.0,
+        roughnessFactor=1.0,
+    ))
     flat.apply_translation([-length_mm / 2, 0, 0])
     flat.apply_scale(0.001)
     destination.write_bytes(flat.export(file_type="glb"))
     return {"method": "profile", "photos": len(photos), "triangles": int(len(faces)),
             "size_mm": [round(length_mm, 2), round(height_mm, 2), round(width_mm, 2)],
-            "cut_out_share": round(float(near_mask.mean()), 4)}
+            "cut_out_share": round(float(near_mask.mean()), 4), "pbr_maps": True}
+
