@@ -115,7 +115,7 @@ try {
   await fallback.addInitScript(() => {
     const getContext = HTMLCanvasElement.prototype.getContext;
     HTMLCanvasElement.prototype.getContext = function (type, ...args) {
-      return type.startsWith('webgl') ? null : getContext.call(this, type, ...args);
+      return ['webgl', 'webgl2', 'experimental-webgl'].includes(type) ? null : getContext.call(this, type, ...args);
     };
   });
   await fallback.goto(base);
