@@ -13,9 +13,9 @@
     <header><span class="wordmark">FORM / LIGHT</span><span class="edition">STUDIO STUDY 01</span></header>
     <section class="intro"><p class="eyebrow">NEUTRAL SHOWROOM</p><h1>Everyday objects.<br>A different light.</h1><p>Explore shape, texture and soft shadows in a quiet studio.</p></section>
     <section class="showroom" aria-label="Neutral object showroom">
-      <div class="toolbar"><div class="fixtures" aria-label="Choose an object"><button data-fixture="lamp" aria-pressed="true">Table lamp</button><button data-fixture="chair" aria-pressed="false">Lounge chair</button></div><button id="toggle">Close preview</button></div>
+      <div class="toolbar"><div class="fixtures" role="group" aria-label="Choose an object"><button data-fixture="lamp" aria-pressed="true">Table lamp</button><button data-fixture="chair" aria-pressed="false">Lounge chair</button></div><button id="toggle">Close preview</button></div>
       <div id="viewport"></div>
-      <div class="footer"><p id="status" role="status">Opening preview…</p><div class="actions"><button id="rotate">Rotate object</button><button id="reset">Reset view</button></div></div>
+      <div class="footer"><div class="help"><p id="status" role="status">Opening preview…</p><p id="keyboard-help">Focus the preview: arrow keys orbit, + / − zoom, Home resets.</p></div><div class="actions" role="group" aria-label="View controls"><button id="rotate">Rotate object</button><button id="zoom-in">Zoom in</button><button id="zoom-out">Zoom out</button><button id="reset">Reset view</button></div></div>
     </section>
     <footer><span>Two ordinary objects · One studio</span><span>Local lighting preview</span></footer>
   </main>

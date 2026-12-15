@@ -64,9 +64,38 @@ export function createShowroom(host, onUnavailable) {
     controls.update();
     invalidate();
   }
+  function zoom(factor) {
+    if (disposed) return;
+    const offset = camera.position.clone().sub(controls.target);
+    const distance = THREE.MathUtils.clamp(offset.length() * factor, controls.minDistance, controls.maxDistance);
+    camera.position.copy(controls.target).add(offset.setLength(distance));
+    controls.update();
+    invalidate();
+  }
+  function keydown(event) {
+    if (disposed || event.altKey || event.ctrlKey || event.metaKey) return;
+    if (!['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', '+', '=', '-', 'Home'].includes(event.key)) return;
+    event.preventDefault();
+    // One deliberate step per key press, without inertia or repeated-key animation.
+    if (event.repeat) return;
+    if (event.key === 'Home') return reset();
+    if (event.key === '+' || event.key === '=') return zoom(0.9);
+    if (event.key === '-') return zoom(1 / 0.9);
+    const orbit = new THREE.Spherical().setFromVector3(camera.position.clone().sub(controls.target));
+    const step = Math.PI / 12;
+    if (event.key === 'ArrowLeft') orbit.theta -= step;
+    if (event.key === 'ArrowRight') orbit.theta += step;
+    if (event.key === 'ArrowUp') orbit.phi -= step;
+    if (event.key === 'ArrowDown') orbit.phi += step;
+    orbit.phi = THREE.MathUtils.clamp(orbit.phi, 0.1, controls.maxPolarAngle);
+    camera.position.copy(controls.target).add(new THREE.Vector3().setFromSpherical(orbit));
+    controls.update();
+    invalidate();
+  }
   function select(name) {
     if (!['lamp', 'chair'].includes(name)) throw new Error('Unknown neutral fixture');
     if (disposed) return;
+    renderer.domElement.setAttribute('aria-label', `${name === 'lamp' ? 'Table lamp' : 'Lounge chair'} 3D preview`);
     clearObject();
     if (name === 'lamp') {
       mesh(new THREE.CylinderGeometry(0.48, 0.5, 0.12, 64), metal, 0, 0.06, 0);
@@ -93,6 +122,7 @@ export function createShowroom(host, onUnavailable) {
     controls?.removeEventListener('change', invalidate);
     controls?.dispose();
     renderer?.domElement.removeEventListener('webglcontextlost', contextLost);
+    renderer?.domElement.removeEventListener('keydown', keydown);
     geometries.forEach((item) => item.dispose());
     materials.forEach((item) => item.dispose());
     geometries.clear();
@@ -113,9 +143,13 @@ export function createShowroom(host, onUnavailable) {
     renderer.toneMappingExposure = 1.05;
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = THREE.PCFShadowMap;
-    renderer.domElement.setAttribute('aria-label', 'Interactive neutral object preview');
+    renderer.domElement.tabIndex = 0;
+    renderer.domElement.setAttribute('role', 'img');
+    renderer.domElement.setAttribute('aria-describedby', 'keyboard-help');
+    renderer.domElement.setAttribute('aria-keyshortcuts', 'ArrowLeft ArrowRight ArrowUp ArrowDown + - Home');
     host.append(renderer.domElement);
     renderer.domElement.addEventListener('webglcontextlost', contextLost);
+    renderer.domElement.addEventListener('keydown', keydown);
     const room = new RoomEnvironment();
     const pmrem = new THREE.PMREMGenerator(renderer);
     try {
@@ -162,7 +196,7 @@ export function createShowroom(host, onUnavailable) {
     select('lamp');
     resize();
     return {
-      select, reset, dispose,
+      select, reset, dispose, zoom,
       rotate() { if (!disposed) { objects.rotation.y += Math.PI / 8; invalidate(); } },
     };
   } catch (error) {

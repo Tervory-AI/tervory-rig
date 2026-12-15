@@ -19,8 +19,12 @@ button:focus-visible { outline: 3px solid #987127; outline-offset: 3px; }
 button:disabled { opacity: .45; cursor: default; }
 #viewport { width: 100%; height: clamp(320px, 43vw, 500px); }
 canvas { display: block; width: 100%; height: 100%; touch-action: none; }
+canvas:focus-visible { outline: 3px solid #987127; outline-offset: -4px; }
 .footer { padding: 14px 20px; border-top: 1px solid #d4d2ca; }
 #status { margin: 0; font-size: 12px; line-height: 1.5; color: #50574d; }
+#keyboard-help { margin: 6px 0 0; font-size: 12px; line-height: 1.5; color: #50574d; }
+.help, .actions { flex: 1; min-width: 0; }
+.actions { justify-content: flex-end; }
 footer { padding-top: 20px; color: #656c60; font-size: 11px; }
 @media (max-width: 600px) {
   main { padding: 20px 16px; }
