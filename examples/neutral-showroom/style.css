@@ -1,0 +1,34 @@
+:root { font-family: Arial, sans-serif; color: #282b26; background: #f6f4ef; font-synthesis: none; }
+* { box-sizing: border-box; }
+body { margin: 0; }
+main { max-width: 1328px; padding: 32px 48px 24px; margin: auto; }
+header, .toolbar, .footer, footer { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+header { padding-bottom: 26px; border-bottom: 1px solid #d6d6ce; }
+.wordmark { font-size: 18px; letter-spacing: .1em; font-weight: 700; }
+.edition, .eyebrow { font-size: 11px; letter-spacing: .14em; }
+.intro { padding: 32px 0 24px; }
+h1 { font-family: Georgia, serif; font-size: clamp(34px, 4vw, 52px); font-weight: 400; letter-spacing: -.04em; line-height: 1.08; margin: 12px 0 16px; }
+.intro > p:last-child { color: #60665b; line-height: 1.5; }
+.showroom { overflow: hidden; border: 1px solid #d2d2c9; border-radius: 16px; background: #e9e6df; }
+.toolbar { padding: 16px 20px; border-bottom: 1px solid #d4d2ca; flex-wrap: wrap; }
+.fixtures, .actions { display: flex; flex-wrap: wrap; gap: 8px; }
+button { font: inherit; font-size: 13px; min-height: 44px; padding: 10px 15px; border: 1px solid #c2c4b9; border-radius: 24px; color: inherit; background: transparent; cursor: pointer; }
+button[aria-pressed="true"] { background: #303d32; border-color: #303d32; color: #fff; }
+button:hover:not(:disabled) { border-color: #303d32; }
+button:focus-visible { outline: 3px solid #987127; outline-offset: 3px; }
+button:disabled { opacity: .45; cursor: default; }
+#viewport { width: 100%; height: clamp(320px, 43vw, 500px); }
+canvas { display: block; width: 100%; height: 100%; touch-action: none; }
+.footer { padding: 14px 20px; border-top: 1px solid #d4d2ca; }
+#status { margin: 0; font-size: 12px; line-height: 1.5; color: #50574d; }
+footer { padding-top: 20px; color: #656c60; font-size: 11px; }
+@media (max-width: 600px) {
+  main { padding: 20px 16px; }
+  .edition { font-size: 9px; }
+  .intro { padding-top: 24px; }
+  .toolbar, .footer { padding: 12px; }
+  .footer { align-items: flex-start; flex-direction: column; }
+  .toolbar { gap: 8px; }
+  button { padding-inline: 12px; }
+  footer { align-items: flex-start; gap: 24px; line-height: 1.5; }
+}
