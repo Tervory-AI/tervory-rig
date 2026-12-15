@@ -11,18 +11,18 @@
   "bases": {
     "standard": {
       "file": "base-standard.glb",
-      "sha256": "fa0735a582fd3ab41b320bb7699fe1dbb6e5459d076d4b7385fa2895669f6e00",
-      "size_bytes": 7208,
+      "sha256": "51bdcbe9eb96e5248a277e5b1e7c76f91e882e517edeaf68a47337b875a0e9ba",
+      "size_bytes": 15400,
       "size_mm": [
-        199.54,
-        145.0,
-        29.0
+        206.23,
+        141.0,
+        31.6
       ],
       "anchors": {
         "optic_plate": {
           "position_mm": [
-            -44.23,
-            64.5,
+            -41.88,
+            62.5,
             0.0
           ],
           "quaternion": [
@@ -34,8 +34,8 @@
         },
         "accessory_rail": {
           "position_mm": [
-            62.77,
-            20.5,
+            66.12,
+            17.0,
             0.0
           ],
           "quaternion": [
@@ -47,8 +47,8 @@
         },
         "muzzle": {
           "position_mm": [
-            99.77,
-            45.5,
+            103.12,
+            43.5,
             0.0
           ],
           "quaternion": [
@@ -60,8 +60,8 @@
         },
         "trigger": {
           "position_mm": [
-            -3.23,
-            22.5,
+            -3.88,
+            19.5,
             0.0
           ],
           "quaternion": [
@@ -73,33 +73,33 @@
         },
         "magazine_well": {
           "position_mm": [
-            -75.77,
-            -72.5,
+            -75.11,
+            -70.5,
             0.0
           ],
           "quaternion": [
             0.0,
             0.0,
-            -0.156434,
-            0.987688
+            0.0,
+            1.0
           ]
         }
       }
     },
     "windows": {
       "file": "base-windows.glb",
-      "sha256": "0a63c27a2d3f02ef49f772222b47d10cfa3f54894bc5f793b9d8b6e7fbe060e5",
-      "size_bytes": 7368,
+      "sha256": "684fad9d04832358333ba91b542ffe720fb4804b1bb2014a9706ef6479e6d5a2",
+      "size_bytes": 15600,
       "size_mm": [
-        199.54,
-        145.0,
-        29.0
+        206.23,
+        141.0,
+        31.6
       ],
       "anchors": {
         "optic_plate": {
           "position_mm": [
-            -44.23,
-            64.5,
+            -41.88,
+            62.5,
             0.0
           ],
           "quaternion": [
@@ -111,8 +111,8 @@
         },
         "accessory_rail": {
           "position_mm": [
-            62.77,
-            20.5,
+            66.12,
+            17.0,
             0.0
           ],
           "quaternion": [
@@ -124,8 +124,8 @@
         },
         "muzzle": {
           "position_mm": [
-            99.77,
-            45.5,
+            103.12,
+            43.5,
             0.0
           ],
           "quaternion": [
@@ -137,8 +137,8 @@
         },
         "trigger": {
           "position_mm": [
-            -3.23,
-            22.5,
+            -3.88,
+            19.5,
             0.0
           ],
           "quaternion": [
@@ -150,15 +150,15 @@
         },
         "magazine_well": {
           "position_mm": [
-            -75.77,
-            -72.5,
+            -75.11,
+            -70.5,
             0.0
           ],
           "quaternion": [
             0.0,
             0.0,
-            -0.156434,
-            0.987688
+            0.0,
+            1.0
           ]
         }
       },
@@ -168,10 +168,10 @@
   "parts": {
     "dot_enclosed": {
       "file": "dot_enclosed.glb",
-      "sha256": "80c3d38743973d6129840e46329543aa4e6b5da4f6aa554c9787fac75dfb8f7d",
-      "size_bytes": 2704,
+      "sha256": "6d49bd226caf901967c038caa1ca03262e8c5eadf272e9bd2c93b48eb0b94dc3",
+      "size_bytes": 3080,
       "size_mm": [
-        50.0,
+        48.0,
         27.0,
         28.0
       ],
@@ -202,11 +202,11 @@
     },
     "dot_small": {
       "file": "dot_small.glb",
-      "sha256": "6c769237239d74fdbafe1e390842f536b597ed9c3b18034e8814948c0d92ca40",
-      "size_bytes": 2880,
+      "sha256": "6a7f21e605d14d98e70af7f0f6c3a1f641f64536888945608ee623d1d0b4fc23",
+      "size_bytes": 3536,
       "size_mm": [
-        40.48,
-        22.88,
+        38.72,
+        22.0,
         22.0
       ],
       "anchors": {
@@ -236,11 +236,11 @@
     },
     "dot_open": {
       "file": "dot_open.glb",
-      "sha256": "ebbc8ce1681556012f30da713ae8382afccf4a6e47deb705029ef4844b17eeb7",
-      "size_bytes": 2876,
+      "sha256": "93826923dd15089c6eaa8226f3edae6523cb213f028208edc9fc0d72bfdcf80d",
+      "size_bytes": 3528,
       "size_mm": [
-        46.0,
-        26.0,
+        44.0,
+        25.0,
         25.0
       ],
       "anchors": {
@@ -270,8 +270,8 @@
     },
     "screws": {
       "file": "screws.glb",
-      "sha256": "a0afb02b92a8a6a23644c4af9d413f9d2fe0abd1cafaf2d85fcf01a7d3039df8",
-      "size_bytes": 1712,
+      "sha256": "43ec0ef9cc3e28fe74bcaa1169e8f2bc9d5f77572daf358309e03eb216cd5890",
+      "size_bytes": 1716,
       "size_mm": [
         33.0,
         2.5,
@@ -302,12 +302,12 @@
     },
     "light": {
       "file": "light.glb",
-      "sha256": "c8c31cf0a9914803f06fc4d49d65a32dc48b1d77dbcc9c57796e9bdd1bc82797",
-      "size_bytes": 3532,
+      "sha256": "cb76b3f8d666c3ddfc85f69759170e93d80fee114d1b63c0e2bd99b063ad22ea",
+      "size_bytes": 4224,
       "size_mm": [
-        71.0,
-        35.0,
-        30.0
+        63.2,
+        31.5,
+        33.0
       ],
       "anchors": {
         "mount": {
@@ -334,12 +334,12 @@
     },
     "magazine_18": {
       "file": "magazine_18.glb",
-      "sha256": "6a0a79263cc4d54131aeceebe9f490492316a126a42a15241947247d56ef405d",
-      "size_bytes": 1704,
+      "sha256": "1c0ba246e379d5db0e4221f219fa206e7040a47241a110efc1a25b07f2cf0cd6",
+      "size_bytes": 2324,
       "size_mm": [
-        46.0,
-        98.0,
-        27.0
+        66.3,
+        96.97,
+        30.0
       ],
       "anchors": {
         "mount": {
@@ -367,12 +367,12 @@
     },
     "magazine_15": {
       "file": "magazine_15.glb",
-      "sha256": "d03134bd8dd2da331d4cf53da6c9b94252b0422150b2c45d0f302f97cf277e9f",
-      "size_bytes": 1696,
+      "sha256": "30729d119b7447c96c2073bef033c58b28d6ecf2defe0cb9ce630b32f493357f",
+      "size_bytes": 2328,
       "size_mm": [
-        46.0,
-        87.0,
-        27.0
+        63.15,
+        85.97,
+        30.0
       ],
       "anchors": {
         "mount": {
@@ -400,12 +400,12 @@
     },
     "magazine_12": {
       "file": "magazine_12.glb",
-      "sha256": "dabedb91541ea10b62e49a3d38602c4e9f6cb5c5d9876f2bf9f59140fc3dbf95",
-      "size_bytes": 1704,
+      "sha256": "61c5356834da47bc00e15761acd8868e94696d508ffe99cbb38df15fe9ae3b02",
+      "size_bytes": 2364,
       "size_mm": [
-        46.0,
-        76.0,
-        27.0
+        61.64,
+        76.66,
+        30.0
       ],
       "anchors": {
         "mount": {
@@ -433,12 +433,12 @@
     },
     "trigger": {
       "file": "trigger.glb",
-      "sha256": "a51dd4ea29138013591bd652793fdcc624568d2cc0cf30100544e79db07f37b3",
-      "size_bytes": 1704,
+      "sha256": "d46b30ef3c32f8e2e882d030db08a4280b825b73d85b230b38d2861144bd7fb3",
+      "size_bytes": 1992,
       "size_mm": [
-        6.0,
-        19.0,
-        7.0
+        6.19,
+        17.0,
+        6.5
       ],
       "anchors": {
         "mount": {
@@ -465,8 +465,8 @@
     },
     "barrel_lh": {
       "file": "barrel_lh.glb",
-      "sha256": "8cf3ffa6594c2c15869a9c1c4feabb89042bf59f3ca3eb28ea6e6d51099b346a",
-      "size_bytes": 8532,
+      "sha256": "c5641c881bf84e6205b832fdbebd073777d565a0529b85b5bd9c0e1f37153a3f",
+      "size_bytes": 8536,
       "size_mm": [
         20.0,
         15.2,
@@ -497,8 +497,8 @@
     },
     "barrel_threaded": {
       "file": "barrel_threaded.glb",
-      "sha256": "28918b17516b83db97f5e66e97ba1944f90d0cf71f641efd749554ae80a0a756",
-      "size_bytes": 8584,
+      "sha256": "a6936a1edc1cd89267c202d099ce5633701da9c8a51521e89c33144c71a9b86e",
+      "size_bytes": 8588,
       "size_mm": [
         20.0,
         15.2,

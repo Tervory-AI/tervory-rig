@@ -19,25 +19,11 @@ from pathlib import Path
 from forge.parametric_ar import IDENTITY, _m3d, box, cylinder_x, subtract, to_glb, union
 
 # Millimetres: x forward (muzzle), y up, z to the left. x = 0 is the slide's rear face,
-# y = 0 the bore axis.
-SLIDE_LENGTH = 186.0
-SLIDE_TOP = 22.0
-SLIDE_WIDTH = 24.0
-GRIP_ANGLE = 18.0           # degrees the grip leans back from vertical
-GRIP_BOTTOM = -118.0
-GRIP_FRONT, GRIP_BACK = 66.0, 18.0   # front and back strap where they meet the frame
+# y = 0 the bore axis. Envelope from the published Type B class dimensions: about 186 mm
+# slide, 140 mm high, 30 mm wide, grip raked about 16 degrees.
 DEFAULT_STYLE = {"name": "Compact striker, standard slide", "windows": False,
-                 "colors": {"slide": [36, 36, 38], "frame": [28, 28, 30], "barrel": [70, 70, 72],
-                            "accent": [90, 92, 96], "furniture": [32, 32, 34]}}
-
-
-def prism_z(points_xy, width):
-    """A side profile given as (x, y) points, extruded across z and centred."""
-    m3d = _m3d()
-    ring = [(float(x), float(y)) for x, y in points_xy]
-    area = sum(x0 * y1 - x1 * y0 for (x0, y0), (x1, y1) in zip(ring, ring[1:] + ring[:1]))
-    section = m3d.CrossSection([ring if area > 0 else ring[::-1]])
-    return m3d.Manifold.extrude(section, float(width)).translate((0.0, 0.0, -width / 2))
+                 "colors": {"slide": [34, 34, 36], "frame": [26, 26, 28], "barrel": [58, 58, 60],
+                            "accent": [90, 92, 96], "furniture": [30, 30, 32]}}
 
 
 def _lean(angle_deg):
@@ -46,66 +32,189 @@ def _lean(angle_deg):
     return [0.0, 0.0, round(math.sin(half), 6), round(math.cos(half), 6)]
 
 
+def _round():
+    return _m3d().JoinType.Round
+
+
+
+
+def section(points, r_in=0.0, r_out=0.0):
+    pts = [(float(x), float(y)) for x, y in points]
+    area = sum(x0 * y1 - x1 * y0 for (x0, y0), (x1, y1) in zip(pts, pts[1:] + pts[:1]))
+    cs = _m3d().CrossSection([pts if area > 0 else pts[::-1]])
+    if r_out:
+        cs = cs.offset(-r_out, _round(), circular_segments=16).offset(r_out, _round(), circular_segments=16)
+    if r_in:
+        cs = cs.offset(r_in, _round(), circular_segments=16).offset(-r_in, _round(), circular_segments=16)
+    return cs
+
+
+def side(points, width, r_in=0.0, r_out=0.0):
+    """Profile in (x, y) extruded across z, centred."""
+    return _m3d().Manifold.extrude(section(points, r_in, r_out), float(width)).translate((0, 0, -width / 2))
+
+
+def front(points_zy, length, start_x):
+    """Section in (z, y) extruded along +x from start_x."""
+    cs = section([(-z, y) for z, y in points_zy])  # drawn looking from the muzzle
+    body = _m3d().Manifold.extrude(cs, float(length))   # along +z, section in (x=-z, y)
+    return body.rotate((0.0, 90.0, 0.0)).translate((float(start_x), 0.0, 0.0))
+
+
+def top(points_xz, height, start_y):
+    """Plan in (x, z) extruded along +y from start_y."""
+    cs = section([(x, -z) for x, z in points_xz])
+    body = _m3d().Manifold.extrude(cs, float(height))   # along +z
+    return body.rotate((-90.0, 0.0, 0.0)).translate((0.0, float(start_y), 0.0))
+
+
+def stadium(length, width, at_x, y, thick=1.0, r=None):
+    r = width / 2 if r is None else r
+    cs = _m3d().CrossSection.square((length - 2 * r, width - 2 * r), center=True).offset(r, _round(), circular_segments=24)
+    slab = _m3d().Manifold.extrude(cs, thick).rotate((-90.0, 0.0, 0.0))  # x-z plan, extruded along +y
+    return slab.translate((at_x, y, 0.0))
+
+
+L = 186.0          # slide length
+TOP = 21.0         # slide top above bore
+BOT = -8.0         # slide bottom
+W = 24.0           # slide width
+GRIP = 16.0        # grip angle from vertical, degrees
+GRIP_X, GRIP_TOP, GRIP_BASE = 35.0, -26.0, -114.0   # grip plan centre (top), grip top and base
+
+
+def slide(windows=False):
+    prof = side([(0, BOT), (0, TOP - 2), (2, TOP), (166, TOP), (L, TOP - 9), (L, BOT + 4), (L - 5, BOT)], 40, r_out=1.2)
+    sec = front([(-W / 2, BOT), (W / 2, BOT), (W / 2, 12), (W / 2 - 4.5, TOP), (-W / 2 + 4.5, TOP), (-W / 2, 12)], L + 2, -1)
+    plan = top([(0, -W / 2), (160, -W / 2), (L, -W / 2 + 3), (L, W / 2 - 3), (160, W / 2), (0, W / 2)], 60, -30)
+    body = prof ^ sec ^ plan
+    cuts = []
+    # Rear and front cocking serrations, slanted, on both sides.
+    for i in range(9):
+        for s in (1, -1):
+            cuts.append(box((1.5, 26, 4), (0, 0, 0)).rotate((0, 0, -12)).translate((7 + i * 3.3, 4, s * (W / 2 + 0.8))))
+    for i in range(6):
+        for s in (1, -1):
+            cuts.append(box((1.5, 18, 4), (0, 0, 0)).rotate((0, 0, -12)).translate((146 + i * 3.3, 0, s * (W / 2 + 0.8))))
+    # Ejection port (right side and top) and optic plate pocket.
+    cuts.append(box((44, 20, 16), (114, 15, -6)))
+    cuts.append(box((40, 3, 16.5), (42, TOP - 0.5, 0)))
+    if windows:
+        for i in range(3):
+            cuts.append(box((11, 12, 9), (138 + i * 14, TOP - 2, 0)))
+    body = subtract(body, cuts)
+    plate = box((39, 2.4, 16), (42, TOP - 1.3, 0))
+    rear = subtract(box((9, 6, 18), (9, TOP + 3, 0)), [box((10, 3.5, 3.4), (9, TOP + 5, 0))])
+    rear = rear ^ side([(4, TOP), (14, TOP), (14, TOP + 6), (8, TOP + 6)], 30)
+    front_sight = side([(166, TOP - 0.5), (172, TOP - 2.5), (171, TOP + 4.5), (167, TOP + 4.5)], 3.6)
+    extractor = box((22, 4, 1.2), (126, 9, -W / 2 + 0.2))
+    return body, union([plate, rear, front_sight, extractor])
+
+
+def frame():
+    lean = math.tan(math.radians(GRIP))
+    # Upper frame: beavertail, rails under the slide, dust cover with accessory rail.
+    upper = side([(-12, BOT - 3), (-5, BOT), (176, BOT), (176, -19), (172, -23), (100, -23), (96, -21),
+                  (60, -21), (57, -27), (14, -27), (6, -21), (-6, -16), (-13, -12)], 26, r_in=3, r_out=1.5)
+    # Chamfer the dust cover's lower edges only.
+    chamfer = front([(-13, BOT), (13, BOT), (13, -19), (10, -23.5), (-10, -23.5), (-13, -19)], 120, 60)
+    upper = union([subtract(upper, [box((122, 30, 40), (120, -15, 0))]), upper ^ chamfer])
+    rail = subtract(box((48, 4, 21), (150, -24.5, 0)), [box((5.3, 3, 23), (132 + i * 10, -26, 0)) for i in range(4)])
+    # Trigger guard: squared front, rounded, 10 mm thick.
+    guard_out = side([(58, -23), (104, -23), (108, -44), (102, -50), (64, -50), (56, -42)], 10, r_out=5)
+    guard_in = side([(66, -26), (99, -26), (101, -43), (97, -46), (68, -46), (65, -40)], 14, r_out=4)
+    guard = subtract(guard_out, [guard_in])
+    # Grip: hull of rounded plan sections from the top of the grip to the base, leaning back.
+    top_y, base_y = GRIP_TOP, GRIP_BASE
+    drop = (top_y - base_y) * lean
+    grip = _m3d().Manifold.batch_hull([
+        stadium(48, 29, GRIP_X, top_y - 1, 1, 11),
+        stadium(51, 30, GRIP_X - drop * 0.5, (top_y + base_y) / 2, 1, 12),
+        stadium(52, 30, GRIP_X - drop - 1, base_y, 1, 11)])
+    # Front-strap relief under the guard and a flared magazine well.
+    grip = subtract(grip, [box((12, 6, 40), (60, -52, 0))])
+    flare = _m3d().Manifold.batch_hull([stadium(54, 31.5, GRIP_X - drop - 2, base_y, 1, 12),
+                                    stadium(52, 30, GRIP_X - drop - 0.5, base_y + 9, 1, 11)])
+    well = _m3d().Manifold.batch_hull([stadium(36, 21, GRIP_X - drop - 1, base_y - 1, 1, 8),
+                                   stadium(34, 19, GRIP_X - drop + 1, base_y + 5, 1, 7)])
+    grip = subtract(union([grip, flare]), [well])
+    # Grip texture: shallow horizontal grooves on the front strap and side panels.
+    tex = []
+    for i in range(16):
+        y = -40 - i * 5.5
+        x = GRIP_X - (top_y - y) * lean
+        for s in (1, -1):
+            tex.append(box((34, 1.2, 2), (x - 2, y, s * 15.6)).rotate((0, 0, 0)))
+    grip = subtract(grip, tex)
+    # Controls: slide stop lever (left), takedown lever, magazine release, both sides.
+    controls = union([box((22, 3, 2), (70, -14, 13.6)), box((8, 8, 2), (60, -16, 13.6)),
+                      box((9, 9, 1.6), (78, -12, 13.4)), box((9, 9, 1.6), (78, -12, -13.4)),
+                      box((5, 9, 2), (58, -30, 14.8)), box((5, 9, 2), (58, -30, -14.8))])
+    return union([upper, rail, guard, grip]), controls
+
+
 def base_parts(style):
-    lean = math.tan(math.radians(GRIP_ANGLE))
-    slide = union([box((SLIDE_LENGTH, SLIDE_TOP + 7, SLIDE_WIDTH), (SLIDE_LENGTH / 2, (SLIDE_TOP - 7) / 2, 0)),
-                   box((6, 5, 4), (8, SLIDE_TOP + 2.5, 0)),                      # rear sight
-                   box((4, 5, 3), (SLIDE_LENGTH - 8, SLIDE_TOP + 2.5, 0))])      # front sight
-    cuts = [box((46, 4, 20), (43, SLIDE_TOP - 1, 0))]                           # optic plate cut
-    cuts += [box((1.6, 18, 2), (8 + i * 3.2, 9, side * (SLIDE_WIDTH / 2))) for i in range(8) for side in (1, -1)]
-    cuts += [box((44, 30, 2), (110, 2, -SLIDE_WIDTH / 2))]                      # ejection port (right)
-    if style.get("windows"):
-        cuts += [box((12, 8, 12), (125 + i * 18, SLIDE_TOP - 2, 0)) for i in range(3)]
-    slide = subtract(slide, cuts)
-    drop = (-24 - GRIP_BOTTOM) * lean
-    grip = prism_z([(-8, -7), (72, -7), (72, -21), (GRIP_FRONT, -24), (GRIP_FRONT - drop, GRIP_BOTTOM),
-                    (GRIP_BACK - drop, GRIP_BOTTOM), (GRIP_BACK, -24), (-10, -13)], 29)
-    dust_cover = box((120, 13, 27), (120, -13.5, 0))
-    rail_body = box((44, 5, 21), (150, -22.5, 0))
-    rail_slots = [box((5.3, 3, 23), (134 + i * 10, -24, 0)) for i in range(4)]
-    guard = subtract(box((44, 26, 12), (92, -33, 0)), [box((36, 20, 14), (92, -33, 0))])
-    frame = union([grip, dust_cover, subtract(rail_body, rail_slots), guard])
-    barrel = subtract(cylinder_x(6.5, 8, SLIDE_LENGTH - 7, 0, 0, 32), [cylinder_x(4.5, 8, SLIDE_LENGTH - 5, 0, 0, 24)])
-    trigger = box((5, 16, 6), (84, -31, 0))
-    return {"slide": slide, "frame": frame, "barrel": barrel, "furniture": trigger}
+    slide_body, slide_parts = slide(style.get("windows", False))
+    frame_body, controls = frame()
+    barrel = union([cylinder_x(6.4, 10, L - 9, 0, 0, 40), box((44, 13, 15), (114, 9, 0))])
+    barrel = subtract(barrel, [cylinder_x(4.6, 12, L - 6, 0, 0, 32)])
+    trigger = side([(78, -24), (83, -24), (84, -30), (82, -40), (78, -41), (79, -32)], 6, r_out=1)
+    return {"slide": slide_body, "frame": frame_body, "barrel": barrel,
+            "furniture": union([slide_parts, controls, trigger])}
 
 
 def base_anchors(style):
     def at(x, y, z=0.0, q=IDENTITY):
         return {"position_mm": [round(float(x), 2), round(float(y), 2), round(float(z), 2)], "quaternion": q}
-    drop = (-24 - GRIP_BOTTOM) * math.tan(math.radians(GRIP_ANGLE))
-    well_x = (GRIP_FRONT + GRIP_BACK) / 2 - drop
-    return {"optic_plate": at(43, SLIDE_TOP - 3),
-            "accessory_rail": at(150, -25, 0, [1.0, 0.0, 0.0, 0.0]),      # parts built upward, hung below
-            "muzzle": at(SLIDE_LENGTH + 1, 0),
-            "trigger": at(84, -23),
-            "magazine_well": at(round(well_x, 2), GRIP_BOTTOM, 0, _lean(GRIP_ANGLE))}
+    drop = (GRIP_TOP - GRIP_BASE) * math.tan(math.radians(GRIP))
+    return {"optic_plate": at(42, TOP - 2),
+            "accessory_rail": at(150, -26.5, 0, [1.0, 0.0, 0.0, 0.0]),    # parts built upward, hung below
+            "muzzle": at(L + 1, 0),
+            "trigger": at(80, -24),
+            "magazine_well": at(round(GRIP_X - drop - 1, 2), GRIP_BASE)}   # the base is level
 
 
 def part_solids(kind):
     """{material: solid} for one part, built around its mount point at the origin."""
     if kind in ("dot_open", "dot_small"):
-        scale = 0.88 if kind == "dot_small" else 1.0
-        hood = subtract(box((9, 24, 25), (16, 14, 0)), [box((11, 16, 19), (16, 16, 0))])
-        body = union([box((46, 8, 25), (0, 4, 0)), box((10, 22, 25), (-16, 11, 0)), hood,
-                      box((8, 4, 8), (-6, 10, 0))])
-        return {"furniture": body.scale((scale, scale, scale)),
-                "accent": box((1.5, 14, 17), (14, 16, 0)).scale((scale, scale, scale))}
+        # Open reflex sight: low base, rear body, arched hood around the lens.
+        k = 0.88 if kind == "dot_small" else 1.0
+        sec = front([(-12.5, 0), (12.5, 0), (12.5, 8), (8.5, 25), (-8.5, 25), (-12.5, 8)], 60, -30)
+        base = side([(-22, 0), (22, 0), (22, 5), (-22, 5)], 25)
+        rear = side([(-22, 4), (-3, 4), (-3, 15), (-19, 15), (-22, 12)], 25, r_out=2) ^ sec
+        hood = side([(3, 4), (19, 4), (22, 12), (17, 25), (8, 25), (3, 19)], 25, r_out=2) ^ sec
+        hood = subtract(hood, [front([(-8.5, 9), (8.5, 9), (8.5, 21.5), (-8.5, 21.5)], 40, -10)])
+        buttons = union([box((5, 2, 4), (-12, 15.5, s)) for s in (6, -6)])
+        lens = box((1.2, 12.5, 17), (12, 15.3, 0))
+        return {"furniture": union([base, rear, hood, buttons]).scale((k, k, k)), "accent": lens.scale((k, k, k))}
     if kind == "dot_enclosed":
-        shell = subtract(box((50, 27, 28), (0, 13.5, 0)), [box((52, 15, 20), (0, 15, 0))])
-        return {"furniture": shell, "accent": box((1.5, 15, 20), (20, 15, 0))}
+        # Enclosed emitter: a closed housing with a tunnel window, front and rear glass.
+        sec = front([(-14, 0), (14, 0), (14, 20), (10, 27), (-10, 27), (-14, 20)], 60, -30)
+        shell = side([(-24, 0), (24, 0), (24, 27), (-20, 27), (-24, 22)], 28, r_out=3) ^ sec
+        shell = subtract(shell, [front([(-10, 9), (10, 9), (10, 23), (-10, 23)], 60, -30)])
+        glass = union([box((1, 14, 20), (x, 16, 0)) for x in (21, -21)])
+        return {"furniture": shell, "accent": glass}
     if kind == "screws":
         return {"barrel": union([box((3, 2.5, 3), (x, 1.25, 0)) for x in (-15, 15)])}
     if kind == "light":
-        return {"furniture": union([box((26, 8, 21), (0, 4, 0)), box((62, 26, 30), (10, 21, 0)),
-                                    cylinder_x(14, 8, 41, 21, 0, 32)]),
-                "accent": cylinder_x(12, 1.5, 48.5, 21, 0, 32)}
+        # Compact light: rail clamp on top (hung under the rail), rounded body, bezel and lens.
+        clamp = side([(-14, 0), (14, 0), (12, 6), (-12, 6)], 22)
+        body = side([(-24, 5), (28, 5), (30, 9), (30, 30), (-18, 30), (-24, 24)], 30, r_out=4)
+        body = body ^ front([(-15, 5), (15, 5), (15, 26), (11, 31), (-11, 31), (-15, 26)], 80, -30)
+        bezel = cylinder_x(13.5, 8, 30, 18, 0, 40)
+        switches = union([box((10, 6, 2), (-18, 20, s)) for s in (15.5, -15.5)])
+        return {"furniture": union([clamp, body, bezel, switches]), "accent": cylinder_x(11.5, 1.2, 38, 18, 0, 40)}
     if kind.startswith("magazine_"):
         drop = {"magazine_12": 0.0, "magazine_15": 11.0, "magazine_18": 22.0}[kind]
-        body = union([box((36, 70, 20), (0, 35, 0)), box((46, 6 + drop, 27), (0, -(6 + drop) / 2, 0))])
-        return {"frame": body}
+        # The tube sits inside the grip; below the grip only the base pad (and its extension,
+        # tapering from the grip's flared base) shows.
+        lean = math.tan(math.radians(GRIP))
+        tube = box((34, 70, 19), (0, 35, 0)).rotate((0.0, 0.0, -GRIP))
+        pad = _m3d().Manifold.batch_hull([stadium(52, 30, 0, -1, 1, 11),
+                                          stadium(47, 27.5, -(3 + drop) * lean, -(3 + drop), 1, 10)])
+        return {"frame": union([tube, pad])}
     if kind == "trigger":
-        return {"accent": union([box((6, 17, 7), (0, -9, 0)), box((3, 5, 5), (0, -1, 0))])}
+        return {"accent": side([(-2, 0), (3, 0), (4.5, -6), (4.5, -17), (0.5, -17), (0, -6)], 6.5, r_out=0.8)}
     if kind in ("barrel_threaded", "barrel_lh"):
         protector = 10.0 if kind == "barrel_threaded" else 16.0
         thread = subtract(cylinder_x(6.3, 14, 0, 0, 0, 32), [cylinder_x(6.6, 0.8, 2 + i * 1.6, 0, 0, 32, 5.9)
